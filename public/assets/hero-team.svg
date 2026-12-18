@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" preserveAspectRatio="xMidYMid slice" role="img" aria-label="기흥 A캠퍼스의 야간 게이트와 순찰을 표현한 일러스트">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#03060c"/>
+      <stop offset=".42" stop-color="#0a1730"/>
+      <stop offset=".78" stop-color="#10274a"/>
+      <stop offset="1" stop-color="#0a1830"/>
+    </linearGradient>
+    <radialGradient id="glowAmber" cx=".78" cy=".16" r=".62">
+      <stop offset="0" stop-color="#ffc867" stop-opacity=".62"/>
+      <stop offset=".35" stop-color="#ff9a2e" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx=".10" cy=".92" r=".60">
+      <stop offset="0" stop-color="#4ad4e6" stop-opacity=".38"/>
+      <stop offset=".5" stop-color="#2a8fb3" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#2a8fb3" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moon" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity=".95"/>
+      <stop offset=".4" stop-color="#ffd28a" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffb02e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="towerA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a3258"/>
+      <stop offset=".55" stop-color="#0d1c35"/>
+      <stop offset="1" stop-color="#060c18"/>
+    </linearGradient>
+    <linearGradient id="towerB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#122746"/>
+      <stop offset="1" stop-color="#070e1c"/>
+    </linearGradient>
+    <linearGradient id="towerC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f2140"/>
+      <stop offset="1" stop-color="#050a14"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1830"/>
+      <stop offset="1" stop-color="#04070e"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16263f"/>
+      <stop offset="1" stop-color="#070d18"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a6" stop-opacity=".42"/>
+      <stop offset=".55" stop-color="#ffc867" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#ffc867" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+      <stop offset=".40" stop-color="#05080f" stop-opacity="0"/>
+      <stop offset=".78" stop-color="#05080f" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#05080f" stop-opacity=".95"/>
+    </linearGradient>
+    <linearGradient id="sideFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#050a14" stop-opacity=".78"/>
+      <stop offset=".48" stop-color="#050a14" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#050a14" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="winA" width="30" height="34" patternUnits="userSpaceOnUse">
+      <rect x="5" y="7" width="9" height="12" rx="1.6" fill="#ffc867" opacity=".72"/>
+      <rect x="17" y="7" width="9" height="12" rx="1.6" fill="#4ad4e6" opacity=".26"/>
+      <rect x="5" y="23" width="9" height="7" rx="1.4" fill="#ffc867" opacity=".20"/>
+      <rect x="17" y="23" width="9" height="7" rx="1.4" fill="#9b8cff" opacity=".18"/>
+    </pattern>
+    <pattern id="winB" width="26" height="30" patternUnits="userSpaceOnUse">
+      <rect x="4" y="6" width="8" height="10" rx="1.4" fill="#ffe0a3" opacity=".62"/>
+      <rect x="15" y="6" width="8" height="10" rx="1.4" fill="#4ad4e6" opacity=".22"/>
+      <rect x="4" y="20" width="8" height="6" rx="1.4" fill="#ffc867" opacity=".16"/>
+      <rect x="15" y="20" width="8" height="6" rx="1.4" fill="#ffc867" opacity=".30"/>
+    </pattern>
+    <pattern id="stripe" width="44" height="14" patternUnits="userSpaceOnUse">
+      <rect width="44" height="14" fill="#ffb02e"/>
+      <rect x="22" width="22" height="14" fill="#f2f6ff"/>
+    </pattern>
+    <pattern id="fence" width="34" height="60" patternUnits="userSpaceOnUse">
+      <rect x="6" width="4" height="60" fill="#122642" opacity=".85"/>
+    </pattern>
+    <filter id="blur18" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="blur6" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".09"/></feComponentTransfer>
+    </filter>
+    <clipPath id="clipA"><rect x="150" y="214" width="238" height="360" rx="10"/></clipPath>
+    <clipPath id="clipB"><rect x="470" y="128" width="306" height="450" rx="12"/></clipPath>
+    <clipPath id="clipC"><rect x="940" y="226" width="252" height="352" rx="10"/></clipPath>
+    <clipPath id="clipD"><rect x="1270" y="350" width="300" height="228" rx="8"/></clipPath>
+  </defs>
+
+  <!-- 하늘 -->
+  <rect width="1600" height="720" fill="url(#sky)"/>
+  <rect width="1600" height="720" fill="url(#glowAmber)"/>
+  <rect width="1600" height="720" fill="url(#glowCyan)"/>
+
+  <!-- 별 · 달빛 -->
+  <g fill="#dfe9ff">
+    <circle cx="140" cy="86" r="1.6" opacity=".7"/>
+    <circle cx="262" cy="140" r="1.1" opacity=".5"/>
+    <circle cx="388" cy="62" r="1.4" opacity=".6"/>
+    <circle cx="520" cy="110" r="1" opacity=".45"/>
+    <circle cx="648" cy="54" r="1.5" opacity=".55"/>
+    <circle cx="742" cy="170" r="1.1" opacity=".4"/>
+    <circle cx="910" cy="80" r="1.3" opacity=".5"/>
+    <circle cx="1048" cy="132" r="1" opacity=".4"/>
+    <circle cx="1184" cy="60" r="1.5" opacity=".55"/>
+    <circle cx="1392" cy="118" r="1.1" opacity=".45"/>
+    <circle cx="1512" cy="70" r="1.4" opacity=".55"/>
+  </g>
+  <circle cx="1236" cy="118" r="150" fill="url(#moon)" opacity=".8"/>
+  <circle cx="1236" cy="118" r="34" fill="#fff1d4" opacity=".92"/>
+
+  <!-- 먼 스카이라인 -->
+  <path d="M0 470 L60 470 L60 430 L118 430 L118 462 L190 462 L190 410 L246 410 L246 468 L330 468 L330 440 L410 440 L410 478 L520 478 L520 432 L600 432 L600 470 L700 470 L700 446 L790 446 L790 474 L900 474 L900 438 L980 438 L980 470 L1090 470 L1090 446 L1170 446 L1170 476 L1280 476 L1280 436 L1370 436 L1370 470 L1470 470 L1470 448 L1550 448 L1550 472 L1600 472 L1600 720 L0 720 Z" fill="#0b1a33" opacity=".55"/>
+
+  <!-- 본관 타워 -->
+  <rect x="150" y="214" width="238" height="360" rx="10" fill="url(#towerA)"/>
+  <rect x="166" y="238" width="206" height="316" fill="url(#winA)" opacity=".72" clip-path="url(#clipA)"/>
+  <rect x="150" y="214" width="238" height="10" rx="5" fill="#ffb02e" opacity=".45"/>
+
+  <rect x="470" y="128" width="306" height="450" rx="12" fill="url(#towerB)"/>
+  <rect x="490" y="156" width="266" height="402" fill="url(#winB)" opacity=".8" clip-path="url(#clipB)"/>
+  <rect x="470" y="128" width="306" height="11" rx="5.5" fill="#ffc867" opacity=".55"/>
+  <rect x="616" y="74" width="4" height="58" fill="#ffc867" opacity=".6"/>
+  <circle cx="618" cy="72" r="5" fill="#ff6470">
+    <animate attributeName="opacity" values="1;.25;1" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+
+  <rect x="940" y="226" width="252" height="352" rx="10" fill="url(#towerC)"/>
+  <rect x="956" y="248" width="220" height="312" fill="url(#winA)" opacity=".62" clip-path="url(#clipC)"/>
+  <rect x="940" y="226" width="252" height="10" rx="5" fill="#4ad4e6" opacity=".35"/>
+
+  <rect x="1270" y="350" width="300" height="228" rx="8" fill="url(#towerB)"/>
+  <rect x="1288" y="366" width="264" height="196" fill="url(#winB)" opacity=".5" clip-path="url(#clipD)"/>
+
+  <!-- 담장 펜스 -->
+  <rect x="0" y="500" width="1600" height="68" fill="url(#fence)" opacity=".5"/>
+  <rect x="0" y="498" width="1600" height="4" fill="#1c3556"/>
+  <rect x="0" y="556" width="1600" height="3" fill="#16304f"/>
+
+  <!-- 지면 -->
+  <rect y="558" width="1600" height="162" fill="url(#ground)"/>
+  <path d="M600 558 L1010 558 L1360 720 L250 720 Z" fill="url(#road)"/>
+  <g stroke="#ffb02e" stroke-width="4" stroke-linecap="round" opacity=".5">
+    <line x1="806" y1="578" x2="806" y2="604"/>
+    <line x1="806" y1="634" x2="806" y2="676"/>
+    <line x1="806" y1="704" x2="806" y2="720"/>
+  </g>
+  <path d="M250 720 L600 558" stroke="#ffb02e" stroke-width="2" opacity=".28"/>
+  <path d="M1360 720 L1010 558" stroke="#4ad4e6" stroke-width="2" opacity=".28"/>
+
+  <!-- 보안초소 -->
+  <g>
+    <rect x="322" y="420" width="164" height="150" rx="8" fill="#0d1d36"/>
+    <rect x="316" y="410" width="176" height="16" rx="8" fill="#1b3357"/>
+    <rect x="336" y="444" width="136" height="72" rx="6" fill="#ffd58c" opacity=".82"/>
+    <rect x="336" y="444" width="136" height="72" rx="6" fill="none" stroke="#ffb02e" stroke-opacity=".55" stroke-width="2"/>
+    <line x1="404" y1="444" x2="404" y2="516" stroke="#0d1d36" stroke-width="4" opacity=".7"/>
+    <circle cx="404" cy="404" r="46" fill="#ffd58c" opacity=".35" filter="url(#blur18)"/>
+    <rect x="330" y="534" width="148" height="36" rx="5" fill="#122642"/>
+  </g>
+
+  <!-- 게이트 기둥 · 차단기 -->
+  <g>
+    <rect x="596" y="392" width="26" height="172" rx="7" fill="#142a4a"/>
+    <rect x="596" y="392" width="26" height="12" rx="6" fill="#ffb02e"/>
+    <circle cx="609" cy="388" r="14" fill="#ffb02e" opacity=".65" filter="url(#blur6)"/>
+    <rect x="990" y="392" width="26" height="172" rx="7" fill="#142a4a"/>
+    <rect x="990" y="392" width="26" height="12" rx="6" fill="#4ad4e6"/>
+    <circle cx="1003" cy="388" r="14" fill="#4ad4e6" opacity=".55" filter="url(#blur6)"/>
+    <rect x="620" y="452" width="372" height="14" rx="7" fill="url(#stripe)"/>
+    <rect x="620" y="452" width="372" height="14" rx="7" fill="none" stroke="#05080f" stroke-opacity=".35"/>
+    <circle cx="630" cy="459" r="16" fill="#ffc867" opacity=".32" filter="url(#blur6)"/>
+  </g>
+
+  <!-- 가로등 -->
+  <g>
+    <rect x="1204" y="318" width="9" height="246" rx="4.5" fill="#13294a"/>
+    <path d="M1208 318 C1208 292 1232 284 1252 290" fill="none" stroke="#13294a" stroke-width="8" stroke-linecap="round"/>
+    <ellipse cx="1256" cy="296" rx="18" ry="9" fill="#ffe2a6"/>
+    <circle cx="1256" cy="300" r="36" fill="#ffc867" opacity=".45" filter="url(#blur18)"/>
+    <path d="M1244 306 L1392 560 L1122 560 Z" fill="url(#beam)" opacity=".38"/>
+  </g>
+
+  <!-- 순찰자 실루엣 (뒷모습 · 손전등) -->
+  <g transform="translate(196 448)">
+    <ellipse cx="4" cy="128" rx="34" ry="8" fill="#02040a" opacity=".55"/>
+    <circle cx="0" cy="10" r="14" fill="#0a1628" stroke="#ffb02e" stroke-opacity=".55" stroke-width="2"/>
+    <path d="M-18 28 C-18 22 -8 20 0 20 C12 20 20 24 20 34 L22 84 C22 92 14 96 6 96 L-10 96 C-18 96 -22 90 -22 82 Z" fill="#0a1628" stroke="#ffb02e" stroke-opacity=".35" stroke-width="2"/>
+    <path d="M8 56 L18 62 L42 52" fill="none" stroke="#0a1628" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M42 52 L118 34 L132 74 Z" fill="#ffe2a6" opacity=".22"/>
+    <path d="M-12 96 L-16 128 M8 96 L12 128" stroke="#0a1628" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="44" cy="51" r="4.5" fill="#fff1d4"/>
+  </g>
+
+  <!-- 야간조 실루엣 (걷는 모습) -->
+  <g transform="translate(1292 470) scale(.92)">
+    <ellipse cx="6" cy="118" rx="30" ry="7" fill="#02040a" opacity=".5"/>
+    <circle cx="4" cy="10" r="13" fill="#0b1930" stroke="#4ad4e6" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M-14 26 C-14 21 -6 19 4 19 C15 19 21 24 21 33 L19 80 C19 87 13 91 5 91 L-6 91 C-13 91 -16 85 -15 78 Z" fill="#0b1930" stroke="#4ad4e6" stroke-opacity=".3" stroke-width="2"/>
+    <path d="M-8 91 L-20 118 M10 91 L22 118" stroke="#0b1930" stroke-width="11" stroke-linecap="round"/>
+    <path d="M-13 42 L-30 62 L-24 70" fill="none" stroke="#0b1930" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 나무 실루엣 -->
+  <g fill="#08182c">
+    <ellipse cx="1500" cy="486" rx="86" ry="92"/>
+    <ellipse cx="1462" cy="512" rx="64" ry="72"/>
+    <rect x="1490" y="540" width="16" height="62" fill="#071322"/>
+    <ellipse cx="1090" cy="542" rx="54" ry="52"/>
+    <rect x="1084" y="566" width="11" height="42" fill="#071322"/>
+  </g>
+
+  <!-- 보안 방패 워터마크 -->
+  <g opacity=".12" transform="translate(1360 156) scale(4.4)" fill="none" stroke="#ffe0a3" stroke-width="1.6">
+    <path d="M12 3.2l7 2.6v5.6c0 4.3-2.9 7.8-7 9.4-4.1-1.6-7-5.1-7-9.4V5.8l7-2.6z"/>
+    <path d="M8.9 12l2.2 2.2 4-4.1"/>
+  </g>
+
+  <!-- 하단 페이드 · 좌측 페이드 · 그레인 -->
+  <rect width="1600" height="720" fill="url(#sideFade)"/>
+  <rect y="330" width="1600" height="390" fill="url(#vignette)"/>
+  <rect width="1600" height="720" filter="url(#grain)" opacity=".55"/>
+</svg>

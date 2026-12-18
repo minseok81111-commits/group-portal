@@ -1,0 +1,29 @@
+{
+  "name": "group-portal",
+  "version": "1.0.0",
+  "description": "시설보안 그룹 포털 — 서버 버전 (Express + SQLite/PostgreSQL, 기존 단일 HTML 데모의 화면을 그대로 사용)",
+  "private": true,
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build.mjs",
+    "seed": "node seed.js",
+    "backup": "node scripts/backup.js",
+    "test": "node test/run-all.mjs",
+    "test:pg": "node test/pg-smoke.cjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.2.0"
+  }
+}

@@ -1,0 +1,216 @@
+# 시설보안 그룹 포털 — 서버 버전
+
+기존 단일 HTML 데모(`mini-apps/group-security-portal/index.html`)의 화면·구조·데이터를 그대로 살리고,
+데이터 계층만 `localStorage` → **서버 API(fetch)** 로 바꾼 버전입니다.
+A PC에서 쓴 글을 B PC에서 로그인해도 같은 글이 보입니다.
+
+- 스택: **Node.js(20+) + Express 5 + SQLite(better-sqlite3) 또는 PostgreSQL(pg) + bcrypt + multer**
+  - `DATABASE_URL` 이 없으면 SQLite → 집 PC·회사 PC 로컬 실행(지금까지의 방식 그대로)
+  - `DATABASE_URL` 이 있으면 PostgreSQL → 클라우드 배포(무료 호스팅 테스트). 첨부도 DB에 저장
+  - 클라우드 배포 절차는 **`downloads/cloud-deploy-guide.md`** 참고
+- 외부 CDN 의존 0 (모든 CSS/JS/SVG 가 `public/` 안에 있음)
+- 세션: httpOnly 쿠키(`gp_sid`) + 서버 세션 테이블
+- 첨부: `uploads/` 에 무작위 이름으로 저장, **정적 제공 안 함** · 인증된 다운로드 API로만 내려줌
+- 주민등록번호 칼럼 없음 (사번 `sabun` 으로 식별)
+
+---
+
+## 1. 실행 방법 (3줄)
+
+**Windows PC — 설치 파일 없이 한 번에**
+
+1. 압축을 풀고 폴더 안의 **`start-windows.bat`** 을 더블클릭합니다.
+2. Node.js 가 없으면 안내와 함께 https://nodejs.org 가 열립니다. LTS 버전을 설치한 뒤 다시 실행하세요.
+3. 이후는 자동입니다 — 필요한 패키지 설치(`npm install`) → `.env` 생성 → 예시 데이터 생성 → 서버 실행 → 브라우저로 `http://localhost:3000` 열기.
+   (검은 명령 창을 닫으면 서버가 꺼집니다. 다시 켤 때도 같은 파일을 더블클릭하면 됩니다.)
+
+> `start-windows.bat` 이 "Windows의 PC 보호" 또는 스마트스크린 경고를 띄우면 **추가 정보 → 실행**을 누르면 됩니다.
+> 압축을 풀 때는 폴더째 풀어 주세요(압축 파일 안에서 바로 실행하면 설치가 실패할 수 있습니다).
+
+**macOS · Linux**
+
+```bash
+cd projects/group-portal
+npm install            # 최초 1회
+./start.sh             # (또는 DB가 없으면 npm run seed 후 npm start)
+```
+
+- 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 4)를 만듭니다.
+- 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
+- 테스트: `npm test` — 임시 DB로 서버를 띄워 curl 검증(24개) + DOM 셰임 라우트 검증(33개 라우트)을 돌립니다.
+  PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
+  (로컬에서 같은 PostgreSQL 엔진을 띄워 설치·재시작·영속성까지 검사).
+- 클라우드(무료 호스팅)에 올리는 방법은 **`downloads/cloud-deploy-guide.md`** 를 보세요.
+  클라우드에서는 `DATABASE_URL` 만 넣으면 PostgreSQL 모드로 동작합니다.
+
+## 2. 샘플 계정 (임시비밀번호 — **화면에는 표시하지 않음**, 운영 전 반드시 변경)
+
+| 아이디 | 사번 | 이름 | 권한 | 임시비밀번호 |
+|---|---|---|---|---|
+| `kim.dh` | TSS-2016-0301 | 김도현 | 최고관리자 (계정·감사로그) | `Tss-admin-2026!` |
+| `park.sy` | TSS-2017-0801 | 박세윤 | 관리자 (작성·수정·삭제·업로드) | `Tss-manager-2026!` |
+| `ms.song` | TSS-2019-0417 | 송민석 | 일반 (조회·확인) | `Tss-user-2026!` |
+| `lee.jh` | TSS-2018-0501 | 이준호 | 일반 (조회·확인) | `Tss-user2-2026!` |
+
+- 로그인 아이디 또는 **사번**으로 로그인할 수 있습니다.
+- 비밀번호를 5회 잘못 입력하면 해당 계정이 **15분간 잠깁니다**(423 응답). 시간이 지나면 자동 해제됩니다.
+- 계정을 바꾸려면 `seed.js` 의 `ACCOUNTS` 를 고친 뒤 `npm run seed`(DB 초기화) 또는 별도 도구로 해시를 갱신하세요.
+- 외부 회원가입 기능은 없습니다(계정 발급은 관리자가 직접).
+
+## 3. 폴더 구조
+
+```
+projects/group-portal/
+├─ server.js          Express API·인증·업로드·정적 서빙 (비즈니스 로직)
+├─ db.js              ★ 모든 SQL 이 한 파일에 모여 있음 (MySQL/PostgreSQL 이전 시 이 파일만 교체)
+├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
+├─ seed-data.json     기존 데모에서 추출한 원본 데이터 (scripts/extract-demo-data.mjs 로 재생성 가능)
+├─ build.mjs          src/ 조각 → public/index.html 합치기
+├─ start.sh           설치 확인 + .env 생성 + 첫 시드 + 서버 실행 (macOS/Linux)
+├─ start-windows.bat  Windows용 실행 파일 (Node.js 확인 → 설치 → 실행 → 브라우저 열기)
+├─ .env.example       환경변수 예시 (.env 로 복사)
+├─ public/
+│  ├─ index.html      빌드된 화면 (외부 의존 0)
+│  ├─ images/hero-3d-team.png   대시보드 히어로 팀 이미지 (다크 네이비 정장·스피드게이트/검색대 배경)
+│  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
+├─ src/               화면 소스 조각 (기존 _src 구조 유지)
+│  ├─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
+├─ uploads/           첨부 저장소 (정적 공개 X, .gitignore)
+├─ data/              SQLite 파일 (portal.db, .gitignore)
+├─ scripts/backup.js  백업 스크립트
+├─ scripts/set-password.js  샘플 계정 비밀번호 변경(관리용)
+└─ test/
+   ├─ run-all.mjs     SQLite 모드 전체 검증 실행기 (npm test)
+   ├─ verify-curl.sh  curl + 쿠키 항아리 검증 (세션 공유·403·잠금·업로드·감사로그·쿠키 2개 동시)
+   ├─ smoke.mjs       기존 방식의 DOM 셰임 라우트 렌더 검증
+   └─ pg-smoke.cjs    PostgreSQL 모드 검증 (npm run test:pg — 설치·재시작·영속성 포함)
+```
+
+## 4. 환경변수 (`.env`, 예시는 `.env.example`)
+
+| 변수 | 기본 | 설명 |
+|---|---|---|
+| `DATABASE_URL` | (없음) | **있으면 PostgreSQL, 없으면 SQLite.** 예: `postgresql://...neon.tech/neondb?sslmode=require` |
+| `PORT` | 3000 | 서버 포트 (클라우드는 호스팅이 자동 지정) |
+| `HOST` | 0.0.0.0 | 같은 네트워크 다른 PC 접속 허용. 로컬만 쓰려면 `127.0.0.1` |
+| `DB_PATH` | ./data/portal.db | SQLite 파일 경로 (SQLite 모드에서만 사용) |
+| `UPLOAD_DIR` | ./uploads | 첨부 저장 폴더 (SQLite 모드에서만 사용) |
+| `SESSION_HOURS` | 8 | '이 기기 유지' 꺼짐일 때 세션 유지 시간 |
+| `KEEP_DAYS` | 14 | '이 기기 유지' 켜짐일 때 유지 일수 |
+| `COOKIE_SECURE` | false | HTTPS 운영 시 `true` (클라우드에서는 **true**) |
+| `TRUST_PROXY` | false | Nginx·클라우드 호스팅 뒤에 둘 때 `true` (클라우드에서는 **true**) |
+| `AUTO_SEED` | true | 빈 DB일 때 자동 시드. 운영에서는 `false` 권장 |
+
+## 5. API 목록 (최소 요구 + 보조)
+
+모든 응답은 JSON이며 실패 시 `{ "ok": false, "error": "한국어 메시지", "code": "..." }` 입니다.
+
+| 메서드 | 경로 | 권한 | 설명 |
+|---|---|---|---|
+| GET | `/api/health` | 누구나 | 서버·DB 살아 있는지 (`{ok:true, mode:'pg'|'sqlite'}`) — 클라우드 상태 확인용 |
+| POST | `/api/login` | 누구나 | `{id, pw, keep}` → 세션 쿠키 발급 |
+| POST | `/api/logout` | 로그인 | 세션 삭제 |
+| GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`) |
+| GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) |
+| GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 |
+| GET | `/api/posts/:id` | 로그인 | 상세(조회수 +1) |
+| POST | `/api/posts` | 관리자·최고관리자 | 게시글 작성 |
+| PUT | `/api/posts/:id` | 관리자·최고관리자 | 수정 |
+| DELETE | `/api/posts/:id` | 관리자·최고관리자 | 삭제 (일반 계정은 403) |
+| POST | `/api/posts/:id/read` | 로그인 | `{checked:true/false}` 확인 기록 |
+| POST | `/api/uploads` | 관리자·최고관리자 | multipart `file` 1개, 10MB 이하, 허용 확장자만 |
+| GET | `/api/attachments/:id/download` | 로그인 | 첨부 다운로드(attachment 헤더) |
+| GET | `/api/members` | 로그인 | 구성원 |
+| GET | `/api/shifts?week=0` | 로그인 | 주간 근무표(기준 주 2026-12-14, ±주) |
+| GET | `/api/patrols` | 로그인 | 순찰 요약·기록 |
+| GET | `/api/audit?limit=100` | 최고관리자 | 감사로그 |
+
+**쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `access.denied`(권한 없는 쓰기 시도).
+
+허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
+(그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
+
+## 6. DB 테이블
+
+설계안 3장 그대로: `users`, `posts`, `post_reads`, `attachments`, `patrol_logs`, `shift_assignments`, `audit_logs`
+화면에 필요한 보조 테이블: `members`, `gates`, `sessions`
+- `users`: login_id, sabun, name, team, position, role(user/admin/superadmin), status, password_hash(bcrypt), failed_attempts, locked_until, member_id
+- `posts`: kind, cat, title, summary, body, author_id, publish_state(draft/published), pinned, work_status, tone, place, occurred_at, period, tags_json, table_json, gantt_json, related_json, views, published_at, created_at, updated_at
+- `post_reads`: post_id + user_id + read_at (사용자별 확인 기록)
+- `attachments`: post_id, filename, stored_name, ext, size_bytes, is_demo, uploaded_by
+  - PostgreSQL 모드에서는 파일 본문을 `attachment_blobs`(attachment_id, data bytea)에 저장합니다.
+- `audit_logs`: user_id, login_id, action, target, detail, ip, created_at
+
+**주민등록번호 칼럼은 없습니다.** 개인정보 처리방침 초안은 `downloads/privacy-kit/` 를 그대로 쓰세요(이 프로젝트에서 새로 만들지 않음).
+
+## 7. 백업과 복구
+
+**SQLite 모드(로컬)**
+
+```bash
+npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite online backup)
+```
+
+- 백업 대상은 두 가지뿐입니다: `data/portal.db` 와 `uploads/`.
+- 복구: 서버를 끄고 해당 폴더의 `portal.db`·`uploads/` 를 제자리에 되돌린 뒤 다시 실행합니다.
+- `npm run seed` 는 **기존 DB를 지우고** 시드 상태로 되돌리므로 운영 중에는 절대 실행하지 마세요.
+
+**PostgreSQL 모드(클라우드)** — 서버가 아니라 DB 서비스에서 백업합니다.
+
+- Neon: 콘솔 → 프로젝트 → **Branches / Restore** 에서 시점 복원(무료 플랜도 6시간 이력).
+- PC 에 `pg_dump` 가 있으면: `pg_dump "$DATABASE_URL" -Fc -f backup.dump`
+- `npm run backup` 은 PostgreSQL 모드에서 백업 대신 위 방법을 안내하고 종료합니다.
+
+## 8. 화면(UI) — 이번 리프레시 요점과 사진 교체
+
+- 대시보드 최상단은 **풀와이드 히어로 배너**입니다. 배경 이미지는 `public/images/hero-3d-team.png`
+  (다크 네이비 정장·흰 셔츠·네이비 넥타이·왼쪽 가슴 명찰, 스피드게이트/검색대 로비 배경의 가상 3D 근무자 3명)이며,
+  하단으로 부드럽게 페이지 배경에 녹아드는 그라데이션 오버레이 + 그룹 타이틀(`휴먼TSS 시설보안그룹`) + 인사말 +
+  가슴 위 빠른 버튼 2개(`오늘 근무·공지 보기` → #/notice, `순찰·출입 기록` → #/access/list?cat=순찰)가 올라갑니다.
+- 히어로 바로 아래 **4개 핵심 카테고리 비주얼 카드**(공지사항 · 근무·교대 · 출입·순찰 · 안전자료실):
+  데스크톱 4열, 1080px 이하 2×2. 카드마다 색상 그라데이션 비주얼·아이콘·문서 수·최근 문서 제목이 있고 누르면 각 카테고리로 이동합니다.
+- 그 아래 **그룹 핵심 현황**(구성원 9명 · 운영 게이트 6곳 · 오늘 순찰 완료율 83% · 미종결 위험요인) →
+  **최근 공지 + 다가오는 일정**(2열) → 이번 주 운영 지표 → 오늘 근무·순찰 · 게이트 · 출입/위험요인 순으로 자연스럽게 이어집니다.
+- **사진 교체 방법**: `public/images/` 에 새 이미지(가로 1600px 이상 권장)를 넣고
+  `src/07_app1.js` 의 `pageDashboard()` 안 `id="heroPhoto"` 의 `src="images/hero-3d-team.png"` 를 새 파일명으로 바꾼 뒤
+  `npm run build` (또는 `node build.mjs`). HTML 의 `<img class="hero-img">` 슬롯 구조 그대로이며, 로드 실패 시 `assets/hero-team.svg` 로 자동 대체됩니다.
+- 카드 모서리·그림자·여백을 키우고(KPI·요약 박스 밀도 완화), 상단바는 미니멀하게 정리했습니다:
+  - 데스크톱: 메뉴 버튼 · 현재 위치 · 검색 · 관제 7110 · 사용자(이름+권한 배지) · 로그아웃(아이콘) · 테마 · 알림
+  - 모바일: 메뉴 · 시설보안 그룹 워드마크 · 검색 아이콘 · 사용자(이름) · 로그아웃 · 알림 (테마는 서랍 안)
+- 메뉴 서랍: 섹션 구분선, 둥근 모서리, 0.42s 커브 전환, 반투명+블러 스크림.
+
+## 9. 호스팅(클라우드) — 무료 테스트 배포
+
+**무료로 한 번 돌려 보는 구성은 이미 넣어 두었습니다.** 절차는 `downloads/cloud-deploy-guide.md` (한국어 단계별).
+
+- 추천 구성: **Render 무료 웹 서비스 + Neon 무료 PostgreSQL** (둘 다 신용카드 불필요)
+  - Render 무료: 15분 무트래픽이면 슬립 → 첫 접속 약 1분, 파일시스템은 임시(재배포 시 초기화)
+  - Neon 무료: 1GB 저장, 5분 미사용 시 컴퓨트만 정지(데이터 유지·자동 재개) → **글이 사라지지 않음**
+- 클라우드에서는 `DATABASE_URL`(Neon 연결 문자열) 하나만 넣으면 PostgreSQL 모드로 동작합니다.
+  첨부 파일도 `attachment_blobs`(bytea)에 저장되므로 재배포해도 남습니다.
+- `COOKIE_SECURE=true`, `TRUST_PROXY=true` 를 함께 넣으세요(HTTPS).
+- `GET /api/health` 로 서버·DB 상태를 로그인 없이 확인할 수 있습니다.
+
+**실제 운영으로 갈 때 남은 일** (무료 테스트 범위 밖 — 동의·결제·계약 필요)
+
+1. **상시 구동 + 도메인**: 유료 인스턴스(Render $7/월 등) 또는 국내 VPS(가비아·카페24·NHN Cloud) + `pm2`,
+   도메인 연결 + HTTPS. 이때도 `COOKIE_SECURE=true`, `TRUST_PROXY=true`.
+2. **첨부 저장소**: 데이터가 커지면 `attachment_blobs` → 오브젝트 스토리지(NCP Object Storage / S3).
+3. **계정 운영**: 임시비밀번호 전원 변경(`node scripts/set-password.js <아이디> '<새비밀번호>'`),
+   퇴사·이동 시 계정 `status='disabled'`, 6개월 미접속 잠금,
+   개인정보 처리방침 게시(초안은 `downloads/privacy-kit/`), 회사 보안담당 승인(고객사 시설정보 반입 전).
+4. **정기 백업**: PostgreSQL 은 Neon Branches/Restore 또는 `pg_dump` 를 정기 실행, SQLite 는 `npm run backup` 을 cron 으로.
+5. **로그·감사**: DB를 지우지 말고 보존 기간을 정하세요. `GET /api/audit` 는 최고관리자만 조회 가능.
+
+> 참고: 설계안 9장대로, 이 포털에 고객사 시설정보·출입기록·CCTV·순찰경로를 올리기 전에 **고객사와의 보안서약·계약 및
+> 회사 보안담당 승인**이 먼저입니다. 이 문서는 법률 자문이 아닙니다.
+
+## 10. 변경 이력
+
+- 2026-12-18: 서버 버전 구축(Express + SQLite + bcrypt + 첨부 업로드 + 감사로그), 기존 화면 데이터 계층 fetch 교체,
+  UI 리프레시(풀블리드 히어로·부드러운 카드·미니멀 상단바·서랍 전환).
+- 2026-12-18: **클라우드 배포 대비** — `DATABASE_URL` 이 있으면 PostgreSQL로 동작(없으면 지금처럼 SQLite).
+  `db.js` 를 비동기·양쪽 DB 겸용으로 바꾸고 모든 라우트를 await 로 정리, 첨부는 PostgreSQL 모드에서
+  `attachment_blobs`(bytea)에 저장, `/api/health` 추가, `POST` 중복 id 검사·감사로그 실패 내성 보강,
+  `scripts/set-password.js` 추가, PostgreSQL 모드 검증 `npm run test:pg` 추가.

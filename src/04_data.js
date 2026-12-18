@@ -1,0 +1,46 @@
+/* ==========================================================
+   시설보안 그룹 포털 — 서버 버전 데이터 계층
+   기존 데모의 상수 데이터(POSTS·MEMBERS·GATES …)는 이제 서버 DB에서
+   /api/bootstrap (fetch) 으로 받아 아래 전역 변수에 채웁니다.
+   localStorage 는 테마·알림 읽음·안내 닫기 같은 "이 기기 화면 설정"에만 씁니다.
+   ========================================================== */
+let CFG = { site: "기흥 A캠퍼스", group: "휴먼TSS 시설보안그룹", user: null };
+
+let MEMBERS = [];
+let GATES = [];
+let PATROL_ZONES = [];
+let ACCESS_MIX = [];
+let WEEK_PATROL = [];
+let SCHEDULE = [];
+let NOTIFS = [];
+let POSTS = [];
+
+let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 내려온 내 확인 기록)
+let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
+let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
+let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
+
+const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };
+const ROLE_TONE = { user: "neutral", admin: "info", superadmin: "warn" };
+const MAX_UPLOAD_MB = 10;
+
+function applyBootstrap(d) {
+  if (!d) return;
+  if (d.user) AUTH.user = d.user;
+  CFG.user = AUTH.user ? {
+    id: AUTH.user.loginId, name: AUTH.user.name, role: AUTH.user.position,
+    sabun: AUTH.user.sabun, mid: AUTH.user.memberId
+  } : null;
+  READS = d.reads || {};
+  POSTS = d.posts || [];
+  MEMBERS = d.members || [];
+  GATES = d.gates || [];
+  PATROL = d.patrol || { total: 0, done: 0, pct: 0, zones: [] };
+  PATROL_ZONES = (d.patrol && d.patrol.zones) || [];
+  ACCESS_MIX = d.accessMix || [];
+  WEEK_PATROL = d.weekPatrol || [];
+  SCHEDULE = d.schedule || [];
+  NOTIFS = d.notifs || [];
+  if (d.shifts) SHIFT_CACHE[d.shifts.week] = d.shifts;
+  if (d.config) { CFG.site = d.config.site || CFG.site; CFG.group = d.config.group || CFG.group; }
+}

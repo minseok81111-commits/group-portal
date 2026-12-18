@@ -1,0 +1,307 @@
+// 기존 데모의 DOM 셰임(가상 document/localStorage) 테스트를 서버 버전 화면(public/index.html)에 적용한다.
+// 데이터는 실제 서버의 /api/bootstrap 응답(JSON 파일)을 주입해 렌더링한다.
+// 사용법: node test/smoke.mjs <bootstrap.json>     (npm test 가 자동으로 만들어 넘김)
+import fs from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const htmlPath = path.resolve(here, "../public/index.html");
+const bootPath = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(here, "fixture-bootstrap.json");
+if (!fs.existsSync(bootPath)) {
+  console.error(`bootstrap JSON 이 없습니다: ${bootPath}\n  npm test 를 쓰거나, 서버에서 /api/bootstrap 응답을 받아 파일로 넘기세요.`);
+  process.exit(2);
+}
+const fixture = JSON.parse(fs.readFileSync(bootPath, "utf8"));
+const html = fs.readFileSync(htmlPath, "utf8");
+const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+if (blocks.length !== 2) throw new Error("expected 2 script blocks, got " + blocks.length);
+
+/* ---------- tiny DOM shim (기존 smoke.mjs 와 동일한 방식) ---------- */
+class El {
+  constructor(tag = "div") {
+    this.tagName = String(tag).toUpperCase();
+    this._html = ""; this.textContent = ""; this.value = ""; this.type = "text";
+    this.hidden = false; this.disabled = false; this.dataset = {}; this.attributes = {};
+    this.style = new Proxy({}, { set: (t, k, v) => { t[k] = v; return true; }, get: (t, k) => t[k] ?? "" });
+    this.classList = {
+      _s: new Set(),
+      add: (...c) => c.forEach(x => this.classList._s.add(x)),
+      remove: (...c) => c.forEach(x => this.classList._s.delete(x)),
+      contains: c => this.classList._s.has(c),
+      toggle: (c, f) => { const on = f ?? !this.classList._s.has(c); on ? this.classList._s.add(c) : this.classList._s.delete(c); return on; }
+    };
+    this.clientWidth = 390; this.clientHeight = 780;
+  }
+  set innerHTML(v) { this._html = String(v); }
+  get innerHTML() { return this._html; }
+  addEventListener() {} removeEventListener() {} dispatchEvent() {}
+  appendChild(c) { return c; } replaceWith() {} remove() {}
+  focus() {} blur() {} scrollIntoView() {} scrollTo() {}
+  closest() { return null; }
+  querySelector() { return null; } querySelectorAll() { return []; }
+  setAttribute(k, v) { this.attributes[k] = v; } getAttribute(k) { return this.attributes[k] ?? null; }
+  removeAttribute(k) { delete this.attributes[k]; }
+  requestSubmit() { this.submitted = true; }
+  getBoundingClientRect() { return { width: 390, height: 100, top: 0, left: 0 }; }
+  getContext() { return ctx2d; }
+}
+const ctx2d = new Proxy({}, { get: (t, k) => {
+  if (k === "createLinearGradient" || k === "createRadialGradient") return () => ({ addColorStop() {} });
+  if (k === "canvas") return new El("canvas");
+  return () => {};
+} });
+
+const memo = new Map();
+const store = new Map();
+const location = { hash: "#/login", origin: "http://x", pathname: "/index.html", hostname: "x" };
+const sandbox = {};
+Object.assign(sandbox, {
+  console,
+  document: {
+    documentElement: new El("html"),
+    body: new El("body"),
+    title: "",
+    hidden: false,
+    createElement: t => new El(t),
+    getElementById: id => { const k = "#" + id; if (!memo.has(k)) memo.set(k, new El("div")); return memo.get(k); },
+    querySelector: sel => { if (!memo.has(sel)) memo.set(sel, new El("div")); return memo.get(sel); },
+    querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {}
+  },
+  localStorage: {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  },
+  location,
+  history: { length: 2, back() {}, replaceState() {}, pushState() {} },
+  navigator: { clipboard: null },
+  matchMedia: () => ({ matches: false }),
+  devicePixelRatio: 2,
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {},
+  setTimeout: (fn) => 0,
+  clearTimeout: () => {},
+  setInterval: () => 0,
+  clearInterval: () => {},
+  innerWidth: 390,
+  innerHeight: 844,
+  scrollTo: () => {},
+  URLSearchParams, URL, Math, Date, JSON, RegExp,
+  // 실제 서버 대신 응답이 오지 않는 fetch (부팅 시 /api/me 자동 확인이 테스트를 방해하지 않도록)
+  fetch: () => new Promise(() => {})
+});
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+sandbox.window.addEventListener = () => {};
+sandbox.window.confirm = () => true;
+vm.createContext(sandbox);
+
+// 1주차(다음 주) 근무표는 서버 /api/shifts?week=1 응답 모양을 흉내 내어 채운다.
+const week1 = JSON.parse(JSON.stringify(fixture.shifts));
+week1.week = 1;
+week1.days = week1.days.map(d => {
+  const t = new Date(d.iso + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 7);
+  return { iso: t.toISOString().slice(0, 10), w: "일월화수목금토"[t.getUTCDay()], m: t.getUTCMonth() + 1, d: t.getUTCDate() };
+});
+week1.members.forEach(m => { m.codes = m.codes.map((_, i) => m.codes[(i + 3) % 7]); });
+sandbox.__fixture = fixture;
+sandbox.__week1 = week1;
+
+vm.runInContext(blocks[0], sandbox, { filename: "data.js" });
+vm.runInContext(blocks[1], sandbox, { filename: "app.js" });
+
+// 서버에서 받아온 데이터를 주입하고 로그인 상태로 만든다(실제로는 boot() 의 /api/me + /api/bootstrap).
+vm.runInContext(`
+  applyBootstrap(__fixture);
+  SHIFT_CACHE[1] = __week1;
+  state.authed = true;
+`, sandbox);
+
+const view = sandbox.document.querySelector("#view");
+const nav = sandbox.document.querySelector("#nav");
+const crumb = sandbox.document.querySelector("#crumb");
+const listBody = sandbox.document.querySelector("#listBody");
+const pagerEl = sandbox.document.querySelector("#pager");
+
+const routes = [
+  "#/", "#/notice", "#/notice/list", "#/notice/list?cat=운영", "#/notice/list?pin=1&page=2",
+  "#/notice/p/n01", "#/notice/p/n02", "#/notice/p/n14",
+  "#/shift", "#/shift/list", "#/shift/p/s01", "#/shift/table",
+  "#/access", "#/access/list?cat=순찰", "#/access/p/a01", "#/access/p/a10",
+  "#/safety", "#/safety/list", "#/safety/p/f01",
+  "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
+  "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
+  "#/write?kind=notice", "#/write?edit=n01",
+  "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
+];
+
+let fail = 0;
+let routeOk = 0;
+for (const h of routes) {
+  location.hash = h;
+  try {
+    sandbox.render();
+  } catch (e) {
+    console.log(`FAIL ${h}\n   ${e.stack.split("\n").slice(0, 3).join("\n   ")}`);
+    fail++;
+    continue;
+  }
+  const out = view.innerHTML || "";
+  const bad = [];
+  if (out.length < 400 && !h.includes("nope")) bad.push(`short output (${out.length})`);
+  if (/undefined/.test(out)) bad.push("contains 'undefined'");
+  if (/\[object Object\]/.test(out)) bad.push("contains [object Object]");
+  if (/NaN/.test(out)) bad.push("contains NaN");
+  const open = (out.match(/<div/g) || []).length - (out.match(/<\/div>/g) || []).length;
+  if (Math.abs(open) > 0) bad.push(`div imbalance ${open}`);
+  const t = (out.match(/<table/g) || []).length - (out.match(/<\/table>/g) || []).length;
+  if (t) bad.push(`table imbalance ${t}`);
+  console.log(`${bad.length ? "WARN" : " ok "} ${h.padEnd(34)} ${String(out.length).padStart(7)} bytes  ${bad.join(", ")}`);
+  if (bad.length) fail++; else routeOk++;
+  if (!nav.innerHTML.includes("nav-item")) { console.log("   ! nav not rendered"); fail++; }
+  if (!crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
+  if (h.endsWith("/list") || h.includes("/list?")) {
+    const rows = (listBody.innerHTML.match(/class="li[ "]/g) || []).length + (listBody.innerHTML.match(/class="card hoverable res/g) || []).length;
+    if (listBody.innerHTML.length < 600 || rows === 0) { console.log(`   ! list body empty (${listBody.innerHTML.length}b, ${rows} rows)`); fail++; }
+    else console.log(`      list: ${rows} rows, pager ${pagerEl.innerHTML.length}b`);
+  }
+}
+
+/* data sanity */
+const D = vm.runInContext("JSON.parse(JSON.stringify({posts: POSTS.map(p=>({id:p.id,kind:p.kind,author:p.author,related:p.related||[]})), members: MEMBERS.map(m=>({id:m.id,activities:m.activities})), gates: GATES.map(g=>({id:g.id,state:g.state}))}))", sandbox);
+const P = D.posts, M = D.members, G = D.gates;
+const ids = new Set(P.map(p => p.id));
+const mids = new Set(M.map(m => m.id));
+const dup = P.map(p => p.id).filter((x, i, a) => a.indexOf(x) !== i);
+console.log(`\ndata: ${P.length} posts, ${M.length} members, ${G.length} gates`);
+if (dup.length) { console.log("duplicate ids:", dup); fail++; }
+for (const p of P) for (const r of p.related || []) if (!ids.has(r) && !mids.has(r)) { console.log("dangling related:", p.id, "->", r); fail++; }
+for (const p of P) if (!M.find(m => m.id === p.author)) { console.log("unknown author:", p.id, p.author); fail++; }
+for (const m of M) for (const a of m.activities) if (!ids.has(a)) { console.log("unknown activity:", m.id, a); fail++; }
+for (const g of G) if (!["ok", "warn", "bad"].includes(g.state)) { console.log("bad gate state", g.id); fail++; }
+
+/* ---------- 상호작용 ---------- */
+function rowsIn(sel) {
+  const el = sandbox.document.querySelector(sel);
+  return (el.innerHTML.match(/class="li[ "]/g) || []).length + (el.innerHTML.match(/class="card hoverable res/g) || []).length;
+}
+const ix = [];
+function check(name, cond, extra) { ix.push([name, !!cond, extra || ""]); if (!cond) fail++; }
+
+// 페이지네이션: 공지 14건 / 6건씩 = 3쪽
+vm.runInContext('LIST.kind="notice"; LIST.q=""; LIST.cat=""; LIST.pin=false; LIST.sort="latest"; LIST.page=1; paintList();', sandbox);
+check("notice p1 rows=6", rowsIn("#listBody") === 6, rowsIn("#listBody"));
+vm.runInContext('LIST.page=3; paintList();', sandbox);
+check("notice p3 rows=2", rowsIn("#listBody") === 2, rowsIn("#listBody"));
+check("pager has numbers", /data-act="page"/.test(sandbox.document.querySelector("#pager").innerHTML));
+
+// 정렬: 조회순 1위는 n02(518)
+vm.runInContext('LIST.page=1; LIST.sort="views"; paintList();', sandbox);
+check("sort by views", sandbox.document.querySelector("#listBody").innerHTML.includes("연말연시 출입통제"));
+
+// 분류 필터
+vm.runInContext('LIST.sort="latest"; LIST.cat="인사"; paintList();', sandbox);
+check("cat filter 인사 = 3", rowsIn("#listBody") === 3, rowsIn("#listBody"));
+
+// 검색
+vm.runInContext('LIST.cat=""; LIST.q="결빙"; paintList();', sandbox);
+check("search 결빙", rowsIn("#listBody") >= 2, rowsIn("#listBody"));
+
+// 자료실 카드형
+vm.runInContext('LIST.kind="safety"; LIST.q=""; LIST.page=1; paintList();', sandbox);
+check("safety cards = 6", rowsIn("#listBody") === 6, rowsIn("#listBody"));
+
+// 확인 버튼 상태 — 서버 post_reads 에서 내려온 READS 를 사용
+vm.runInContext('delete READS["n01"]', sandbox);
+check("ack off", vm.runInContext('ackHtml(byId("n01"))', sandbox).includes("확인했습니다"));
+vm.runInContext('READS["n01"]="12/18 07:10"', sandbox);
+check("ack on", vm.runInContext('ackHtml(byId("n01"))', sandbox).includes("확인 완료"));
+
+// 테마 전환
+const before = sandbox.document.documentElement.attributes["data-theme"];
+sandbox.toggleTheme();
+const after = sandbox.document.documentElement.attributes["data-theme"];
+check("theme toggles", before !== after, `${before} → ${after}`);
+check("theme persisted", store.get("gs.theme") === after);
+sandbox.toggleTheme();
+
+// 알림 / 검색 패널
+check("notif list", vm.runInContext('notifHtml()', sandbox).includes("위험요인 보고 접수"));
+vm.runInContext('NOTIFS.forEach(n=>localStorage.setItem("gs.read."+n.id,"1")); updateNotifDot();', sandbox);
+check("notif all read", !vm.runInContext('notifHtml()', sandbox).includes("nt unread"));
+vm.runInContext('buildSearchPanel("검색대")', sandbox);
+const sp = sandbox.document.querySelector("#searchPanel").innerHTML;
+check("search panel groups", sp.includes("문서") && sp.includes("sp-item"), sp.length + "b");
+
+// 근무표 주 이동 — 서버 /api/shifts 응답(SHIFT_CACHE) 기반
+const w0 = vm.runInContext('pageShiftTable()', sandbox);
+vm.runInContext('shiftWeek = 1', sandbox);
+const w1 = vm.runInContext('pageShiftTable()', sandbox);
+check("shift table week shift", w0 !== w1 && (w1.match(/class="tb"/g) || []).length === 1);
+vm.runInContext('shiftWeek = 0', sandbox);
+
+// 글쓰기 화면 (관리자)
+location.hash = "#/write?kind=notice"; sandbox.render();
+check("compose form renders", view.innerHTML.includes('id="composeForm"') && view.innerHTML.includes("제목"));
+location.hash = "#/notice/p/n01"; sandbox.render();
+check("admin sees edit/delete", view.innerHTML.includes('data-act="del"') && view.innerHTML.includes("#/write?edit=n01"));
+
+console.log("\n--- interaction ---");
+for (const [n, ok, extra] of ix) console.log(`${ok ? " ok " : "FAIL"} ${n}${extra ? "  (" + extra + ")" : ""}`);
+
+/* ---------- 정적 감사 ---------- */
+const cssText = (html.match(/<style>([\s\S]*?)<\/style>/) || ["", ""])[1];
+const definedClasses = new Set([...cssText.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(m => m[1]));
+const definedVars = new Set([...cssText.matchAll(/--([\w-]+)\s*:/g)].map(m => m[1]));
+const handledActs = new Set([...blocks[1].matchAll(/case "([\w-]+)"/g)].map(m => m[1]));
+const usedActs = new Set();
+const usedClasses = new Set();
+const usedVars = new Set();
+const hrefs = new Set();
+let dupIds = 0;
+
+const knownRoutes = new Set(["", "login", "search", "about", "write", "notice", "shift", "access", "safety", "reports"]);
+
+for (const h of routes) {
+  location.hash = h;
+  sandbox.render();
+  const chunk = [view.innerHTML, nav.innerHTML, crumb.innerHTML, sandbox.document.querySelector("#notifDrop").innerHTML].join("\n");
+  for (const m of chunk.matchAll(/class="([^"]*)"/g)) m[1].split(/\s+/).filter(Boolean).forEach(c => usedClasses.add(c));
+  for (const m of chunk.matchAll(/var\(--([\w-]+)/g)) usedVars.add(m[1]);
+  for (const m of chunk.matchAll(/data-act="([\w-]+)"/g)) usedActs.add(m[1]);
+  for (const m of chunk.matchAll(/href="#([^"]*)"/g)) hrefs.add(m[1]);
+  const ids2 = [...chunk.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+  const d = ids2.filter((x, i, a) => a.indexOf(x) !== i);
+  if (d.length) { console.log("duplicate ids:", h, d); dupIds++; }
+  const badSpan = (chunk.match(/<span/g) || []).length - (chunk.match(/<\/span>/g) || []).length;
+  if (badSpan) { console.log("span imbalance:", h, badSpan); fail++; }
+}
+
+const unknownClasses = [...usedClasses].filter(c => !definedClasses.has(c) && !c.startsWith("i-") && c !== "on");
+const unknownVars = [...usedVars].filter(v => !definedVars.has(v));
+const unknownActs = [...usedActs].filter(a => !handledActs.has(a));
+const badHrefs = [...hrefs].filter(x => !x.startsWith("i-")).filter(x => !knownRoutes.has(x.replace(/^\/?/, "").split("/")[0].split("?")[0]));
+
+console.log("\n--- audit ---");
+console.log("classes used:", usedClasses.size, "| not in CSS:", unknownClasses.length, unknownClasses.slice(0, 12).join(", "));
+console.log("css vars used:", usedVars.size, "| undefined:", unknownVars.length, unknownVars.join(", "));
+console.log("data-act used:", usedActs.size, "| unhandled:", unknownActs.join(", ") || "none");
+console.log("internal links:", hrefs.size, "| unknown route:", badHrefs.join(", ") || "none");
+console.log("duplicate id pages:", dupIds);
+if (unknownClasses.length || unknownVars.length || unknownActs.length || badHrefs.length || dupIds) fail++;
+
+/* login screen check */
+vm.runInContext("state.authed = false; AUTH.user = null", sandbox);
+location.hash = "#/";
+sandbox.render();
+const loginEl = sandbox.document.querySelector("#login");
+const appEl = sandbox.document.querySelector("#app");
+if (loginEl.hidden !== false || appEl.hidden !== true) { console.log("login: not shown for signed-out state"); fail++; }
+else console.log("\nlogin screen: shown when signed out");
+
+console.log(`\nroutes rendered cleanly: ${routeOk}/${routes.length}`);
+console.log(fail ? `${fail} problem(s)` : "all routes rendered cleanly");
+process.exit(fail ? 1 : 0);
