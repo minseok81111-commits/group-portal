@@ -251,41 +251,48 @@ const w1 = vm.runInContext('pageShiftTable()', sandbox);
 check("shift table week shift", w0 !== w1 && (w1.match(/class="tb"/g) || []).length === 1);
 vm.runInContext('shiftWeek = 0', sandbox);
 
-// 홈 = 클린 히어로 + 대분류 4개 미니멀 아코디언(기본 닫힘 · 한 번에 하나만) · 실시간 현장 톡
+// 홈 = 메인 사진 히어로 + 회사·사업팀 인사만 (아래에는 아무것도 없음) · 상단바 왼쪽 ≡ 버튼
 location.hash = "#/"; sandbox.render();
 const homeHtml = view.innerHTML;
+check("home view flagged is-home (full-height hero)", view.classList.contains("is-home"));
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
 check("home branding + greeting only (no chips/buttons/numbers)", homeHtml.includes("HUMAN TSS · HS2 사업팀") && homeHtml.includes("님</h2>") && !homeHtml.includes("hero-actions") && !homeHtml.includes("hero-meta") && !homeHtml.includes("hero-lead") && !homeHtml.includes("hh-meta"));
-check("home tiles/today/install/menu button removed", !homeHtml.includes("tile3") && !homeHtml.includes("tile-grid") && !homeHtml.includes("home-today") && !homeHtml.includes("오늘 한눈에") && !homeHtml.includes("바로가기") && !homeHtml.includes("install-cta") && !homeHtml.includes("home-more") && !homeHtml.includes("wxCard"));
-const accItems = homeHtml.match(/class="acc-item/g) || [];
-const accBtns = homeHtml.match(/class="acc-btn"/g) || [];
-check("home accordion 4 categories closed by default", accItems.length === 4 && accBtns.length === 4 && (homeHtml.match(/aria-expanded="false"/g) || []).length === 4 && !homeHtml.includes("acc-item open") && !homeHtml.includes('aria-hidden="false"'));
-const homeAccTitles = ["현장 소통 · 점검", "근무 · 출입 관리", "안전 · 교육 자료", "사업팀 · 계정 관리"];
-check("home accordion category titles", homeAccTitles.every(t => homeHtml.includes(">" + t + "</span>")), homeAccTitles.filter(t => !homeHtml.includes(">" + t + "</span>")).join(",") || "4/4");
+check("home has exactly one section (hero) and nothing after it", (homeHtml.match(/<section/g) || []).length === 1 && homeHtml.replace(/[\s\S]*<\/section>/, "").trim() === "</div>");
+check("home has no accordion/list/card/button/link", !homeHtml.includes("acc-") && !homeHtml.includes("home-body") && !homeHtml.includes("home-menu") && !homeHtml.includes("menu-grid") && !homeHtml.includes("menu-item") && !homeHtml.includes("tile") && !homeHtml.includes("home-today") && !homeHtml.includes("오늘 한눈에") && !homeHtml.includes("바로가기") && !homeHtml.includes("install-cta") && !homeHtml.includes("home-more") && !homeHtml.includes("wxCard") && !homeHtml.includes('href="#/') && !homeHtml.includes("<a ") && !homeHtml.includes("<button") && !homeHtml.includes("<ul") && !homeHtml.includes("<li") && !homeHtml.includes("<details") && !homeHtml.includes("<nav"));
+check("shell appbar has left ≡ menu button", html.includes('id="menuBtn"') && html.includes('class="iconbtn ab-menu"') && html.includes('data-act="menuToggle"') && html.includes('href="#i-menu"'));
+const menuBtn = sandbox.document.querySelector("#menuBtn");
+check("appbar button on home = ≡ (opens #/menu)", menuBtn.innerHTML.includes("#i-menu") && menuBtn.getAttribute("aria-label") === "전체메뉴 열기" && menuBtn.getAttribute("aria-expanded") === "false" && vm.runInContext('menuToggleTarget()', sandbox) === "#/menu");
+
+// 전체메뉴(#/menu)에만 대분류 4개 아코디언 + 검색창 · 15개 라우트 (기본 닫힘 · 한 번에 하나만)
+location.hash = "#/menu"; sandbox.render();
+check("menu view not is-home", !view.classList.contains("is-home"));
+const menuHtml = view.innerHTML;
+const accItems = menuHtml.match(/class="acc-item/g) || [];
+const accBtns = menuHtml.match(/class="acc-btn"/g) || [];
+check("menu accordion 4 categories closed by default", accItems.length === 4 && accBtns.length === 4 && (menuHtml.match(/aria-expanded="false"/g) || []).length === 4 && !menuHtml.includes("acc-item open") && !menuHtml.includes('aria-hidden="false"'));
+const accTitles = ["현장 소통 · 점검", "근무 · 출입 관리", "안전 · 교육 자료", "사업팀 · 계정 관리"];
+check("menu accordion category titles", accTitles.every(t => menuHtml.includes(">" + t + "</span>")), accTitles.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "4/4");
 const accRoutes = ["#/live", "#/patrol", "#/issues", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/users"];
-check("home accordion links every route", accRoutes.every(r => homeHtml.includes('href="' + r + '"')), accRoutes.filter(r => !homeHtml.includes('href="' + r + '"')).join(",") || "15/15");
+check("menu accordion links every route (15)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "15/15");
 const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "계정 · 직원 관리"];
-check("home accordion link labels", accLabels.every(t => homeHtml.includes(">" + t + "</a>")), accLabels.filter(t => !homeHtml.includes(">" + t + "</a>")).join(",") || "15/15");
+check("menu accordion link labels (15)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "15/15");
+check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("menu-grid") && !menuHtml.includes("menu-item"));
+check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
+check("menu accordion shows admin link for admin", menuHtml.includes('href="#/admin/users"') && (menuHtml.match(/class="acc-link"/g) || []).length === 15);
+check("appbar button on #/menu = ✕ (closes to previous screen)", menuBtn.innerHTML.includes("#i-x") && menuBtn.getAttribute("aria-label") === "메뉴 닫기" && menuBtn.getAttribute("aria-expanded") === "true" && vm.runInContext('menuToggleTarget()', sandbox) === "#/");
 // 아코디언 동작: 한 번에 하나만 열림 · 다시 누르면 닫힘 · 화면 이동 시 초기화
 vm.runInContext('state.openAcc = null', sandbox);
 check("accordion toggle open", vm.runInContext('accToggleKey("field")', sandbox) === "field");
 check("accordion only one open at a time", vm.runInContext('accToggleKey("duty")', sandbox) === "duty");
 check("accordion toggle closes on second press", vm.runInContext('accToggleKey("duty")', sandbox) === null);
-vm.runInContext('state.openAcc = "field"; location.hash = "#/"; render();', sandbox);
+vm.runInContext('state.openAcc = "field"; location.hash = "#/menu"; render();', sandbox);
 const openHtml = view.innerHTML;
-check("home accordion open state renders exactly one panel", (openHtml.match(/class="acc-item open"/g) || []).length === 1 && openHtml.includes('data-acc="field"') && (openHtml.match(/aria-expanded="true"/g) || []).length === 1 && (openHtml.match(/aria-hidden="false"/g) || []).length === 1 && openHtml.includes('id="acc-field" role="region" aria-labelledby="acc-field-t" aria-hidden="false"'));
-vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; location.hash = "#/"; render();', sandbox);
+check("menu accordion open state renders exactly one panel", (openHtml.match(/class="acc-item open"/g) || []).length === 1 && openHtml.includes('data-acc="field"') && (openHtml.match(/aria-expanded="true"/g) || []).length === 1 && (openHtml.match(/aria-hidden="false"/g) || []).length === 1 && openHtml.includes('id="acc-field" role="region" aria-labelledby="acc-field-t" aria-hidden="false"'));
+vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; location.hash = "#/menu"; render();', sandbox);
 check("accordion resets to closed after route change", !view.innerHTML.includes("acc-item open") && (view.innerHTML.match(/aria-expanded="false"/g) || []).length === 4);
-// 전체메뉴: 같은 아코디언 스타일 + 상단 검색창 하나
-location.hash = "#/menu"; sandbox.render();
-const menuHtml = view.innerHTML;
-check("menu uses same accordion (no card grid)", (menuHtml.match(/class="acc-item/g) || []).length === 4 && (menuHtml.match(/class="acc-btn"/g) || []).length === 4 && !menuHtml.includes("menu-grid") && !menuHtml.includes("menu-item"));
-check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
-check("menu accordion shows admin link for admin", menuHtml.includes('href="#/admin/users"') && (menuHtml.match(/class="acc-link"/g) || []).length === 15);
+check("menu ✕ returns to the screen before menu", vm.runInContext('menuToggleTarget()', sandbox) === "#/live");
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion hides admin link for staff", !view.innerHTML.includes('href="#/admin/users"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
-vm.runInContext('AUTH.user.role = "user"; location.hash = "#/"; render();', sandbox);
-check("home accordion hides admin link for staff", !view.innerHTML.includes('href="#/admin/users"') && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/live"; render();', sandbox);
 check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
 location.hash = "#/live"; sandbox.render();

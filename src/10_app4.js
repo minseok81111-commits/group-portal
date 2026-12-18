@@ -149,6 +149,8 @@ document.addEventListener("click", function (e) {
 
     case "back": e.preventDefault(); back(); break;
 
+    case "menuToggle": e.preventDefault(); go(menuToggleTarget()); break;
+
     case "theme": toggleTheme(); break;
 
     case "themeSet": setThemePref(el.value); break;
@@ -881,6 +883,7 @@ function pageHome() {
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
+  // 홈은 메인 사진과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       <img class="home-hero-img" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
@@ -891,11 +894,6 @@ function pageHome() {
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
       </div>
     </section>
-    <div class="home-body">
-      <nav class="home-menu" aria-label="주요 메뉴">
-        ${menuAccordionHtml()}
-      </nav>
-    </div>
   </div>`;
 }
 
@@ -1712,6 +1710,7 @@ window.addEventListener("hashchange", () => { closeNotif(); closePanel(); closeN
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", () => { measureNav(); });
 })();
 boot();
 </script>

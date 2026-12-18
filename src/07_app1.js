@@ -129,6 +129,7 @@ const state = {
   openGroup: null,
   openAcc: null,
   accRoute: null,
+  prevHash: null,
   timers: []
 };
 
@@ -471,6 +472,8 @@ function render() {
   const first = segs[0] || "";
   // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
   if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
+  // 상단바 ≡/✕ 버튼이 돌아갈 직전 화면(전체메뉴가 아닌 마지막 화면)을 기억한다.
+  if (first !== "menu") state.prevHash = location.hash || "#/";
 
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
   $("#login").hidden = true; $("#app").hidden = false;
@@ -478,7 +481,9 @@ function render() {
   paintUser();
   updatePwBanner();
   renderNav();
+  paintMenuBtn(first === "menu");
   const view = $("#view");
+  view.classList.toggle("is-home", !first);
 
   if (!first) view.innerHTML = pageHome();
   else if (first === "live") view.innerHTML = pageLive();
@@ -534,6 +539,34 @@ function renderNav() {
       <span class="tab-ic">${icon(it.icon, "sm")}${it.badgeId ? `<span class="tab-badge ${it.tone || ""}" id="${it.badgeId}" ${it.badge ? "" : "hidden"}>${Number(it.badge) || 0}</span>` : ""}</span>
       <span class="tab-lb">${esc(it.label)}</span></a>`).join("");
   const nav = $("#nav"); if (nav) nav.innerHTML = html;
+  measureNav();
+}
+
+/* 하단 탭바가 화면 아래에서 차지하는 높이를 CSS 변수(--nav-h)로 알려준다.
+   홈 히어로가 상단바와 탭바 사이를 딱 맞게 채우는 데 쓴다. */
+function measureNav() {
+  const nav = $("#nav");
+  const de = document.documentElement;
+  if (!nav || !nav.getBoundingClientRect || !de || !de.style || typeof de.style.setProperty !== "function") return;
+  const r = nav.getBoundingClientRect();
+  const h = Math.round((window.innerHeight || 0) - r.top);
+  if (h > 0 && h < 400) de.style.setProperty("--nav-h", h + "px");
+}
+
+/* 상단바 맨 왼쪽 버튼: 일반 화면은 ≡(전체메뉴 열기), 전체메뉴에서는 ✕(닫기). */
+function paintMenuBtn(open) {
+  const b = $("#menuBtn"); if (!b) return;
+  b.innerHTML = open ? icon("x") : icon("menu");
+  b.setAttribute("aria-label", open ? "메뉴 닫기" : "전체메뉴 열기");
+  b.setAttribute("aria-expanded", open ? "true" : "false");
+  b.setAttribute("title", open ? "메뉴 닫기" : "전체메뉴");
+}
+function menuToggleTarget() {
+  if ((parseHash().segs[0] || "") === "menu") {
+    const prev = state.prevHash;
+    return prev && prev !== "#/menu" ? prev : "#/";
+  }
+  return "#/menu";
 }
 
 /* ---------- 브레드크럼 ---------- */
