@@ -3,6 +3,7 @@
 //  2) DOM 셰임 라우트 렌더 검증 (test/smoke.mjs)
 //  3) 메일 자동 발송 검증 (test/mail.mjs)
 //  4) Cloudflare R2 저장 모드 검증 (test/r2.mjs — 모의 S3 서버)
+//  5) 업로드 사진 자동 축소 유틸 검증 (test/compress.mjs)
 // 을 차례로 돌린다. 사용법: npm test  (또는 node test/run-all.mjs)
 import fs from "node:fs";
 import os from "node:os";
@@ -51,7 +52,7 @@ async function waitServer() {
   throw new Error("서버 응답 대기 시간 초과");
 }
 
-let apiExit = 1, smokeExit = 1, mailExit = 1, r2Exit = 1;
+let apiExit = 1, smokeExit = 1, mailExit = 1, r2Exit = 1, compressExit = 1;
 try {
   await waitServer();
   console.log(fs.readFileSync(logFile, "utf8").trim());
@@ -93,6 +94,11 @@ try {
   r = run(NODE, [path.join(ROOT, "test", "r2.mjs")], { env: { ...process.env } });
   process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
   r2Exit = r.status;
+
+  console.log("\n=== [검증 10] 업로드 사진 자동 축소 유틸 ===");
+  r = run(NODE, [path.join(ROOT, "test", "compress.mjs")], { env: { ...process.env } });
+  process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
+  compressExit = r.status;
 } catch (e) {
   console.error("실행 오류:", e.message || e);
   try { console.error(fs.readFileSync(logFile, "utf8")); } catch (e2) {}
@@ -108,4 +114,5 @@ console.log(`API·세션 검증 (verify-curl.sh): ${apiExit === 0 ? "PASS" : "FA
 console.log(`라우트 렌더 검증 (smoke.mjs): ${smokeExit === 0 ? "PASS" : "FAIL"}`);
 console.log(`메일 발송 검증 (mail.mjs): ${mailExit === 0 ? "PASS" : "FAIL"}`);
 console.log(`R2 저장 모드 검증 (r2.mjs): ${r2Exit === 0 ? "PASS" : "FAIL"}`);
-process.exit(apiExit === 0 && smokeExit === 0 && mailExit === 0 && r2Exit === 0 ? 0 : 1);
+console.log(`사진 자동 축소 검증 (compress.mjs): ${compressExit === 0 ? "PASS" : "FAIL"}`);
+process.exit(apiExit === 0 && smokeExit === 0 && mailExit === 0 && r2Exit === 0 && compressExit === 0 ? 0 : 1);

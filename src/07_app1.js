@@ -377,31 +377,107 @@ function mailToggleHtml(inputId = "inspMail") {
     </label>`;
 }
 
-/* ---------- 아이폰 HEIC/HEIF 사진 → JPEG 변환 시도 (디코딩 가능한 기기에서만) ---------- */
+/* ---------- 업로드 사진 자동 축소 (긴 변 최대 1440px · JPEG quality 0.82) ----------
+   현장 스마트폰 사진(4~5MB)을 올리기 직전에 브라우저에서 약 250~500KB 로 줄여
+   모바일 데이터·로딩 시간·저장소 용량을 아낀다.
+   · 이미지(image/*, .heic/.heif)만 대상 — PDF·문서·엑셀 등은 그대로 통과
+   · GIF(움짤)와 이미 작은 사진(긴 변 maxSide 이하이고 450KB 이하)은 원본 유지
+   · 변환 결과가 원본보다 커지면 원본 유지
+   · Canvas 변환 실패(오래된 인앱 브라우저 등) 시 원본 그대로 폴백 업로드
+   · EXIF 회전은 createImageBitmap({ imageOrientation: 'from-image' }) 또는
+     <img> 디코딩(최신 브라우저 자동 회전)으로 반영한다. */
+const IMG_COMPRESS_MAX_SIDE = 1440;
+const IMG_COMPRESS_QUALITY = 0.82;
+const IMG_COMPRESS_KEEP_BYTES = 450 * 1024;
 const HEIC_RE = /\.(heic|heif)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i;
 function isHeicFile(f) {
   try { return !!f && (HEIC_RE.test(f.name || "") || /^image\/hei[cf]/i.test(f.type || "")); } catch (e) { return false; }
 }
-async function heicToJpeg(file) {
-  if (!isHeicFile(file)) return file;
+function isImageFile(f) {
   try {
-    let bmp = null;
-    if (typeof createImageBitmap === "function") { try { bmp = await createImageBitmap(file); } catch (e) { bmp = null; } }
-    if (!bmp) return file; // 이 브라우저는 HEIC 디코딩 불가 → 서버에 원본 그대로 저장
-    const maxSide = 2560;
-    const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
-    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
-    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-    const ctx = cv.getContext && cv.getContext("2d");
-    if (!ctx) return file;
-    ctx.drawImage(bmp, 0, 0, w, h);
-    if (typeof bmp.close === "function") bmp.close();
-    const blob = await new Promise(res => cv.toBlob(res, "image/jpeg", 0.86));
-    if (!blob) return file;
-    const name = String(file.name || "photo").replace(HEIC_RE, "") + ".jpg";
-    try { return new File([blob], name, { type: "image/jpeg", lastModified: Date.now() }); }
-    catch (e) { try { blob.name = name; } catch (e2) {} return blob; }
-  } catch (e) { return file; }
+    if (!f) return false;
+    return /^image\//i.test(f.type || "") || IMAGE_EXT_RE.test(f.name || "");
+  } catch (e) { return false; }
+}
+function isGifFile(f) {
+  try { return !!f && (/^image\/gif$/i.test(f.type || "") || /\.gif$/i.test(f.name || "")); } catch (e) { return false; }
+}
+function loadImageElement(file) {
+  return new Promise((resolve, reject) => {
+    try {
+      if (typeof Image === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return reject(new Error("no Image"));
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ img, url });
+      img.onerror = () => { try { URL.revokeObjectURL(url); } catch (e) {} reject(new Error("decode failed")); };
+      img.src = url;
+    } catch (e) { reject(e); }
+  });
+}
+async function decodeImageForCompress(file) {
+  if (typeof createImageBitmap === "function") {
+    // 최신 모바일 브라우저: EXIF 회전을 반영해 디코딩한다.
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      if (bmp) return { source: bmp, width: bmp.width || 0, height: bmp.height || 0, release: () => { try { if (typeof bmp.close === "function") bmp.close(); } catch (e) {} } };
+    } catch (e) { /* 옵션·형식 미지원 → 아래에서 재시도 */ }
+    try {
+      const bmp = await createImageBitmap(file);
+      if (bmp) return { source: bmp, width: bmp.width || 0, height: bmp.height || 0, release: () => { try { if (typeof bmp.close === "function") bmp.close(); } catch (e) {} } };
+    } catch (e) { /* <img> 디코딩 폴백 */ }
+  }
+  const { img, url } = await loadImageElement(file);
+  try { if (typeof img.decode === "function") await img.decode(); } catch (e) {}
+  return {
+    source: img,
+    width: img.naturalWidth || img.width || 0,
+    height: img.naturalHeight || img.height || 0,
+    release: () => { try { URL.revokeObjectURL(url); } catch (e) {} }
+  };
+}
+async function compressImageFile(file, opts = {}) {
+  try {
+    if (!file || !isImageFile(file)) return file;           // 비이미지(문서·PDF·엑셀 등)는 그대로 통과
+    if (isGifFile(file)) return file;                        // 움짤(GIF)은 재인코딩하지 않고 원본 유지
+    const maxSide = Number(opts.maxSide) > 0 ? Number(opts.maxSide) : IMG_COMPRESS_MAX_SIDE;
+    const quality = (Number(opts.quality) > 0 && Number(opts.quality) <= 1) ? Number(opts.quality) : IMG_COMPRESS_QUALITY;
+    const keepBytes = Number(opts.keepBytes) > 0 ? Number(opts.keepBytes) : IMG_COMPRESS_KEEP_BYTES;
+    const heic = isHeicFile(file);
+    const decoded = await decodeImageForCompress(file);
+    try {
+      const sw = decoded.width, sh = decoded.height;
+      if (!sw || !sh) return file;
+      const longest = Math.max(sw, sh);
+      // 이미 작은 일반 사진은 다시 인코딩하지 않는다. HEIC 는 JPEG 변환만은 해 둔다.
+      if (!heic && longest <= maxSide && (file.size || 0) <= keepBytes) return file;
+      const scale = Math.min(1, maxSide / longest);
+      const tw = Math.max(1, Math.round(sw * scale)), th = Math.max(1, Math.round(sh * scale));
+      if (typeof document === "undefined") return file;
+      const cv = document.createElement("canvas"); cv.width = tw; cv.height = th;
+      const ctx = cv.getContext && cv.getContext("2d");
+      if (!ctx) return file;
+      try { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, tw, th); } catch (e) {} // 투명 PNG → JPEG 검은 배경 방지
+      ctx.drawImage(decoded.source, 0, 0, tw, th);
+      if (typeof cv.toBlob !== "function") return file;
+      const blob = await new Promise(res => { try { cv.toBlob(res, "image/jpeg", quality); } catch (e) { res(null); } });
+      if (!blob || !blob.size) return file;
+      if ((file.size || 0) > 0 && blob.size >= file.size) return file; // 결과가 원본보다 크면 원본 유지
+      const base = String(file.name || "photo").replace(/\.[^./\\]+$/, "");
+      const name = (base || "photo") + ".jpg";
+      try { return new File([blob], name, { type: "image/jpeg", lastModified: Date.now() }); }
+      catch (e) { try { blob.name = name; } catch (e2) {} return blob; }
+    } finally {
+      decoded.release();
+    }
+  } catch (e) {
+    return file; // Canvas 변환 실패 → 원본 그대로 폴백 업로드
+  }
+}
+/* 아이폰 HEIC/HEIF 사진 → JPEG 변환(디코딩 가능한 기기에서만 · 긴 변 1440px 이하로 함께 축소) */
+async function heicToJpeg(file, opts = {}) {
+  if (!isHeicFile(file)) return file;
+  return compressImageFile(file, { maxSide: opts.maxSide || IMG_COMPRESS_MAX_SIDE, quality: opts.quality || IMG_COMPRESS_QUALITY, keepBytes: opts.keepBytes });
 }
 function mailResultToast(res, savedMsg) {
   const st = res && res.mailStatus;

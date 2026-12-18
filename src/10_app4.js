@@ -524,7 +524,8 @@ async function onComposeSubmit(e) {
     const files = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
     const attachmentIds = [];
     for (const raw of files) {
-      const file = await heicToJpeg(raw);
+      // 이미지(HEIC 포함)는 올리기 직전에 긴 변 1440px·JPEG 0.82로 축소하고, 문서·PDF 등은 그대로 올린다.
+      const file = await compressImageFile(raw);
       const fd = new FormData(); fd.append("file", file, file.name || raw.name);
       const up = await api("/api/uploads", { method: "POST", body: fd });
       attachmentIds.push(up.attachment.id);
@@ -1032,8 +1033,10 @@ function pagePatrol() {
   </div>`;
 }
 async function uploadPhotoFile(rawFile) {
-  // 아이폰 HEIC/HEIF 는 디코딩 가능한 기기(iOS Safari 등)에서 JPEG 로 바꿔 올린다.
-  const file = await heicToJpeg(rawFile);
+  // 스마트폰 사진은 업로드 직전에 긴 변 1440px·JPEG 0.82로 축소한다.
+  // 아이폰 HEIC/HEIF 는 디코딩 가능한 기기(iOS Safari 등)에서 JPEG 로 바꾸면서 함께 축소하고,
+  // 변환이 불가능한 기기에서는 원본 그대로 올린다.
+  const file = await compressImageFile(rawFile);
   const fd = new FormData();
   fd.append("file", file, file.name || "photo.jpg");
   const res = await api("/api/photos", { method: "POST", body: fd });

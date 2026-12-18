@@ -16,6 +16,7 @@
     "test": "node test/run-all.mjs",
     "test:mail": "node test/mail.mjs",
     "test:r2": "node test/r2.mjs",
+    "test:compress": "node test/compress.mjs",
     "icons": "python3 scripts/make-icons.py",
     "test:pg": "node test/pg-smoke.cjs"
   },
