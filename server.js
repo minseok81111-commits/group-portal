@@ -4,7 +4,9 @@
    - 화면: public/index.html (기존 단일 HTML 데모의 CSS·구조 유지, 데이터 계층만 fetch)
    - API : /api/*  (로그인·게시글·첨부·구성원·근무표·순찰・감사로그)
    - DB  : db.js — DATABASE_URL 이 있으면 PostgreSQL, 없으면 SQLite
-           첨부: SQLite 는 uploads/ 폴더, PostgreSQL 은 attachment_blobs(BYTEA)
+           첨부: R2 환경변수(R2_ACCOUNT_ID·R2_ACCESS_KEY_ID·R2_SECRET_ACCESS_KEY·R2_BUCKET)가
+                 모두 있으면 Cloudflare R2(r2.js), 없으면 SQLite 는 uploads/ 폴더,
+                 PostgreSQL 은 attachment_blobs(BYTEA) 폴백
 
    운영 전환 시 바꿀 자리는 주석에 "[운영]" 으로 표시했습니다.
    ========================================================================== */
@@ -18,6 +20,7 @@ const multer = require('multer');
 const bcrypt = require('bcrypt');
 const db = require('./db');
 const mailer = require('./mailer');
+const r2 = require('./r2');
 const { parseImportFile } = require('./user-import');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 
@@ -193,18 +196,32 @@ async function checkPhotoAttachment(id) {
   if (!PHOTO_EXT.has(ext)) return '사진 파일(jpg, png, gif, webp, heic)만 첨부할 수 있습니다.';
   return null;
 }
-// 첨부(사진)의 실제 바이트를 읽어 온다. SQLite 는 uploads/ 파일, PostgreSQL 은 DB(BYTEA).
+// 첨부(사진)의 실제 바이트를 읽어 온다. 우선순위
+//   1) R2 저장 레코드(stored_name 이 'r2:' 로 시작) → Cloudflare R2 에서 조회
+//   2) PostgreSQL 모드의 기존 레코드 → attachment_blobs(BYTEA)
+//   3) 그 밖의 로컬 레코드 → uploads/ 폴더 (R2 도입 전 파일도 그대로 읽힌다)
+async function fetchAttachmentBuffer(a) {
+  if (!a) return null;
+  if (r2.isMarker(a.stored_name)) return await r2.getObject(r2.keyFromMarker(a.stored_name));
+  if (db.kind() === 'pg') return (await db.getAttachmentBlob(a.id)) || null;
+  if (!a.stored_name) return null;
+  const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
+  return fs.existsSync(file) ? fs.readFileSync(file) : null;
+}
+// 메일 첨부용: 저장소 오류로 메일 전체가 실패하지 않도록 읽기 실패는 null 로 바꾼다.
 async function readAttachmentBuffer(a) {
   if (!a) return null;
   try {
-    if (db.kind() === 'pg') return (await db.getAttachmentBlob(a.id)) || null;
-    if (!a.stored_name) return null;
-    const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
-    return fs.existsSync(file) ? fs.readFileSync(file) : null;
+    return await fetchAttachmentBuffer(a);
   } catch (e) {
     console.error('[mail] 첨부 읽기 실패:', a && a.id, e && e.message);
     return null;
   }
+}
+// 현재 첨부 저장소 종류 (health·시작 로그용)
+function storageKind() {
+  if (r2.isEnabled()) return 'r2';
+  return db.kind() === 'pg' ? 'pg-blob' : 'local';
 }
 /* 받는 메일 주소: 포털 설정(app_settings.report_email) → DEFAULT_REPORT_EMAIL 환경변수 → 기본 주소 순으로 고른다. */
 const REPORT_EMAIL_KEY = 'report_email';
@@ -388,7 +405,7 @@ async function requireAdmin(req, res, next) {
 app.get('/api/health', async (req, res) => {
   try {
     await db.get('SELECT 1 AS ok');
-    res.json({ ok: true, mode: db.kind(), time: nowIso() });
+    res.json({ ok: true, mode: db.kind(), storage: storageKind(), time: nowIso() });
   } catch (e) {
     res.status(503).json({ ok: false, mode: db.kind(), error: 'DB 연결 실패' });
   }
@@ -613,7 +630,13 @@ app.delete('/api/posts/:id', requireAdmin, async (req, res) => {
   await db.deletePost(post.id);
   for (const a of atts) {
     if (a.stored_name && !a.is_demo) {
-      try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(a.stored_name))); } catch (e) { /* 이미 없으면 무시 */ }
+      try {
+        if (r2.isMarker(a.stored_name)) await r2.deleteObject(r2.keyFromMarker(a.stored_name));
+        else fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(a.stored_name)));
+      } catch (e) {
+        // 이미 없거나 저장소 오류 — 원본 정리가 실패해도 글·기록 삭제는 진행한다.
+        console.error('[attachments] 파일 삭제 실패:', a.id, e && e.message);
+      }
     }
     await db.deleteAttachment(a.id);
   }
@@ -646,7 +669,36 @@ function decodeName(name) {
   } catch (e) { return String(name); }
 }
 
-// SQLite 모드: uploads/ 폴더에 저장 / PostgreSQL 모드: 메모리에 받아 DB(BYTEA)에 저장
+// R2 모드·PostgreSQL 모드: 메모리에 받아 저장소(R2 또는 BYTEA)에 넣는다.
+// SQLite + R2 미설정 모드: uploads/ 폴더에 바로 저장 (기존 동작).
+function usesMemoryUpload() {
+  return r2.isEnabled() || db.kind() === 'pg';
+}
+// multer 로 받은 파일을 저장소에 넣는다. R2 가 켜져 있으면 R2 에 먼저 올리고
+// attachments.stored_name 에 'r2:<키>' 표시를 돌려준다.
+async function storeUploadedFile(file, ext, mime) {
+  if (r2.isEnabled()) {
+    const key = r2.newObjectKey(ext);
+    await r2.putObject(key, file.buffer, mime || 'application/octet-stream');
+    return { storedName: r2.markerFor(key), r2Key: key };
+  }
+  return { storedName: (file.filename) || null, r2Key: null };
+}
+// attachments 레코드를 만들고, R2 가 아닌 PostgreSQL 모드면 본문을 BYTEA 로 저장한다.
+// DB 저장이 실패하면 방금 올린 R2 오브젝트를 정리한다.
+async function insertUploadedAttachment(fields, file, stored) {
+  let id;
+  try {
+    id = await db.insertAttachment({ ...fields, stored_name: stored.storedName });
+  } catch (e) {
+    if (stored.r2Key) {
+      try { await r2.deleteObject(stored.r2Key); } catch (e2) { /* 정리 실패는 원래 오류만 남긴다 */ }
+    }
+    throw e;
+  }
+  if (!stored.r2Key && db.kind() === 'pg') await db.putAttachmentBlob(id, file.buffer);
+  return id;
+}
 const diskStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
   filename: (req, file, cb) => {
@@ -708,7 +760,7 @@ function photoFilter(req, file, cb) {
 }
 
 app.post('/api/uploads', requireAdmin, (req, res, next) => {
-  const pick = db.kind() === 'pg' ? uploadMemory.single('file') : uploadDisk.single('file');
+  const pick = usesMemoryUpload() ? uploadMemory.single('file') : uploadDisk.single('file');
   pick(req, res, (e) => {
     if (e) {
       if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `파일은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
@@ -723,13 +775,19 @@ app.post('/api/uploads', requireAdmin, (req, res, next) => {
       const filename = decodeName(req.file.originalname);
       const ext = path.extname(filename).toLowerCase().replace(/^\./, '');
       const size = req.file.size || (req.file.buffer ? req.file.buffer.length : 0);
-      const id = await db.insertAttachment({
+      const mime = req.file.mimetype || null;
+      let stored;
+      try {
+        stored = await storeUploadedFile(req.file, ext, mime);
+      } catch (e) {
+        console.error('[storage] 파일 저장 실패:', e && e.message);
+        return err(res, 502, '파일을 저장소에 올리지 못했습니다. 잠시 후 다시 시도해 주세요.', 'STORAGE_ERROR');
+      }
+      const id = await insertUploadedAttachment({
         post_id: null, filename,
-        stored_name: req.file.filename || null,
-        ext, mime: req.file.mimetype || null, size_bytes: size,
+        ext, mime, size_bytes: size,
         size_label: formatSize(size), is_demo: 0, uploaded_by: req.user.id, created_at: nowIso()
-      });
-      if (db.kind() === 'pg') await db.putAttachmentBlob(id, req.file.buffer);
+      }, req.file, stored);
       await audit(req, 'upload.create', id, { filename, size });
       res.status(201).json({
         ok: true,
@@ -740,9 +798,9 @@ app.post('/api/uploads', requireAdmin, (req, res, next) => {
 });
 
 // 현장 사진 업로드: 로그인한 누구나(관리자 전용 아님) 이미지 1장을 올리고 attachment id 를 받는다.
-// 이후 순회점검·이슈 등록에서 그 id 를 참조한다(저장은 기존 attachments + attachment_blobs/uploads 재활용).
+// 이후 순회점검·이슈 등록에서 그 id 를 참조한다(저장은 기존 attachments + R2/attachment_blobs/uploads 재활용).
 app.post('/api/photos', requireAuth, (req, res, next) => {
-  const pick = db.kind() === 'pg' ? uploadPhotoMemory.single('file') : uploadPhotoDisk.single('file');
+  const pick = usesMemoryUpload() ? uploadPhotoMemory.single('file') : uploadPhotoDisk.single('file');
   pick(req, res, (e) => {
     if (e) {
       if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `사진은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
@@ -754,12 +812,19 @@ app.post('/api/photos', requireAuth, (req, res, next) => {
       const filename = decodeName(req.file.originalname);
       const ext = path.extname(filename).toLowerCase().replace(/^\./, '');
       const size = req.file.size || (req.file.buffer ? req.file.buffer.length : 0);
-      const id = await db.insertAttachment({
-        post_id: null, filename, stored_name: req.file.filename || null,
-        ext, mime: req.file.mimetype || PHOTO_MIME['.' + ext] || 'application/octet-stream',
+      const mime = req.file.mimetype || PHOTO_MIME['.' + ext] || 'application/octet-stream';
+      let stored;
+      try {
+        stored = await storeUploadedFile(req.file, ext, mime);
+      } catch (e) {
+        console.error('[storage] 사진 저장 실패:', e && e.message);
+        return err(res, 502, '사진을 저장소에 올리지 못했습니다. 잠시 후 다시 시도해 주세요.', 'STORAGE_ERROR');
+      }
+      const id = await insertUploadedAttachment({
+        post_id: null, filename,
+        ext, mime,
         size_bytes: size, size_label: formatSize(size), is_demo: 0, uploaded_by: req.user.id, created_at: nowIso()
-      });
-      if (db.kind() === 'pg') await db.putAttachmentBlob(id, req.file.buffer);
+      }, req.file, stored);
       await audit(req, 'photo.upload', id, { filename, size });
       res.status(201).json({
         ok: true,
@@ -783,17 +848,16 @@ app.get('/api/attachments/:id/view', requireAuth, async (req, res) => {
   const ascii = a.filename.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
   res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
   res.setHeader('Cache-Control', 'private, max-age=3600');
-  if (db.kind() === 'pg') {
-    const buf = await db.getAttachmentBlob(a.id);
-    if (!buf) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
-    res.setHeader('Content-Length', buf.length);
-    return res.end(buf);
+  let buf;
+  try {
+    buf = await fetchAttachmentBuffer(a);
+  } catch (e) {
+    console.error('[attachments] 사진 조회 실패:', a.id, e && e.message);
+    return err(res, 502, '저장된 사진을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'STORAGE_ERROR');
   }
-  if (!a.stored_name) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
-  const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
-  if (!fs.existsSync(file)) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
-  res.setHeader('Content-Length', fs.statSync(file).size);
-  fs.createReadStream(file).pipe(res);
+  if (!buf) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
+  res.setHeader('Content-Length', buf.length);
+  return res.end(buf);
 });
 
 app.get('/api/attachments/:id/download', requireAuth, async (req, res) => {
@@ -805,18 +869,16 @@ app.get('/api/attachments/:id/download', requireAuth, async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
 
-  if (db.kind() === 'pg') {
-    const buf = await db.getAttachmentBlob(a.id);
-    if (!buf) return err(res, 404, '저장된 파일을 찾을 수 없습니다. 관리자에게 문의해 주세요.', 'FILE_MISSING');
-    res.setHeader('Content-Length', buf.length);
-    return res.end(buf);
+  let buf;
+  try {
+    buf = await fetchAttachmentBuffer(a);
+  } catch (e) {
+    console.error('[attachments] 첨부 다운로드 실패:', a.id, e && e.message);
+    return err(res, 502, '저장된 파일을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'STORAGE_ERROR');
   }
-
-  if (!a.stored_name) return err(res, 404, '저장된 파일을 찾을 수 없습니다. 관리자에게 문의해 주세요.', 'FILE_MISSING');
-  const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
-  if (!fs.existsSync(file)) return err(res, 404, '저장된 파일을 찾을 수 없습니다. 관리자에게 문의해 주세요.', 'FILE_MISSING');
-  res.setHeader('Content-Length', fs.statSync(file).size);
-  fs.createReadStream(file).pipe(res);
+  if (!buf) return err(res, 404, '저장된 파일을 찾을 수 없습니다. 관리자에게 문의해 주세요.', 'FILE_MISSING');
+  res.setHeader('Content-Length', buf.length);
+  return res.end(buf);
 });
 
 /* ------------------------------------------------- members / shifts / patrol */
@@ -1380,7 +1442,7 @@ if (require.main === module) {
     app.listen(PORT, HOST, () => {
       console.log(`[server] 시설보안 그룹 포털 — http://localhost:${PORT} (bind ${HOST})`);
       console.log(`[server] DB=${db.kind() === 'pg' ? 'PostgreSQL (DATABASE_URL)' : DB_PATH}`);
-      console.log(`[server] uploads=${db.kind() === 'pg' ? 'PostgreSQL attachment_blobs' : UPLOAD_DIR} (정적 제공 안 함 · 인증 다운로드만)`);
+      console.log(`[server] uploads=${r2.isEnabled() ? `Cloudflare R2 (bucket ${r2.config().bucket})` : (db.kind() === 'pg' ? 'PostgreSQL attachment_blobs' : UPLOAD_DIR)} (정적 제공 안 함 · 인증 다운로드만)`);
     });
   }).catch(e => {
     console.error('[server] 시작 실패:', e && e.stack ? e.stack : e);

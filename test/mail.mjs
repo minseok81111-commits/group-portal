@@ -62,7 +62,9 @@ async function startApp(env, port) {
   const out = fs.openSync(log, "a");
   const child = spawn(NODE, [path.join(ROOT, "server.js")], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", DB_PATH, UPLOAD_DIR, AUTO_SEED: "false", COOKIE_SECURE: "false", ...env },
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", DB_PATH, UPLOAD_DIR, AUTO_SEED: "false", COOKIE_SECURE: "false",
+      // 메일 테스트는 로컬 uploads/ 폴백 모드로 고정 (사용자 .env 의 R2 설정과 무관)
+      R2_ACCOUNT_ID: "", R2_ACCESS_KEY_ID: "", R2_SECRET_ACCESS_KEY: "", R2_BUCKET: "", R2_ENDPOINT: "", ...env },
     stdio: ["ignore", out, out]
   });
   let exited = null;

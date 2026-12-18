@@ -1,6 +1,8 @@
 // 전체 검증 실행기: 임시 DB 를 시드하고 서버를 띄운 뒤
 //  1) curl 기반 API·세션·권한·잠금·첨부·감사로그 검증 (test/verify-curl.sh)
 //  2) DOM 셰임 라우트 렌더 검증 (test/smoke.mjs)
+//  3) 메일 자동 발송 검증 (test/mail.mjs)
+//  4) Cloudflare R2 저장 모드 검증 (test/r2.mjs — 모의 S3 서버)
 // 을 차례로 돌린다. 사용법: npm test  (또는 node test/run-all.mjs)
 import fs from "node:fs";
 import os from "node:os";
@@ -32,7 +34,9 @@ console.log("\n=== 서버 기동 (임시 DB, port " + PORT + ") ===");
 const out = fs.openSync(logFile, "w");
 const server = spawn(NODE, [path.join(ROOT, "server.js")], {
   cwd: ROOT,
-  env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", DB_PATH, UPLOAD_DIR, AUTO_SEED: "false", COOKIE_SECURE: "false" },
+  env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", DB_PATH, UPLOAD_DIR, AUTO_SEED: "false", COOKIE_SECURE: "false",
+    // 로컬 폴백 모드(디스크)를 검증한다 — 사용자 .env 의 R2 설정과 무관하게 비움
+    R2_ACCOUNT_ID: "", R2_ACCESS_KEY_ID: "", R2_SECRET_ACCESS_KEY: "", R2_BUCKET: "", R2_ENDPOINT: "" },
   stdio: ["ignore", out, out]
 });
 let serverExit = null;
@@ -47,7 +51,7 @@ async function waitServer() {
   throw new Error("서버 응답 대기 시간 초과");
 }
 
-let apiExit = 1, smokeExit = 1, mailExit = 1;
+let apiExit = 1, smokeExit = 1, mailExit = 1, r2Exit = 1;
 try {
   await waitServer();
   console.log(fs.readFileSync(logFile, "utf8").trim());
@@ -84,6 +88,11 @@ try {
   r = run(NODE, [path.join(ROOT, "test", "mail.mjs")], { env: { ...process.env } });
   process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
   mailExit = r.status;
+
+  console.log("\n=== [검증 9] Cloudflare R2 저장 모드 (모의 S3 서버) ===");
+  r = run(NODE, [path.join(ROOT, "test", "r2.mjs")], { env: { ...process.env } });
+  process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
+  r2Exit = r.status;
 } catch (e) {
   console.error("실행 오류:", e.message || e);
   try { console.error(fs.readFileSync(logFile, "utf8")); } catch (e2) {}
@@ -98,4 +107,5 @@ console.log("\n================ 최종 결과 ================");
 console.log(`API·세션 검증 (verify-curl.sh): ${apiExit === 0 ? "PASS" : "FAIL"}`);
 console.log(`라우트 렌더 검증 (smoke.mjs): ${smokeExit === 0 ? "PASS" : "FAIL"}`);
 console.log(`메일 발송 검증 (mail.mjs): ${mailExit === 0 ? "PASS" : "FAIL"}`);
-process.exit(apiExit === 0 && smokeExit === 0 && mailExit === 0 ? 0 : 1);
+console.log(`R2 저장 모드 검증 (r2.mjs): ${r2Exit === 0 ? "PASS" : "FAIL"}`);
+process.exit(apiExit === 0 && smokeExit === 0 && mailExit === 0 && r2Exit === 0 ? 0 : 1);

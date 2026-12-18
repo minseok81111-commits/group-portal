@@ -7,10 +7,11 @@ A PC에서 쓴 글을 B PC에서 로그인해도 같은 글이 보입니다.
 - 스택: **Node.js(20+) + Express 5 + SQLite(better-sqlite3) 또는 PostgreSQL(pg) + bcrypt + multer**
   - `DATABASE_URL` 이 없으면 SQLite → 집 PC·회사 PC 로컬 실행(지금까지의 방식 그대로)
   - `DATABASE_URL` 이 있으면 PostgreSQL → 클라우드 배포(무료 호스팅 테스트). 첨부도 DB에 저장
+  - `R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY`·`R2_BUCKET` 이 모두 있으면 첨부를 **Cloudflare R2**(S3 호환)에 영구 저장 → Render 재시작·재배포(임시 디스크 초기화)에도 사진이 남습니다. 하나라도 없으면 기존 저장소(로컬 `uploads/` 또는 PostgreSQL `attachment_blobs`)로 폴백합니다.
   - 클라우드 배포 절차는 **`downloads/cloud-deploy-guide.md`** 참고
 - 외부 CDN 의존 0 (모든 CSS/JS/SVG 가 `public/` 안에 있음)
 - 세션: httpOnly 쿠키(`gp_sid`) + 서버 세션 테이블
-- 첨부: `uploads/` 에 무작위 이름으로 저장, **정적 제공 안 함** · 인증된 다운로드 API로만 내려줌
+- 첨부: R2 모드면 오브젝트 스토리지, 아니면 `uploads/` 에 무작위 이름으로 저장(또는 PostgreSQL `attachment_blobs`), **정적 제공 안 함** · 인증된 다운로드 API로만 내려줌
 - 주민등록번호 칼럼 없음 (사번 `sabun` 으로 식별)
 
 ---
@@ -83,6 +84,7 @@ projects/group-portal/
 ├─ server.js          Express API·인증·업로드·정적 서빙 (비즈니스 로직)
 ├─ db.js              ★ 모든 SQL 이 한 파일에 모여 있음 (DB 교체 시 이 파일만 교체)
 ├─ mailer.js          순회점검·이슈 사진/내용 자동 메일 발송 (Brevo → Resend, HTTPS API)
+├─ r2.js              Cloudflare R2(S3 호환) 오브젝트 스토리지 — Node 내장 crypto 로 SigV4 서명(외부 패키지 0)
 ├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
 ├─ seed-data.json     기존 데모에서 추출한 원본 데이터 (scripts/extract-demo-data.mjs 로 재생성 가능)
 ├─ build.mjs          src/ 조각 → public/index.html 빌드
@@ -110,6 +112,7 @@ projects/group-portal/
    ├─ verify-curl.sh  curl + 쿠키 항아리 검증 (세션 공유·403·잠금·업로드·감사로그·PWA 파일·메일 응답)
    ├─ smoke.mjs       기존 방식의 DOM 셰임 라우트 렌더 검증
    ├─ mail.mjs        메일 발송 검증 (로컬 스텁으로 Brevo·Resend 규격·첨부 base64 확인)
+   ├─ r2.mjs          Cloudflare R2 저장 모드 검증 (모의 S3 서버 — 업로드·조회·다운로드·삭제·메일·재시작 유지)
    └─ pg-smoke.cjs    PostgreSQL 모드 검증 (npm run test:pg — 설치·재시작·영속성 포함)
 ```
 
@@ -133,6 +136,11 @@ projects/group-portal/
 | `DEFAULT_REPORT_EMAIL` | minseok1004.song@humantss.com | 점검·이슈 자동 메일을 받을 **기본** 주소. 포털 `#/me` 에서 받는 주소를 바꾸면 DB(`app_settings.report_email`) 값이 이 환경변수보다 우선합니다 |
 | `MAIL_MAX_ATTACH_MB` | 6 | 한 통에 첨부할 원본 사진 총 용량 상한(초과분은 본문에 이름만 적고 제외) |
 | `BREVO_API_URL` / `RESEND_API_URL` | 공식 주소 | 테스트용 스텁 주소로 바꿀 때만 사용(`test/mail.mjs`) |
+| `R2_ACCOUNT_ID` | (없음) | Cloudflare 계정 ID. 아래 4개가 **모두** 있으면 첨부를 Cloudflare R2 에 영구 저장 |
+| `R2_ACCESS_KEY_ID` | (없음) | R2 API 토큰의 Access Key ID (R2 → Manage API Tokens → Object Read & Write 권한) |
+| `R2_SECRET_ACCESS_KEY` | (없음) | R2 API 토큰의 Secret Access Key |
+| `R2_BUCKET` | (없음) | R2 버킷 이름 (예: `htss-portal-photos`) |
+| `R2_ENDPOINT` | `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` | (선택) 엔드포인트 재정의 — 테스트용 모의 서버(`test/r2.mjs`)에서만 사용 |
 
 ## 5. API 목록 (최소 요구 + 보조)
 
@@ -210,6 +218,8 @@ projects/group-portal/
 - `post_reads`: post_id + user_id + read_at (사용자별 확인 기록)
 - `attachments`: post_id, filename, stored_name, ext, size_bytes, is_demo, uploaded_by
   - PostgreSQL 모드에서는 파일 본문을 `attachment_blobs`(attachment_id, data bytea)에 저장합니다.
+  - **R2 모드**(`R2_*` 환경변수 4개 설정): 새 업로드는 `stored_name` 이 `r2:attachments/<연>/<월>/<무작위>.<확장>` 로 저장되고 본문은 R2 버킷에 있습니다. `stored_name` 이 `r2:` 로 시작하지 않는 기존 레코드(로컬 `uploads/` 파일·PostgreSQL `attachment_blobs`)는 그대로 폴백 조회됩니다.
+  - 업로드 경로(공지·게시글 첨부 `POST /api/uploads`, 순회점검 전/후·이슈 사진 `POST /api/photos`) 모두 같은 저장소를 씁니다. 조회는 `GET /api/attachments/:id/view`(사진 인라인)·`GET /api/attachments/:id/download`(다운로드)이며 URL 구조는 그대로입니다.
 - `audit_logs`: user_id, login_id, action, target, detail, ip, created_at
 
 **주민등록번호 칼럼은 없습니다.** 개인정보 처리방침 초안은 `downloads/privacy-kit/` 를 그대로 쓰세요(이 프로젝트에서 새로 만들지 않음).
@@ -325,6 +335,25 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
   - Neon 무료: 1GB 저장, 5분 미사용 시 컴퓨트만 정지(데이터 유지·자동 재개) → **글이 사라지지 않음**
 - 클라우드에서는 `DATABASE_URL`(Neon 연결 문자열) 하나만 넣으면 PostgreSQL 모드로 동작합니다.
   첨부 파일도 `attachment_blobs`(bytea)에 저장되므로 재배포해도 남습니다.
+
+### Cloudflare R2 첨부 영구 저장 (Render 재배포·재시작 대비)
+
+Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화됩니다. 첨부 사진을 확실히 남기려면 **Cloudflare R2** 버킷을 연결하세요(무료 플랜: 저장 10GB·월 100만 쓰기·월 1000만 읽기).
+
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → 왼쪽 **R2 Object Storage** → **Create bucket** → 버킷 이름(예: `htss-portal-photos`) → 생성.
+2. R2 → **Manage API Tokens** → **Create API Token** → *Object Read & Write* 권한 → 생성 후 **Access Key ID · Secret Access Key** 를 복사(한 번만 보임).
+3. 대시보드 오른쪽 위(또는 R2 개요)의 **Account ID** 를 복사.
+4. Render 대시보드 → 서비스 → **Environment** 에 아래 환경변수를 넣고 저장(자동 재배포):
+   - `R2_ACCOUNT_ID` — Cloudflare Account ID
+   - `R2_ACCESS_KEY_ID` — R2 API 토큰 Access Key ID
+   - `R2_SECRET_ACCESS_KEY` — R2 API 토큰 Secret Access Key
+   - `R2_BUCKET` — 버킷 이름
+   (`R2_ENDPOINT` 는 비워 두세요 — 미지정 시 `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` 을 자동 사용합니다.)
+5. 확인: 배포 후 `GET /api/health` 에 `"storage":"r2"` 가 보이면 R2 모드입니다. 새 공지 첨부·순회점검 사진을 올린 뒤 같은 버킷에 `attachments/2026/12/…` 오브젝트가 생기는지 보면 됩니다.
+
+- 같은 버킷을 쓰는 이전 로컬·DB 저장 첨부(`r2:` 표시 없는 레코드)는 기존 방식으로 계속 조회되고, 새로 올리는 파일만 R2 로 갑니다.
+- R2 관련 코드는 `r2.js` 하나이며 외부 패키지를 추가하지 않았습니다(Node 내장 `crypto` 로 AWS SigV4 서명).
+- `npm run test:r2` — 모의 S3 서버로 업로드·조회·다운로드·삭제·메일 첨부·장애 처리·재시작 후 유지를 검증합니다(`npm test` 에 포함).
 - `COOKIE_SECURE=true`, `TRUST_PROXY=true` 를 함께 넣으세요(HTTPS).
 - `GET /api/health` 로 서버·DB 상태를 로그인 없이 확인할 수 있습니다.
 
@@ -359,6 +388,13 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **Cloudflare R2 사진 영구 저장 연결** —
+  Render 무료 서버가 재시작·재배포될 때 임시 디스크(`uploads/`)가 비어 사진이 사라지는 문제를 막기 위해 S3 호환 오브젝트 스토리지 R2 연동을 추가했습니다.
+  `r2.js`(Node 내장 `crypto` 로 AWS SigV4 서명 — 외부 패키지 0)에 환경변수 `R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY`·`R2_BUCKET`(+선택 `R2_ENDPOINT`) 연동을 넣고, 4개가 모두 설정되면 `POST /api/uploads`(공지·게시글 첨부) · `POST /api/photos`(순회점검 전/후·이슈 사진)가 R2(PUT) 로 저장됩니다(`attachments.stored_name = r2:attachments/<연>/<월>/<무작위>.<확장>`). 설정되지 않으면 기존 로컬 `uploads/`·PostgreSQL `attachment_blobs` 폴백을 그대로 유지합니다.
+  조회 `GET /api/attachments/:id/view`(Content-Type·inline·Cache-Control·nosniff 유지)·`GET /api/attachments/:id/download`(attachment 헤더 유지)는 R2 에서 읽어 응답하고, `r2:` 표시가 없는 기존 로컬·DB 레코드는 폴백 조회합니다. 글 삭제 시 R2 오브젝트도 DELETE 하며, 메일 자동 발송은 R2 에서 읽은 사진을 그대로 base64 첨부합니다(R2 업로드·조회 실패는 `502 STORAGE_ERROR` 로 안내하고 DB·저장소에 찌꺼기를 남기지 않음). `/api/health` 에 `storage`(`r2`·`pg-blob`·`local`) 추가.
+  테스트 `test/r2.mjs`(모의 S3 서버: SigV4 AWS 공식 벡터·업로드/조회/다운로드/삭제·기존 로컬 레코드 폴백·순회점검/이슈 사진·메일 첨부·실패 처리·빈 디스크 재시작 후 유지 28항목) 추가, `npm test` 실행기에 포함. SW 캐시 `htss-portal-v11`.
+  `npm test` · `npm run test:pg` 전체 PASS.
 
 - 2026-12-18: **홈 히어로 모바일 줌 해제 — 블러 배경 + 원본 비율 전경(2중 레이어)** —
   세로 휴대폰(390×844)에서 16:9 사진을 `object-fit: cover`로 채우던 탓에 약 3배 확대되어 양옆 인물이 잘리던 문제를 고쳤습니다.

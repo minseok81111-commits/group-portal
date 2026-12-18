@@ -72,7 +72,9 @@ function startServer(env, logFile) {
   await new Promise(r => wire.listen(PG_PORT, r));
   console.log(`[pg] PostgreSQL(WASM) ${DATABASE_URL}`);
 
-  const baseEnv = { ...process.env, DATABASE_URL, PORT: String(PORT), HOST: '127.0.0.1', COOKIE_SECURE: 'false', AUTO_SEED: 'false' };
+  // PostgreSQL attachment_blobs 폴백을 검증한다 — 사용자 .env 의 R2 설정과 무관하게 비움
+  const baseEnv = { ...process.env, DATABASE_URL, PORT: String(PORT), HOST: '127.0.0.1', COOKIE_SECURE: 'false', AUTO_SEED: 'false',
+    R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: '', R2_ENDPOINT: '' };
   delete baseEnv.DB_PATH;
 
   console.log('\n=== 1. DATABASE_URL 로 시드 ===');
