@@ -348,7 +348,7 @@ print('|'.join([d.get('name',''),d.get('short_name',''),d.get('start_url',''),d.
 PY
 )
 check "10-1" "200|application/manifest+json" "$c_man|$ctype_man" "manifest.webmanifest 200 · 올바른 Content-Type"
-check "10-2" "휴먼TSS 시설·안전 포털|HTSS 포털|/|/|standalone|#05080f" "$man" "manifest 내용(name/short_name/start_url/scope/display/theme_color)"
+check "10-2" "휴먼TSS 시설·안전 포털|HS2 포털|/|/|standalone|#05080f" "$man" "manifest 내용(name/short_name/start_url/scope/display/theme_color)"
 man_icons=$(python3 - "$WORK/manifest.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1],encoding='utf-8'))

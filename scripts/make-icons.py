@@ -87,20 +87,28 @@ def build():
     # 방패 안쪽 위쪽 하이라이트 (아주 옅은 남색)
     d.polygon(inset_poly(outer, cx, cy, 0.90), fill=(15, 24, 41))
 
-    # HTSS — 방패 안쪽 폭에 맞춰 크기 자동 조정
-    target_w = 470 * 0.925 * 0.80
-    size = 150
+    # HS2 — 방패 안쪽 폭에 꽉 차게, 굵고 선명하게
+    mark = "HS2"
+    target_w = 470 * 0.925 * 0.84
+    size = 240
     while size > 40:
         f = font(size)
-        bb = d.textbbox((0, 0), "HTSS", font=f)
+        sw_ = max(3, round(size * 0.045))
+        bb = d.textbbox((0, 0), mark, font=f, stroke_width=sw_)
         if bb[2] - bb[0] <= target_w:
             break
-        size -= 4
+        size -= 2
     f_big = font(size)
-    bb = d.textbbox((0, 0), "HTSS", font=f_big)
+    stroke = max(3, round(size * 0.045))
+    bb = d.textbbox((0, 0), mark, font=f_big, stroke_width=stroke)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    ty = 452
-    d.text((cx - tw / 2 - bb[0], ty - th / 2 - bb[1]), "HTSS", font=f_big, fill=(255, 176, 46))
+    ty = 448
+    tx, tyy = cx - tw / 2 - bb[0], ty - th / 2 - bb[1]
+    # 살짝 아래로 그림자 → 어두운 방패 위에서도 또렷하게
+    d.text((tx, tyy + max(4, round(size * 0.05))), mark, font=f_big,
+           fill=(0, 0, 0), stroke_width=stroke, stroke_fill=(0, 0, 0))
+    d.text((tx, tyy), mark, font=f_big, fill=(255, 176, 46),
+           stroke_width=stroke, stroke_fill=(255, 176, 46))
 
     # HUMAN TSS — 작게, 회색
     f_small = font(46)

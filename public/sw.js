@@ -9,7 +9,7 @@
      4) 아이콘·manifest 같은 정적 파일만 캐시 우선(백그라운드 갱신).
    캐시 이름을 바꾸면 예전 캐시는 activate 에서 자동 삭제된다.
    ========================================================================== */
-const VERSION = 'htss-portal-v1';
+const VERSION = 'htss-portal-v2';
 const SHELL_CACHE = VERSION + '-shell';
 const STATIC_CACHE = VERSION + '-static';
 const SHELL_URL = '/';
@@ -31,7 +31,7 @@ const OFFLINE_HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"
   button{min-height:42px;padding:0 18px;border:0;border-radius:10px;font:inherit;font-weight:700;
     background:linear-gradient(180deg,#ffc867,#ffb02e);color:#201503}
 </style></head><body><div class="w"><div class="c">
-<div class="b">HTSS</div><h1>지금은 연결이 끊겨 있습니다</h1>
+<div class="b">HS2</div><h1>지금은 연결이 끊겨 있습니다</h1>
 <p>현장 와이파이나 데이터 연결을 확인한 뒤 다시 시도해 주세요.<br>
 메뉴 화면은 저장되어 있지만 점검·이슈 기록은 연결되어야 저장됩니다.</p>
 <button onclick="location.reload()">다시 시도</button>

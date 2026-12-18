@@ -231,10 +231,10 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 
 ## 7.6 홈 화면(바탕화면) 앱 설치 — 정식 PWA (2026-12-18)
 
-- `public/manifest.webmanifest`: `name "휴먼TSS 시설·안전 포털"`, `short_name "HTSS 포털"`,
+- `public/manifest.webmanifest`: `name "휴먼TSS 시설·안전 포털"`, `short_name "HS2 포털"`,
   `start_url "/"`, `scope "/"`, `display "standalone"`, 테마/배경 `#05080f`, PNG 아이콘 192·512(+maskable),
   바로가기 3개(순회점검·이슈·실시간톡). **절대 주소가 없어 어떤 도메인에서도 그대로 동작합니다.**
-- `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 다크네이비+ 앰버 방패 **HTSS** 아이콘.
+- `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 다크네이비+ 앰버 방패 **HS2** 아이콘.
 - `public/sw.js`: 화면(navigation)은 네트워크 우선 + 마지막 화면 폴백, 아이콘·manifest만 캐시 우선,
   **`/api/*` 와 GET 이외 요청은 절대 캐시하지 않습니다.**  오프라인이면 안내 화면을 보여 줍니다.
 - 화면: 홈과 `#/me` 에 **`📲 바탕화면(홈 화면)에 앱 추가`** 버튼.
@@ -242,7 +242,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
   - 자동 설치가 없는 브라우저(아이폰 사파리, 삼성 인터넷, 이미 설치된 기기)에서는 **브라우저별 ‘메뉴 → 홈 화면에 추가’ 안내 시트**를 띄웁니다.
   - 이미 앱으로 실행 중(`display-mode: standalone`)이면 버튼 대신 **‘앱으로 실행 중입니다’** 표시.
 - 설치 후에도 로그인은 그대로입니다(세션 쿠키는 도메인 단위). 홈 화면 아이콘으로 열면 주소창 없이 전체 화면으로 뜨고,
-  홈 화면·앱 서랍에 `HTSS 포털` 이름으로 남습니다.
+  홈 화면·앱 서랍에 `HS2 포털` 이름으로 남습니다.
 
 ## 7.7 사진·내용 자동 메일 발송 (Brevo / Resend — HTTPS API)
 

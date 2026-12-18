@@ -185,7 +185,7 @@ function installGuideBodyHtml() {
     title = "아이폰 · 사파리";
     steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
       + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HTSS 포털</b> 아이콘이 생깁니다.");
+      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다.");
     tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
   } else if (p === "ios-other") {
     title = "아이폰 · 사파리로 열어 주세요";
@@ -197,7 +197,7 @@ function installGuideBodyHtml() {
     title = "삼성 인터넷";
     steps = step(1, "오른쪽 아래 <b>메뉴(≡)</b>를 누릅니다.")
       + step(2, "<b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "이름을 <b>HTSS 포털</b>로 두고 <b>추가</b>를 누릅니다.");
+      + step(3, "이름을 <b>HS2 포털</b>로 두고 <b>추가</b>를 누릅니다.");
     tip = "삼성 인터넷은 자동 설치 대신 이 메뉴로 추가합니다.";
   } else if (p === "android-chrome") {
     title = "갤럭시 · 크롬";
@@ -214,7 +214,7 @@ function installGuideBodyHtml() {
   } else {
     steps = step(1, "브라우저 메뉴를 엽니다.")
       + step(2, "<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 찾아 누릅니다.")
-      + step(3, "홈 화면에 생긴 <b>HTSS 포털</b> 아이콘으로 실행합니다.");
+      + step(3, "홈 화면에 생긴 <b>HS2 포털</b> 아이콘으로 실행합니다.");
     tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
   }
   return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
