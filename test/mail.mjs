@@ -192,20 +192,25 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   check("3-2 테스트 메일 안내 문구", /받은편지함/.test(mt.data.message || ""), String(mt.data.message).slice(0, 60));
   check("3-2b 기본 상태에서는 환경변수 주소 사용(toSource=env)", st.data.toSource === "env" && st.data.fallbackTo === DEFAULT_TO, `toSource=${st.data && st.data.toSource}`);
 
-  // ---- 3B. 받는 이메일 주소 직접 변경 (PUT /api/mail/recipient)
+  // ---- 3B. 받는 이메일 주소 직접 변경 (PUT /api/mail/recipient) — 관리자 전용
   const NEW_TO = "soft8111@naver.com";
+  const adminCookie = await login(app.base, "kim.dh", "Tss-admin-2026!");
   const putUnauth = await jfetch(app.base, "", "/api/mail/recipient", { method: "PUT", json: { email: NEW_TO } });
   check("3-3 비로그인 수신 주소 변경 → 401", putUnauth.status === 401, `status=${putUnauth.status}`);
-  const putBad = await jfetch(app.base, cookie, "/api/mail/recipient", { method: "PUT", json: { email: "not-an-email" } });
-  const putEmpty = await jfetch(app.base, cookie, "/api/mail/recipient", { method: "PUT", json: { email: "  " } });
+  const putUser = await jfetch(app.base, cookie, "/api/mail/recipient", { method: "PUT", json: { email: "hacked@example.com" } });
+  check("3-3b 일반 계정 수신 주소 변경 → 403 (관리자 전용)", putUser.status === 403, `status=${putUser.status}`);
+  const stAfterUser = await jfetch(app.base, cookie, "/api/mail/status");
+  check("3-3c 일반 계정의 변경 시도는 저장되지 않음", stAfterUser.data.to === DEFAULT_TO && stAfterUser.data.toSource === "env", `to=${stAfterUser.data && stAfterUser.data.to}, source=${stAfterUser.data && stAfterUser.data.toSource}`);
+  const putBad = await jfetch(app.base, adminCookie, "/api/mail/recipient", { method: "PUT", json: { email: "not-an-email" } });
+  const putEmpty = await jfetch(app.base, adminCookie, "/api/mail/recipient", { method: "PUT", json: { email: "  " } });
   check("3-4 잘못된 이메일 형식 → 400 + 코드",
     putBad.status === 400 && putBad.data.code === "BAD_EMAIL" && putEmpty.status === 400 && putEmpty.data.code === "EMPTY_EMAIL",
     `bad=${putBad.status}/${putBad.data && putBad.data.code}, empty=${putEmpty.status}/${putEmpty.data && putEmpty.data.code}`);
   const stAfterBad = await jfetch(app.base, cookie, "/api/mail/status");
   check("3-5 잘못된 입력은 저장되지 않음", stAfterBad.data.to === DEFAULT_TO && stAfterBad.data.toSource === "env", `to=${stAfterBad.data && stAfterBad.data.to}`);
 
-  const putOk = await jfetch(app.base, cookie, "/api/mail/recipient", { method: "PUT", json: { email: NEW_TO } });
-  check("3-6 수신 주소 저장 200 + to/toSource",
+  const putOk = await jfetch(app.base, adminCookie, "/api/mail/recipient", { method: "PUT", json: { email: NEW_TO } });
+  check("3-6 관리자 수신 주소 저장 200 + to/toSource",
     putOk.status === 200 && putOk.data.ok === true && putOk.data.to === NEW_TO && putOk.data.toSource === "db" && !!putOk.data.updatedAt,
     `status=${putOk.status}, to=${putOk.data && putOk.data.to}, source=${putOk.data && putOk.data.toSource}`);
   const stNew = await jfetch(app.base, cookie, "/api/mail/status");
@@ -214,7 +219,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     `to=${stNew.data && stNew.data.to}, source=${stNew.data && stNew.data.toSource}, fallback=${stNew.data && stNew.data.fallbackTo}`);
 
   stub.requests.length = 0;
-  const mtNew = await jfetch(app.base, cookie, "/api/mail/test", { method: "POST" });
+  const mtNew = await jfetch(app.base, adminCookie, "/api/mail/test", { method: "POST" });
   await wait(100);
   const bodyMtNew = (stub.requests[0] && stub.requests[0].json) || {};
   check("3-8 테스트 메일 대상이 새 주소로 바뀜",
@@ -258,13 +263,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   check("6-3 실패한 기록도 목록에 남음", (list.data.inspections || []).some(x => x.id === bad.data.inspection.id), `id=${bad.data.inspection.id}`);
 
   // 감사로그
-  const adminCookie = await login(app.base, "kim.dh", "Tss-admin-2026!");
   const audit = await jfetch(app.base, adminCookie, "/api/audit?limit=200");
   const acts = (audit.data.logs || []).filter(x => String(x.action).startsWith("mail.")).map(x => x.action);
   check("6-4 감사로그 mail.send / mail.test", acts.includes("mail.send") && acts.includes("mail.test"), acts.join(","));
   const putLogs = (audit.data.logs || []).filter(x => x.action === "mail.recipient.update");
   check("6-5 감사로그 mail.recipient.update (변경자·새 주소)",
-    putLogs.some(x => x.target === NEW_TO && x.login_id === "test.phone"),
+    putLogs.some(x => x.target === NEW_TO && x.login_id === "kim.dh"),
     putLogs.map(x => `${x.target} by ${x.login_id}`).join(", ") || "없음");
 
   await stopApp(app.child);

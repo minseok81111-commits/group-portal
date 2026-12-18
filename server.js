@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const express = require('express');
 const multer = require('multer');
 const bcrypt = require('bcrypt');
@@ -43,11 +44,11 @@ const MAX_UPLOAD_MB = 10;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
-const ALLOWED_EXT = new Set(['.pdf', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.txt', '.zip', '.jpg', '.jpeg', '.png', '.gif', '.webp']);
-const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+const ALLOWED_EXT = new Set(['.pdf', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.txt', '.zip', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
+const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
 const ISSUE_STATUS = ['open', 'doing', 'done'];
 const ISSUE_STATUS_LABEL = { open: '미조치', doing: '조치중', done: '조치완료' };
-const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
+const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heif' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
 const SEED_FILE = path.join(__dirname, 'seed-data.json');
@@ -189,7 +190,7 @@ async function checkPhotoAttachment(id) {
   const a = await db.getAttachment(id);
   if (!a || a.is_demo) return '첨부된 사진을 찾을 수 없습니다. 다시 올려 주세요.';
   const ext = '.' + String(a.ext || '').toLowerCase().replace(/^\./, '');
-  if (!PHOTO_EXT.has(ext)) return '사진 파일(jpg, png, gif, webp)만 첨부할 수 있습니다.';
+  if (!PHOTO_EXT.has(ext)) return '사진 파일(jpg, png, gif, webp, heic)만 첨부할 수 있습니다.';
   return null;
 }
 // 첨부(사진)의 실제 바이트를 읽어 온다. SQLite 는 uploads/ 파일, PostgreSQL 은 DB(BYTEA).
@@ -407,7 +408,7 @@ app.post('/api/login', async (req, res) => {
   }
   if (u.status === 'disabled' || Number(u.active) === 0) {
     await audit(req, 'auth.login_failed', loginId, '비활성 계정', { id: u.id, login_id: u.login_id });
-    return err(res, 403, '비활성화된 계정입니다. 관리자에게 문의하세요.', 'ACCOUNT_DISABLED');
+    return err(res, 403, '비활성화된 계정입니다. 관리자에게 문의해 주세요.', 'ACCOUNT_DISABLED');
   }
   const now = new Date();
   let attempts = u.failed_attempts || 0;
@@ -713,7 +714,7 @@ app.post('/api/uploads', requireAdmin, (req, res, next) => {
       if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `파일은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
       if (e.code === 'EXT_NOT_ALLOWED') {
         const ext = path.extname(decodeName((req.file && req.file.originalname) || '')).toLowerCase();
-        return err(res, 400, `허용되지 않는 파일 형식입니다(${ext || '확장자 없음'}). 허용: pdf, hwp, docx, xlsx, pptx, jpg, png, zip 등`, 'EXT_NOT_ALLOWED');
+        return err(res, 400, `허용되지 않는 파일 형식입니다(${ext || '확장자 없음'}). 허용: pdf, hwp, docx, xlsx, pptx, jpg, png, heic, zip 등`, 'EXT_NOT_ALLOWED');
       }
       return err(res, 400, '파일 업로드에 실패했습니다. 다시 시도해 주세요.', 'UPLOAD_ERROR');
     }
@@ -745,7 +746,7 @@ app.post('/api/photos', requireAuth, (req, res, next) => {
   pick(req, res, (e) => {
     if (e) {
       if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `사진은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
-      if (e.code === 'EXT_NOT_ALLOWED') return err(res, 400, '사진 파일(jpg, png, gif, webp)만 올릴 수 있습니다.', 'EXT_NOT_ALLOWED');
+      if (e.code === 'EXT_NOT_ALLOWED') return err(res, 400, '사진 파일(jpg, png, gif, webp, heic)만 올릴 수 있습니다.', 'EXT_NOT_ALLOWED');
       return err(res, 400, '사진 업로드에 실패했습니다. 다시 시도해 주세요.', 'UPLOAD_ERROR');
     }
     if (!req.file) return err(res, 400, '업로드할 사진이 없습니다.', 'NO_FILE');
@@ -898,7 +899,7 @@ app.post('/api/patrol-inspections', requireAuth, async (req, res) => {
   await audit(req, 'patrol.create', id, { zone, before: before.id, after: after.id, length: content.length });
   const saved = await db.getInspection(id);
   const view = inspectionView(saved, req.user);
-  // "📧 메일로도 전송" — 기본 ON. 저장은 이미 성공했고, 메일 결과만 정직하게 알려 준다.
+  // "메일로도 전송" — 기본 ON. 저장은 이미 성공했고, 메일 결과만 정직하게 알려 준다.
   const mail = wantsMail(body) ? await sendReportMail(req, 'inspection', view, [before.id, after.id]) : null;
   res.status(201).json({ ok: true, inspection: view, ...mailResultView(mail) });
 });
@@ -1012,9 +1013,9 @@ app.get('/api/mail/status', requireAuth, async (req, res) => {
   res.json(await mailStatusPayload());
 });
 
-// 받는 이메일 주소 변경 — 로그인한 누구나. app_settings.report_email 에 저장하고 감사로그를 남긴다.
+// 받는 이메일 주소 변경 — 관리자 전용(일반 계정은 403). app_settings.report_email 에 저장하고 감사로그를 남긴다.
 // 이후 순회점검·이슈 메일과 테스트 메일이 모두 이 주소로 발송된다.
-app.put('/api/mail/recipient', requireAuth, async (req, res) => {
+app.put('/api/mail/recipient', requireAdmin, async (req, res) => {
   const body = req.body || {};
   const raw = body.email !== undefined ? body.email : (body.reportEmail !== undefined ? body.reportEmail : body.to);
   const email = String(raw == null ? '' : raw).trim();
@@ -1028,7 +1029,7 @@ app.put('/api/mail/recipient', requireAuth, async (req, res) => {
   res.json({
     ok: true, to: email, toSource: 'db', updatedAt: saved.updatedAt,
     mail: mailer.status(email, 'db'),
-    message: `받는 이메일 주소를 ${email} 로 저장했습니다.`
+    message: `받는 이메일 주소를 ${email}로 저장했습니다.`
   });
 });
 
@@ -1059,7 +1060,7 @@ app.post('/api/mail/test', requireAuth, async (req, res) => {
   res.json({
     ok: true, configured: true, ...mailResultView(result),
     message: result.status === mailer.STATUS.SENT
-      ? `${result.to} 로 테스트 메일을 보냈습니다. 받은편지함(스팸함 포함)을 확인해 주세요.`
+      ? `${result.to}로 테스트 메일을 보냈습니다. 받은편지함(스팸함 포함)을 확인해 주세요.`
       : (result.error || '테스트 메일을 보내지 못했습니다.')
   });
 });
@@ -1337,6 +1338,30 @@ app.post('/api/admin/users/:id/reset-password', requireAdmin, async (req, res) =
 });
 
 /* ------------------------------------------------------------ static & 404 */
+// 첫 화면(index.html)은 gzip 으로 내려 모바일 3G 첫 로딩을 줄인다. (의존성 추가 없이 Node 내장 zlib)
+const INDEX_HTML = path.join(__dirname, 'public', 'index.html');
+let __indexCache = { mtimeMs: 0, raw: null, gz: null };
+function readIndexHtml() {
+  const st = fs.statSync(INDEX_HTML);
+  if (__indexCache.mtimeMs !== st.mtimeMs) {
+    const raw = fs.readFileSync(INDEX_HTML);
+    __indexCache = { mtimeMs: st.mtimeMs, raw, gz: zlib.gzipSync(raw, { level: 9 }) };
+  }
+  return __indexCache;
+}
+app.get(['/', '/index.html'], (req, res, next) => {
+  try {
+    const c = readIndexHtml();
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Vary', 'Accept-Encoding');
+    if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+      res.setHeader('Content-Encoding', 'gzip');
+      return res.end(c.gz);
+    }
+    return res.end(c.raw);
+  } catch (e) { return next(); }
+});
 app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0 }));
 app.use('/api', (req, res) => err(res, 404, '요청한 API 주소를 찾을 수 없습니다.', 'NOT_FOUND'));
 

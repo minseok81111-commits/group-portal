@@ -395,11 +395,11 @@ function parseImportFile(buf, filename) {
   }
 
   if (!headerFound) {
-    throw new Error('사번과 성명(이름) 컬럼을 찾지 못했습니다. 첫 줄에 사번·성명·부서·근무조 등 머리글이 있는 파일인지 확인해 주세요.');
+    throw new Error('사번과 이름 컬럼을 찾지 못했습니다. 첫 줄에 사번·이름·팀·근무조 머리글이 있는지 확인해 주세요.');
   }
   const people = [...map.values()];
   if (!people.length) {
-    throw new Error('등록할 직원 행이 없습니다. 사번과 성명이 채워진 행이 있는지 확인해 주세요.');
+    throw new Error('등록할 직원 행이 없습니다. 사번과 이름이 채워진 행이 있는지 확인해 주세요.');
   }
   return {
     people,

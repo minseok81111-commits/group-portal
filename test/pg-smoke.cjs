@@ -243,8 +243,20 @@ function startServer(env, logFile) {
       ok('6-5', '보충된 DB에서 실시간 댓글 작성·조회 201/200');
     else bad('6-5', `실시간 댓글 실패 status=${lc.status}/${lc2.status}`);
     const stBefore = await (await fetch(BASE2 + '/api/mail/status', { headers: { Cookie: ck } })).json();
-    const putLegacy = await fetch(BASE2 + '/api/mail/recipient', {
+    // 수신 주소 변경은 관리자 전용 — 일반 계정(ck)은 403, 관리자 계정으로 저장 확인
+    const putLegacyUser = await fetch(BASE2 + '/api/mail/recipient', {
       method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ email: 'nope@example.com' })
+    });
+    if (putLegacyUser.status === 403) ok('6-6a', '일반 계정의 수신 주소 변경은 403 (관리자 전용)');
+    else bad('6-6a', '일반 계정 수신 주소 변경이 403 이 아님: ' + putLegacyUser.status);
+    const lgAdmin = await fetch(BASE2 + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'kim.dh', pw: 'Tss-admin-2026!', keep: false })
+    });
+    const ckAdmin = (lgAdmin.headers.getSetCookie ? lgAdmin.headers.getSetCookie() : [lgAdmin.headers.get('set-cookie')]).filter(Boolean).map(c => c.split(';')[0]).join('; ');
+    const putLegacy = await fetch(BASE2 + '/api/mail/recipient', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ckAdmin },
       body: JSON.stringify({ email: 'legacy-pg@example.com' })
     });
     const putLegacyJ = await putLegacy.json().catch(() => ({}));
