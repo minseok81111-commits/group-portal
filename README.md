@@ -37,7 +37,7 @@ npm install            # 최초 1회
 
 - 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
 - **모바일 우선 현장 실무 앱**: 첫 화면(`#/`)은 메인 사진 히어로(메인 사진 + `HUMAN TSS · HS2 사업팀` 인사) 하나만으로 상단바와 하단 탭바 사이를 가득 채우고, 그 아래에는 아무것도 두지 않습니다.
-  전체메뉴(`#/menu`)에 대분류 4개 아코디언과 검색창을 두며, 상단 앱바 맨 왼쪽 `≡` 버튼(일반 화면 → `#/menu`)이 `#/menu`에서는 `✕`(직전 화면·홈으로 복귀)로 바뀝니다. 하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 이미지 3장(`hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp`)을 풀블리드 히어로로 사용하며, 4.5초마다 0.9초 크로스페이드로 자동 순환합니다(앱을 벗어나면 타이머를 정리하고, `prefers-reduced-motion`에서는 즉시 전환).
+  전체메뉴(`#/menu`)에 대분류 4개 아코디언과 검색창을 두며, 상단 앱바 맨 왼쪽 `≡` 버튼(일반 화면 → `#/menu`)이 `#/menu`에서는 `✕`(직전 화면·홈으로 복귀)로 바뀝니다. 하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 이미지 3장(`hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp`)을 풀블리드 히어로로 사용하며, 4.5초마다 0.9초 크로스페이드로 자동 순환합니다(앱을 벗어나면 타이머를 정리하고, `prefers-reduced-motion`에서는 즉시 전환). 세로 모바일 화면에서는 같은 사진을 블러로 깐 배경 레이어 위에 원본 16:9 구도 그대로(확대 0, 위아래 페더링) 띄워 양옆 인물이 잘리지 않게 하고, 폭 700px 이상 넓은 화면에서는 사진 한 장으로 히어로를 꽉 채웁니다.
 - **실시간 현장 톡**: 홈 미니 입력창 또는 `#/live`에서 누구나 메시지를 남길 수 있습니다.
   2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
   - 메시지는 DB `live_comments` 테이블에 저장되고, 100건까지 표시, 본인 또는 관리자만 삭제할 수 있습니다.
@@ -359,6 +359,14 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **홈 히어로 모바일 줌 해제 — 블러 배경 + 원본 비율 전경(2중 레이어)** —
+  세로 휴대폰(390×844)에서 16:9 사진을 `object-fit: cover`로 채우던 탓에 약 3배 확대되어 양옆 인물이 잘리던 문제를 고쳤습니다.
+  각 슬라이드에 같은 사진의 **배경 레이어**(`.home-hero-bg`, `object-fit: cover; filter: blur(26px) brightness(.55); transform: scale(1.12)`)를 깔아 레터박스 없이 화면을 은은하게 채우고,
+  **전경 레이어**(`.hero-slide`, `object-fit: contain`, 원본 16:9 비율 그대로 줌 0)를 `top: 43%` 중앙에 띄워 `hero-3d-team` 3명 · `hero-3d-couple` 2명 · `hero-3d-scanner` 2명+게이트가 모두 온전히 보이게 했습니다.
+  전경 위아래 경계는 `mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%)`로 페더링하고, 두 레이어는 배경·전경이 같은 타이밍으로 0.9초 크로스페이드됩니다.
+  폭 700px 이상(데스크톱·태블릿)은 기존처럼 `object-fit: cover; object-position: center 22%`(사진별 가로 초점 유지)로 히어로를 꽉 채웁니다. 홈 구조(히어로 1개 섹션 · `HUMAN TSS · HS2 사업팀` + 인사 한 줄 · 4.5초 자동 순환 · 상단 왼쪽 `≡` 버튼)는 그대로입니다. SW 캐시 `htss-portal-v10`.
+  `npm test` · `npm run test:pg` 전체 PASS, Playwright 390×844 다크/라이트 3장 모두 스크린샷 확인(인물 잘림 0 · 가로 넘침 0 · 스크롤 0).
 
 - 2026-12-18: **홈 히어로 자동 슬라이드쇼(3장)** —
   홈(`#/`) 메인 사진을 `hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp` 순서로 4.5초마다 0.9초 크로스페이드(opacity)로 자동 순환합니다. 세 장을 같은 `<section class="home-hero bleed">` 안에 겹쳐 두고 `.hero-slide.is-active`로 전환하며, 휴대폰 세로 히어로에서도 얼굴이 잘리지 않도록 사진별 `object-position`(세로 22%)을 맞췄습니다. 화면을 옮기면 `render()`가 `stopHeroSlides()`로 `state.heroTimer`를 반드시 지우고, `prefers-reduced-motion: reduce`에서는 전환을 즉시(transition 없음) 수행합니다. 새 이미지 2장(`hero-3d-couple.webp` 1200×675, `hero-3d-scanner.webp` 1200×675)을 추가하고 원본 PNG는 1200px 이하로 리사이즈·WebP quality 82로 변환했습니다. SW 캐시 `htss-portal-v9`(히어로 이미지 3장 PRECACHE 추가).

@@ -891,6 +891,7 @@ function pageHome() {
   // 홈은 메인 사진(4.5초마다 자동 순환)과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
+      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
         alt="${s.alt}" decoding="async"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
@@ -910,20 +911,31 @@ function stopHeroSlides() {
 function startHeroSlides() {
   stopHeroSlides();
   const slides = $$(".home-hero .hero-slide");
+  // 같은 사진의 블러 배경 레이어(모바일 세로 화면에서 레터박스 없이 화면을 채운다)도 함께 전환한다.
+  const bgs = $$(".home-hero .home-hero-bg");
+  const hasBgs = bgs.length === slides.length;
   if (slides.length < 2) return;
   let idx = slides.findIndex(s => s.classList.contains("is-active"));
   if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
+  if (hasBgs) bgs.forEach((b, i) => b.classList.toggle("is-active", i === idx));
   const fadeMs = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 0 : 900;
   state.heroTimer = setInterval(() => {
-    const prev = slides[idx];
+    const prevIdx = idx;
     idx = (idx + 1) % slides.length;
+    const prev = slides[prevIdx];
     const next = slides[idx];
     prev.classList.remove("is-active");
     prev.classList.add("is-prev");
     next.classList.add("is-active");
+    if (hasBgs) {
+      bgs[prevIdx].classList.remove("is-active");
+      bgs[prevIdx].classList.add("is-prev");
+      bgs[idx].classList.add("is-active");
+    }
     if (state.heroFadeTimer != null) clearTimeout(state.heroFadeTimer);
     state.heroFadeTimer = setTimeout(() => {
-      slides.forEach(s => { if (s !== next) s.classList.remove("is-prev"); });
+      slides.forEach((s, i) => { if (i !== idx) s.classList.remove("is-prev"); });
+      if (hasBgs) bgs.forEach((b, i) => { if (i !== idx) b.classList.remove("is-prev"); });
       state.heroFadeTimer = null;
     }, fadeMs);
   }, 4500);

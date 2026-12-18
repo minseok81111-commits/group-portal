@@ -2350,22 +2350,51 @@ html, body { max-width: 100%; }
 }
 /* 홈에서는 히어로가 남는 공간을 모두 채운다. */
 .view.is-home .home-hero.bleed { flex: 1; height: auto; min-height: 0; max-height: none; aspect-ratio: auto; }
-.home-hero.bleed .home-hero-img { object-position: 50% 22%; }
-/* 모바일 세로 히어로에서도 두 사람 얼굴이 잘리지 않도록 사진별 가로 초점을 맞춘다. */
-.home-hero.bleed .hero-slide[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
-.home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 40% 22%; }
+/* 모바일 세로 화면: 16:9 가로 사진을 object-fit: cover 로 채우면 3배 가까이 확대되어 양옆 인물이 잘린다.
+   그래서 같은 사진을 (1) 블러·어둡게 깔아 화면을 은은하게 채우는 배경 레이어와
+   (2) 원본 구도를 그대로(줌 0) 띄우는 선명한 전경 레이어로 나눈다. */
+.home-hero.bleed .home-hero-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 42%;
+  filter: blur(26px) brightness(.55) saturate(1.05);
+  transform: scale(1.12);
+  opacity: 0; transition: opacity .9s var(--ease); z-index: 0; pointer-events: none;
+}
+.home-hero.bleed .home-hero-bg.is-active { opacity: 1; z-index: 1; }
+.home-hero.bleed .home-hero-bg.is-prev { opacity: 1; z-index: 0; }
+/* 전경: 원본 16:9 비율 그대로(확대 0) — 세 사진의 모든 인물이 온전히 보인다. 위아래 경계는 부드럽게 페더링. */
+.home-hero.bleed .home-hero-img.hero-slide {
+  position: absolute; inset: auto 0 auto 0; top: 43%; left: 0; right: 0; bottom: auto;
+  width: 100%; height: auto; aspect-ratio: 16 / 9;
+  transform: translateY(-50%);
+  object-fit: contain; object-position: center;
+  opacity: 0; transition: opacity .9s var(--ease); z-index: 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 92%, transparent 100%);
+}
+.home-hero.bleed .home-hero-img.hero-slide.is-active { opacity: 1; z-index: 4; }
+.home-hero.bleed .home-hero-img.hero-slide.is-prev { opacity: 1; z-index: 3; }
+.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.10) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); z-index: 2; }
+.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 22px; max-width: 100%; z-index: 5; }
+/* 데스크톱(폭 700px 이상)은 히어로 칸이 16:9에 가깝다: 블러 배경 없이 사진 한 장으로 꽉 채운다. */
 @media (min-width: 700px) {
+  .home-hero.bleed .home-hero-bg { display: none; }
+  .home-hero.bleed .home-hero-img.hero-slide {
+    inset: 0; width: 100%; height: 100%; aspect-ratio: auto;
+    transform: none; object-fit: cover; object-position: 50% 22%;
+    -webkit-mask-image: none; mask-image: none; z-index: 0;
+  }
+  .home-hero.bleed .home-hero-img.hero-slide.is-active { z-index: 2; }
+  .home-hero.bleed .home-hero-img.hero-slide.is-prev { z-index: 1; }
+  /* 넓은 화면에서도 사진별 가로 초점을 맞춘다. */
+  .home-hero.bleed .hero-slide[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
   .home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
+  .home-hero.bleed .home-hero-scrim { z-index: 3; }
+  .home-hero.bleed .home-hero-txt { z-index: 4; }
 }
-/* 홈 메인 사진 자동 순환(4.5초마다 크로스페이드): 3장을 겹쳐 두고 활성 장만 보여 준다. */
-.home-hero-img.hero-slide { opacity: 0; transition: opacity .9s var(--ease); z-index: 0; }
-.home-hero-img.hero-slide.is-active { opacity: 1; z-index: 2; }
-.home-hero-img.hero-slide.is-prev { opacity: 1; z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .home-hero-img.hero-slide { transition: none; }
+  .home-hero-img.hero-slide, .home-hero-bg { transition: none; }
 }
-.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.08) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); z-index: 3; }
-.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 22px; max-width: 100%; z-index: 4; }
 .home-hero.bleed .hh-kicker { color: #CBE4FF; }
 .home-hero.bleed h2 { margin-top: 8px; font-size: clamp(22px, 6.4vw, 27px); line-height: 1.2; letter-spacing: var(--ls-tight); }
 .home-body { display: flex; flex-direction: column; gap: var(--sp-5); padding-top: var(--sp-5); padding-bottom: var(--sp-4); }
@@ -5858,6 +5887,7 @@ function pageHome() {
   // 홈은 메인 사진(4.5초마다 자동 순환)과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
+      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
         alt="${s.alt}" decoding="async"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
@@ -5877,20 +5907,31 @@ function stopHeroSlides() {
 function startHeroSlides() {
   stopHeroSlides();
   const slides = $$(".home-hero .hero-slide");
+  // 같은 사진의 블러 배경 레이어(모바일 세로 화면에서 레터박스 없이 화면을 채운다)도 함께 전환한다.
+  const bgs = $$(".home-hero .home-hero-bg");
+  const hasBgs = bgs.length === slides.length;
   if (slides.length < 2) return;
   let idx = slides.findIndex(s => s.classList.contains("is-active"));
   if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
+  if (hasBgs) bgs.forEach((b, i) => b.classList.toggle("is-active", i === idx));
   const fadeMs = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 0 : 900;
   state.heroTimer = setInterval(() => {
-    const prev = slides[idx];
+    const prevIdx = idx;
     idx = (idx + 1) % slides.length;
+    const prev = slides[prevIdx];
     const next = slides[idx];
     prev.classList.remove("is-active");
     prev.classList.add("is-prev");
     next.classList.add("is-active");
+    if (hasBgs) {
+      bgs[prevIdx].classList.remove("is-active");
+      bgs[prevIdx].classList.add("is-prev");
+      bgs[idx].classList.add("is-active");
+    }
     if (state.heroFadeTimer != null) clearTimeout(state.heroFadeTimer);
     state.heroFadeTimer = setTimeout(() => {
-      slides.forEach(s => { if (s !== next) s.classList.remove("is-prev"); });
+      slides.forEach((s, i) => { if (i !== idx) s.classList.remove("is-prev"); });
+      if (hasBgs) bgs.forEach((b, i) => { if (i !== idx) b.classList.remove("is-prev"); });
       state.heroFadeTimer = null;
     }, fadeMs);
   }, 4500);
