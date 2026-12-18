@@ -892,9 +892,9 @@ function pageHome() {
   // 홈은 메인 사진(4.5초마다 자동 순환)과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async">`).join("\n      ")}
+      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
-        alt="${s.alt}" decoding="async"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
+        alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
@@ -964,7 +964,7 @@ function bindPhotoPreview(inputId, prevId) {
     } else {
       try { url = (typeof URL !== "undefined" && URL.createObjectURL) ? URL.createObjectURL(f) : ""; } catch (e) {}
     }
-    prev.innerHTML = url ? `<img src="${url}" alt="선택한 사진 미리보기">` : `${icon("check", "sm")}${esc(f.name)}`;
+    prev.innerHTML = url ? `<img src="${url}" alt="선택한 사진 미리보기" decoding="async">` : `${icon("check", "sm")}${esc(f.name)}`;
   });
 }
 function hydratePatrol() {
@@ -973,7 +973,7 @@ function hydratePatrol() {
 }
 function inspectionCardHtml(ins) {
   const photos = [];
-  const photoFig = (url, cap) => `<figure class="fi-photo"><img src="${url}" alt="${cap} 사진" loading="lazy" onerror="this.closest('figure').classList.add('ph-fail');this.remove()"><figcaption>${cap}</figcaption><a class="ph-dl" href="${String(url).replace(/\/view$/, "/download")}" target="_blank" rel="noopener">${icon("download", "sm")}사진 내려받기</a></figure>`;
+  const photoFig = (url, cap) => `<figure class="fi-photo"><img src="${url}" alt="${cap} 사진" loading="lazy" decoding="async" onerror="this.closest('figure').classList.add('ph-fail');this.remove()"><figcaption>${cap}</figcaption><a class="ph-dl" href="${String(url).replace(/\/view$/, "/download")}" target="_blank" rel="noopener">${icon("download", "sm")}사진 내려받기</a></figure>`;
   if (ins.beforeUrl) photos.push(photoFig(ins.beforeUrl, "점검 전"));
   if (ins.afterUrl) photos.push(photoFig(ins.afterUrl, "조치 후"));
   const dev = ins.deviceLabel || "기기";
@@ -1092,7 +1092,7 @@ function issueCardHtml(it) {
     </div>
     <h3 class="iss-title">${esc(it.title)}</h3>
     ${it.description ? `<p class="iss-desc">${esc(it.description)}</p>` : ""}
-    ${it.photoUrl ? `<a class="iss-photo" href="${it.photoUrl}" target="_blank" rel="noopener"><img src="${it.photoUrl}" alt="${esc(it.title)} 사진" loading="lazy" onerror="this.closest('.iss-photo').classList.add('ph-fail');this.remove()"><span class="ph-fail-t">${icon("camera", "sm")}HEIC 사진 · 이 브라우저에서는 미리보기를 지원하지 않습니다</span></a>` : ""}
+    ${it.photoUrl ? `<a class="iss-photo" href="${it.photoUrl}" target="_blank" rel="noopener"><img src="${it.photoUrl}" alt="${esc(it.title)} 사진" loading="lazy" decoding="async" onerror="this.closest('.iss-photo').classList.add('ph-fail');this.remove()"><span class="ph-fail-t">${icon("camera", "sm")}HEIC 사진 · 이 브라우저에서는 미리보기를 지원하지 않습니다</span></a>` : ""}
     <div class="iss-foot">
       <span class="iss-meta">${esc(it.authorName || "운영")} · ${esc(it.updatedLabel || it.timeLabel || "")}${it.status === "done" && it.resolvedByName ? ` · ${esc(it.resolvedByName)} 조치완료` : ""}</span>
       <button type="button" class="btn sm ${next === "done" ? "solid" : "ghost"} iss-next" data-act="issueNext" data-id="${it.id}" data-next="${next}">${icon(nextIcon, "sm")}${esc(nextLabel)}</button>
@@ -1754,7 +1754,10 @@ window.addEventListener("hashchange", () => { closeNotif(); closePanel(); closeN
     requestAnimationFrame(() => {
       ticking = false;
       const ab = document.getElementById("appbar");
-      if (ab) ab.classList.toggle("is-compact", (window.scrollY || 0) > 24);
+      if (ab) {
+        const compact = (window.scrollY || 0) > 24;
+        if (ab.classList.contains("is-compact") !== compact) ab.classList.toggle("is-compact", compact);
+      }
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });

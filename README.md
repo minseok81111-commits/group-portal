@@ -389,6 +389,13 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
+- 2026-12-19: **모바일 스크롤 렉 성능 최적화** —
+  Android Chrome·삼성 인터넷·인앱 브라우저에서 포털을 위아래로 스크롤할 때 버벅이던 문제를 줄이기 위해 `src/01_head.html`·`src/02_appcss.html`·`src/10_app4.js` 를 전수 점검했습니다.
+  (1) **모바일 `backdrop-filter` 끄기** — `@media (max-width: 900px), (hover: none) and (pointer: coarse)` 에서 `.appbar`·`.tabbar`·`.topbar`·`.sheet`·`.scrim`·`.fi-photo figcaption`·`.brand-hero` 칩류·`.cc-icon`/`.cc-count` 의 `backdrop-filter` 를 `none` 으로 하고 `color-mix(in srgb, var(--bg/surface) 97~98%, transparent)` 등 근불투명 표면색으로 대체해 다크·라이트 톤을 유지했습니다(스크롤 매 프레임 배경 재블러 제거).
+  (2) **홈 히어로 블러 배경 GPU 부하 제거** — `.home-hero-bg` 에 `transform: translate3d(0,0,0) scale(1.12)` · `will-change: opacity` · `contain: strict` · `backface-visibility: hidden` 을 적용하고, 비활성 슬라이드(배경·전경 모두)는 `visibility: hidden` 으로 두어 평소 활성 1장(크로스페이드 0.9초 동안만 2장)만 합성되게 했습니다.
+  (3) **`transition: .16s` 류의 `all` 단축 제거** — `02_appcss.html` 의 15곳을 배경·글자·테두리·`transform`·`opacity` 등 필요한 속성만 명시하도록 바꾸고, 상단바 `.is-compact` 전환이 레이아웃 속성(`min-height`·`padding`·`width`·`height`)을 애니메이션하지 않도록 `box-shadow` 전환만 남겼습니다(스크롤 시 상단바 축소가 레이아웃을 흔들지 않음). `html, body` 에 `overscroll-behavior-y: contain; touch-action: manipulation` 추가, 모바일은 `body { background-attachment: scroll }` 로 배경 재합성 제거. 무한 반복 점멸(`@keyframes ping`)은 `box-shadow` 대신 `transform`·`opacity` 로 바꿔 합성 전용으로 동작합니다.
+  (4) **긴 목록·이미지** — `.feed-item`(순회사진) · `.iss-card`(이슈) · `.li`(게시글 목록) · `.auser`(계정 목록)에 `content-visibility: auto; contain-intrinsic-size: auto …` 적용, 목록·상세 사진 `<img>` 에 `decoding="async"`(이미 `loading="lazy"` 있던 곳 포함) 를 추가하고 홈 히어로 첫 장 외 슬라이드는 `loading="lazy"` 로 낮췄습니다.
+  시각·레이아웃 회귀 없음(Playwright 390×844 로 홈·실시간 톡·순회점검·이슈·전체메뉴 확인, 콘솔 오류 0). SW 캐시 `htss-portal-v13`.
 - 2026-12-19: **업로드 사진 자동 축소(긴 변 1440px · JPEG 0.82)** —
   현장 스마트폰 사진(4~5MB)을 그대로 올리면 모바일 데이터 소모와 로딩이 크고 R2 무료 10GB 가 빨리 차는 문제를 막기 위해, 업로드 직전에 브라우저에서 사진을 축소·압축합니다.
   공통 유틸 `compressImageFile(file, { maxSide: 1440, quality: 0.82 })`(기본값 `IMG_COMPRESS_MAX_SIDE=1440` · `IMG_COMPRESS_QUALITY=0.82` · 450KB 이하 소형 사진 유지)을 `src/07_app1.js` 에 추가하고, 이미지 업로드 경로 두 곳 — 공지·게시글 첨부 `POST /api/uploads`(`onComposeSubmit`) · 순회점검 전/후·이슈 사진 `POST /api/photos`(`uploadPhotoFile`) — 에서 `heicToJpeg()` 대신 사용합니다(직원 일괄등록 엑셀·CSV 는 비이미지라 그대로 통과).
