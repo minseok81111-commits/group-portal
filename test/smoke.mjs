@@ -135,7 +135,7 @@ const routes = [
   "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
   "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
   "#/write?kind=notice", "#/write?edit=n01",
-  "#/live", "#/live?x=1",
+  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm",
   "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
 ];
 
@@ -162,7 +162,7 @@ for (const h of routes) {
   if (t) bad.push(`table imbalance ${t}`);
   console.log(`${bad.length ? "WARN" : " ok "} ${h.padEnd(34)} ${String(out.length).padStart(7)} bytes  ${bad.join(", ")}`);
   if (bad.length) fail++; else routeOk++;
-  if (!nav.innerHTML.includes("nav-item")) { console.log("   ! nav not rendered"); fail++; }
+  if (!nav.innerHTML.includes("tab-item")) { console.log("   ! tabbar not rendered"); fail++; }
   if (!crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
   if (h.endsWith("/list") || h.includes("/list?")) {
     const rows = (listBody.innerHTML.match(/class="li[ "]/g) || []).length + (listBody.innerHTML.match(/class="card hoverable res/g) || []).length;
@@ -244,12 +244,22 @@ const w1 = vm.runInContext('pageShiftTable()', sandbox);
 check("shift table week shift", w0 !== w1 && (w1.match(/class="tb"/g) || []).length === 1);
 vm.runInContext('shiftWeek = 0', sandbox);
 
-// 실시간 현장 톡 화면·대시보드 카드
+// 모바일 홈(3×3 타일 · 날씨 · 미니 톡) · 실시간 현장 톡
 location.hash = "#/"; sandbox.render();
-check("dashboard live card", view.innerHTML.includes('id="liveForm"') && view.innerHTML.includes("실시간 현장 톡"));
+check("home 3x3 tiles", (view.innerHTML.match(/class="tile3/g) || []).length === 9, (view.innerHTML.match(/class="tile3/g) || []).length);
+check("home hero images", view.innerHTML.includes("hero-3d-team.png") && view.innerHTML.includes("safety-inspect.png"));
+check("home weather widget", view.innerHTML.includes('id="wxCard"') && view.innerHTML.includes("실시간 현장 날씨"));
+check("home mini live card", view.innerHTML.includes('id="liveForm"') && view.innerHTML.includes("livechat compact mini"));
+check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
 location.hash = "#/live"; sandbox.render();
 check("live page renders", view.innerHTML.includes('id="liveList"') && view.innerHTML.includes('id="liveInput"') && view.innerHTML.includes('type="submit"'));
 check("live item html", vm.runInContext('liveItemHtml({id:1,authorId:2,authorName:"테스트",authorRole:"user",authorRoleLabel:"일반",deviceLabel:"모바일 · Android",content:"현장 확인",createdAt:new Date().toISOString(),timeLabel:"12/18 13:30",canDelete:true})', sandbox).includes("lc-del"));
+location.hash = "#/patrol"; sandbox.render();
+check("patrol form", view.innerHTML.includes('id="inspForm"') && view.innerHTML.includes('id="inspBefore"') && view.innerHTML.includes('id="inspAfter"'));
+location.hash = "#/issues"; sandbox.render();
+check("issues form+filter", view.innerHTML.includes('id="issueForm"') && view.innerHTML.includes('data-act="issueFilter"'));
+check("issue card status button", vm.runInContext('issueCardHtml({id:1,title:"테스트",location:"G1",status:"open",statusLabel:"미조치",timeLabel:"12/18 13:30",updatedLabel:"12/18 13:30",authorName:"테스트",photoUrl:"/api/attachments/1/view"})', sandbox).includes('data-act="issueNext"'));
+check("issue filter state", vm.runInContext('ISSUE_FILTER = "all"; issuesBodyHtml()', sandbox).includes("전체") && vm.runInContext('issuesBodyHtml()', sandbox).includes("미조치"));
 
 // 글쓰기 화면 (관리자)
 location.hash = "#/write?kind=notice"; sandbox.render();
@@ -271,7 +281,7 @@ const usedVars = new Set();
 const hrefs = new Set();
 let dupIds = 0;
 
-const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "notice", "shift", "access", "safety", "reports"]);
+const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports"]);
 
 for (const h of routes) {
   location.hash = h;

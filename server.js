@@ -42,6 +42,10 @@ const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
 const ALLOWED_EXT = new Set(['.pdf', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.txt', '.zip', '.jpg', '.jpeg', '.png', '.gif', '.webp']);
+const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+const ISSUE_STATUS = ['open', 'doing', 'done'];
+const ISSUE_STATUS_LABEL = { open: '미조치', doing: '조치중', done: '조치완료' };
+const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
 const SEED_FILE = path.join(__dirname, 'seed-data.json');
@@ -149,6 +153,42 @@ function liveCommentView(c, user) {
     mine: own,
     canDelete: own || isAdmin(user)
   };
+}
+function inspectionView(r, user) {
+  return {
+    ...r,
+    authorRoleLabel: ROLE_LABEL[r.authorRole] || r.authorRole,
+    timeLabel: kstShort(r.createdAt),
+    beforeUrl: r.beforeAttachmentId ? `/api/attachments/${r.beforeAttachmentId}/view` : null,
+    afterUrl: r.afterAttachmentId ? `/api/attachments/${r.afterAttachmentId}/view` : null,
+    mine: !!user && Number(r.authorId) === Number(user.id)
+  };
+}
+function issueView(r, user) {
+  return {
+    ...r,
+    authorRoleLabel: ROLE_LABEL[r.authorRole] || r.authorRole,
+    statusLabel: ISSUE_STATUS_LABEL[r.status] || r.status,
+    timeLabel: kstShort(r.createdAt),
+    updatedLabel: kstShort(r.updatedAt || r.createdAt),
+    resolvedLabel: r.resolvedAt ? kstShort(r.resolvedAt) : null,
+    photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
+    mine: !!user && Number(r.authorId) === Number(user.id)
+  };
+}
+function parsePhotoId(raw) {
+  if (raw === undefined || raw === null || raw === '') return { id: null };
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) return { error: '사진 첨부 번호가 올바르지 않습니다.' };
+  return { id: n };
+}
+async function checkPhotoAttachment(id) {
+  if (!id) return null;
+  const a = await db.getAttachment(id);
+  if (!a || a.is_demo) return '첨부된 사진을 찾을 수 없습니다. 다시 올려 주세요.';
+  const ext = '.' + String(a.ext || '').toLowerCase().replace(/^\./, '');
+  if (!PHOTO_EXT.has(ext)) return '사진 파일(jpg, png, gif, webp)만 첨부할 수 있습니다.';
+  return null;
 }
 function formatSize(bytes) {
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
@@ -346,6 +386,8 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
     gates: await db.listGates(),
     patrol: await db.getPatrolSummary(),
     shifts: await buildShifts(0),
+    issues: (await db.listIssues()).map(r => issueView(r, req.user)),
+    patrolInspections: (await db.listInspections(100)).map(r => inspectionView(r, req.user)),
     accessMix: d.ACCESS_MIX,
     weekPatrol: d.WEEK_PATROL,
     schedule: d.SCHEDULE,
@@ -514,10 +556,29 @@ const uploadMemory = multer({
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
   fileFilter: uploadFilter
 });
+const uploadPhotoDisk = multer({
+  storage: diskStorage,
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: photoFilter
+});
+const uploadPhotoMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: photoFilter
+});
 function uploadFilter(req, file, cb) {
   const ext = path.extname(decodeName(file.originalname)).toLowerCase();
   if (!ALLOWED_EXT.has(ext)) {
     const e = new Error('허용되지 않는 파일 형식입니다.');
+    e.code = 'EXT_NOT_ALLOWED';
+    return cb(e);
+  }
+  cb(null, true);
+}
+function photoFilter(req, file, cb) {
+  const ext = path.extname(decodeName(file.originalname)).toLowerCase();
+  if (!PHOTO_EXT.has(ext)) {
+    const e = new Error('사진 파일만 올릴 수 있습니다.');
     e.code = 'EXT_NOT_ALLOWED';
     return cb(e);
   }
@@ -554,6 +615,58 @@ app.post('/api/uploads', requireAdmin, (req, res, next) => {
       });
     })().catch(next);
   });
+});
+
+// 현장 사진 업로드: 로그인한 누구나(관리자 전용 아님) 이미지 1장을 올리고 attachment id 를 받는다.
+// 이후 순회점검·이슈 등록에서 그 id 를 참조한다(저장은 기존 attachments + attachment_blobs/uploads 재활용).
+app.post('/api/photos', requireAuth, (req, res, next) => {
+  const pick = db.kind() === 'pg' ? uploadPhotoMemory.single('file') : uploadPhotoDisk.single('file');
+  pick(req, res, (e) => {
+    if (e) {
+      if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `사진은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
+      if (e.code === 'EXT_NOT_ALLOWED') return err(res, 400, '사진 파일(jpg, png, gif, webp)만 올릴 수 있습니다.', 'EXT_NOT_ALLOWED');
+      return err(res, 400, '사진 업로드에 실패했습니다. 다시 시도해 주세요.', 'UPLOAD_ERROR');
+    }
+    if (!req.file) return err(res, 400, '업로드할 사진이 없습니다.', 'NO_FILE');
+    (async () => {
+      const filename = decodeName(req.file.originalname);
+      const ext = path.extname(filename).toLowerCase().replace(/^\./, '');
+      const size = req.file.size || (req.file.buffer ? req.file.buffer.length : 0);
+      const id = await db.insertAttachment({
+        post_id: null, filename, stored_name: req.file.filename || null,
+        ext, mime: req.file.mimetype || PHOTO_MIME['.' + ext] || 'application/octet-stream',
+        size_bytes: size, size_label: formatSize(size), is_demo: 0, uploaded_by: req.user.id, created_at: nowIso()
+      });
+      if (db.kind() === 'pg') await db.putAttachmentBlob(id, req.file.buffer);
+      await audit(req, 'photo.upload', id, { filename, size });
+      res.status(201).json({
+        ok: true,
+        attachment: { id, filename, ext, size, sizeLabel: formatSize(size), viewUrl: `/api/attachments/${id}/view` }
+      });
+    })().catch(next);
+  });
+});
+
+// 사진 미리보기(인라인 표시). 이미지 첨부만 허용한다.
+app.get('/api/attachments/:id/view', requireAuth, async (req, res) => {
+  const a = await db.getAttachment(Number(req.params.id));
+  if (!a || a.is_demo) return err(res, 404, '사진을 찾을 수 없습니다.', 'NOT_FOUND');
+  const ext = '.' + String(a.ext || '').toLowerCase().replace(/^\./, '');
+  if (!PHOTO_EXT.has(ext)) return err(res, 400, '사진 첨부만 미리 볼 수 있습니다.', 'NOT_IMAGE');
+  res.setHeader('Content-Type', a.mime || PHOTO_MIME[ext] || 'application/octet-stream');
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  if (db.kind() === 'pg') {
+    const buf = await db.getAttachmentBlob(a.id);
+    if (!buf) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
+    res.setHeader('Content-Length', buf.length);
+    return res.end(buf);
+  }
+  if (!a.stored_name) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
+  const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
+  if (!fs.existsSync(file)) return err(res, 404, '저장된 사진을 찾을 수 없습니다.', 'FILE_MISSING');
+  res.setHeader('Content-Length', fs.statSync(file).size);
+  fs.createReadStream(file).pipe(res);
 });
 
 app.get('/api/attachments/:id/download', requireAuth, async (req, res) => {
@@ -627,6 +740,85 @@ app.get('/api/audit', requireAuth, async (req, res) => {
   if (!isSuper(req.user)) return err(res, 403, '권한이 없습니다. 최고관리자만 볼 수 있습니다.', 'FORBIDDEN');
   const limit = Number(req.query.limit || 100) || 100;
   res.json({ ok: true, logs: await db.listAudit(limit) });
+});
+
+/* --------------------------------------------------- patrol inspections & issues */
+app.get('/api/patrol-inspections', requireAuth, async (req, res) => {
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit || 100) || 100));
+  const rows = await db.listInspections(limit);
+  res.json({ ok: true, inspections: rows.map(r => inspectionView(r, req.user)) });
+});
+
+app.post('/api/patrol-inspections', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, 60);
+  const content = String(body.content == null ? '' : body.content).replace(/\r\n/g, '\n').trim();
+  if (!zone) return err(res, 400, '구역 또는 게이트를 선택해 주세요.', 'EMPTY_ZONE');
+  if (!content) return err(res, 400, '점검 내용을 입력해 주세요.', 'EMPTY_CONTENT');
+  if (content.length > 1000) return err(res, 400, '점검 내용은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const before = parsePhotoId(body.beforeAttachmentId);
+  if (before.error) return err(res, 400, before.error, 'VALIDATION');
+  const after = parsePhotoId(body.afterAttachmentId);
+  if (after.error) return err(res, 400, after.error, 'VALIDATION');
+  const photoErr = (await checkPhotoAttachment(before.id)) || (await checkPhotoAttachment(after.id));
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  const deviceLabel = normalizeDeviceLabel(body.deviceLabel, req);
+  const createdAt = nowIso();
+  const id = await db.insertInspection({
+    zone, content, before_attachment_id: before.id, after_attachment_id: after.id,
+    author_id: req.user.id, author_name: req.user.name || req.user.login_id,
+    author_role: req.user.role, device_label: deviceLabel, created_at: createdAt
+  });
+  await audit(req, 'patrol.create', id, { zone, before: before.id, after: after.id, length: content.length });
+  const saved = await db.getInspection(id);
+  res.status(201).json({ ok: true, inspection: inspectionView(saved, req.user) });
+});
+
+app.get('/api/issues', requireAuth, async (req, res) => {
+  const status = req.query.status ? String(req.query.status) : '';
+  if (status && !ISSUE_STATUS.includes(status)) return err(res, 400, '알 수 없는 상태입니다.', 'BAD_STATUS');
+  const rows = await db.listIssues(status || undefined);
+  res.json({ ok: true, issues: rows.map(r => issueView(r, req.user)) });
+});
+
+app.post('/api/issues', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title == null ? '' : body.title).trim().slice(0, 160);
+  const description = String(body.description == null ? '' : body.description).replace(/\r\n/g, '\n').trim().slice(0, 1000);
+  const location = String(body.location == null ? '' : body.location).trim().slice(0, 60);
+  if (!title) return err(res, 400, '이슈 제목을 입력해 주세요.', 'EMPTY_TITLE');
+  const photo = parsePhotoId(body.photoAttachmentId);
+  if (photo.error) return err(res, 400, photo.error, 'VALIDATION');
+  const photoErr = await checkPhotoAttachment(photo.id);
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  const now = nowIso();
+  const id = await db.insertIssue({
+    title, description, location, status: 'open', photo_attachment_id: photo.id,
+    author_id: req.user.id, author_name: req.user.name || req.user.login_id,
+    author_role: req.user.role, created_at: now, updated_at: now
+  });
+  await audit(req, 'issue.create', id, { title, location });
+  res.status(201).json({ ok: true, issue: issueView(await db.getIssue(id), req.user) });
+});
+
+app.patch('/api/issues/:id/status', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '이슈 번호가 올바르지 않습니다.', 'VALIDATION');
+  const status = String((req.body && req.body.status) || '');
+  if (!ISSUE_STATUS.includes(status)) return err(res, 400, '상태는 open(미조치)·doing(조치중)·done(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  const existing = await db.getIssue(id);
+  if (!existing) return err(res, 404, '이슈를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (existing.status === status) return res.json({ ok: true, issue: issueView(existing, req.user), unchanged: true });
+  const now = nowIso();
+  const done = status === 'done';
+  await db.updateIssueStatus(id, {
+    status, updated_at: now,
+    resolved_at: done ? now : null,
+    resolved_by: done ? req.user.login_id : null,
+    resolved_by_name: done ? (req.user.name || req.user.login_id) : null
+  });
+  await audit(req, 'issue.status', id, { from: existing.status, to: status, by: req.user.login_id });
+  res.json({ ok: true, issue: issueView(await db.getIssue(id), req.user) });
 });
 
 /* -------------------------------------------------------- live comments */

@@ -90,7 +90,7 @@ function showSheet(to) {
 /* ---------- 드롭다운 ---------- */
 function closeNotif() { const d = $("#notifDrop"); if (d) d.hidden = true; }
 function closePanel() { const p = $("#searchPanel"); if (p) p.hidden = true; }
-function closeNav() { $("#sidebar").classList.remove("open"); $("#scrim").classList.remove("on"); }
+function closeNav() { const sb = $("#sidebar"); if (sb) sb.classList.remove("open"); const sc = $("#scrim"); if (sc) sc.classList.remove("on"); }
 
 /* ---------- 클릭 위임 ---------- */
 document.addEventListener("click", function (e) {
@@ -258,9 +258,48 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "weatherCity": {
+      const city = el.dataset.city || "hwaseong";
+      WEATHER.city = city; lsSet("gs.weather.city", city);
+      WEATHER.data = wxCacheGet(city); WEATHER.err = "";
+      paintWeather();
+      loadWeather(true).catch(() => {});
+      break;
+    }
+
+    case "weatherRetry": {
+      loadWeather(true).catch(() => {});
+      break;
+    }
+
+    case "issueFilter": {
+      ISSUE_FILTER = el.dataset.f || "all";
+      paintIssues();
+      break;
+    }
+
+    case "issueNext": {
+      const id = Number(el.dataset.id), next = el.dataset.next;
+      if (!id || !next || el.disabled) break;
+      el.disabled = true;
+      api(`/api/issues/${id}/status`, { method: "PATCH", body: { status: next } })
+        .then(res => {
+          if (res.issue) {
+            const i = ISSUES.findIndex(x => x.id === id);
+            if (i >= 0) ISSUES[i] = res.issue; else ISSUES.unshift(res.issue);
+          }
+          paintIssues(); renderNav();
+          const lbl = (res.issue && res.issue.statusLabel) || ISSUE_LABEL[next] || next;
+          toast(`이슈 상태를 '${lbl}'(으)로 바꿨습니다`, "check");
+        })
+        .catch(err => { toast(err.message || "상태를 바꿀 수 없습니다.", "alert"); el.disabled = false; });
+      break;
+    }
+
     case "logout": {
       state.authed = false; AUTH.user = null; READS = {};
       resetLiveComments();
+      ISSUES = []; INSPECTIONS = [];
       api("/api/logout", { method: "POST" }).catch(() => {}).finally(() => {
         closeNav(); closeNotif();
         if (location.hash === "#/login") render(); else location.hash = "#/login";
@@ -273,7 +312,11 @@ document.addEventListener("click", function (e) {
 
 /* ---------- 실시간 톡 전송 (Enter / 버튼) ---------- */
 document.addEventListener("submit", function (e) {
-  if (e.target && e.target.id === "liveForm") { e.preventDefault(); sendLiveComment(); }
+  const t = e.target;
+  if (!t) return;
+  if (t.id === "liveForm") { e.preventDefault(); sendLiveComment(); return; }
+  if (t.id === "inspForm") { e.preventDefault(); onInspectionSubmit(); return; }
+  if (t.id === "issueForm") { e.preventDefault(); onIssueSubmit(); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -419,7 +462,7 @@ function liveTimeLabel(iso) {
 function liveCardHtml(opts) {
   const compact = !!(opts && opts.compact);
   const me = AUTH.user ? AUTH.user.name : "";
-  return `<section class="card livechat ${compact ? "compact" : "full"}" aria-label="실시간 현장 톡">
+  return `<section class="card livechat ${compact ? "compact" : "full"}${opts && opts.home ? " mini" : ""}" aria-label="실시간 현장 톡">
     <div class="card-h">
       ${icon("chat", "sm")}<h3>실시간 현장 톡</h3>
       <span class="live"><i></i>실시간</span>
@@ -481,8 +524,8 @@ function paintLiveComments(opts) {
   const items = LIVE.items;
   const cnt = $("#liveCount");
   if (cnt) cnt.textContent = items.length ? `메시지 ${items.length}개` : "메시지 없음";
-  const navCnt = $("#navLiveCnt");
-  if (navCnt) navCnt.textContent = String(items.length);
+  const tabBadge = $("#tabLiveBadge");
+  if (tabBadge) { tabBadge.textContent = String(items.length); tabBadge.hidden = !items.length; }
   if (!items.length) {
     list.innerHTML = `<div class="lc-empty">${icon("chat")}<b>아직 메시지가 없습니다</b><span>첫 메시지를 남겨 다른 기기에서 바로 보이는지 확인해 보세요.</span></div>`;
     return;
@@ -564,11 +607,517 @@ async function sendLiveComment() {
   }
 }
 
+/* ---------- 모바일 홈: 3×3 타일 · 날씨 · 미니 톡 ---------- */
+const WEATHER_CITIES = [
+  { key: "hwaseong", name: "화성 반월동", lat: 37.2250, lon: 127.0704 },
+  { key: "suwon", name: "수원", lat: 37.2636, lon: 127.0286 },
+  { key: "osan", name: "오산", lat: 37.1499, lon: 127.0698 },
+  { key: "pyeongtaek", name: "평택", lat: 36.9921, lon: 127.1129 }
+];
+let WEATHER = { city: lsGet("gs.weather.city", "hwaseong"), data: null, loading: false, err: "", timer: null };
+const ISSUE_LABEL = { open: "미조치", doing: "조치중", done: "조치완료" };
+const ISSUE_NEXT = { open: "doing", doing: "done", done: "open" };
+const ISSUE_NEXT_LABEL = { open: "조치중으로", doing: "조치완료", done: "다시 열기" };
+
+function weatherCityInfo(key) { return WEATHER_CITIES.find(c => c.key === key) || WEATHER_CITIES[0]; }
+function weatherInfo(code) {
+  const c = Number(code);
+  if (c === 0) return { t: "맑음", ic: "☀️" };
+  if (c === 1) return { t: "구름 조금", ic: "🌤️" };
+  if (c === 2) return { t: "구름 많음", ic: "⛅" };
+  if (c === 3) return { t: "흐림", ic: "☁️" };
+  if (c === 45 || c === 48) return { t: "안개", ic: "🌫️" };
+  if (c >= 51 && c <= 57) return { t: "이슬비", ic: "🌦️" };
+  if (c >= 61 && c <= 67) return { t: "비", ic: "🌧️" };
+  if (c >= 71 && c <= 77) return { t: "눈", ic: "🌨️" };
+  if (c >= 80 && c <= 82) return { t: "소나기", ic: "🌦️" };
+  if (c === 85 || c === 86) return { t: "소낙눈", ic: "🌨️" };
+  if (c >= 95) return { t: "뇌우", ic: "⛈️" };
+  return { t: "날씨", ic: "🌡️" };
+}
+function wxCacheGet(key) { try { const raw = localStorage.getItem("gs.weather.cache." + key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+function wxCacheSet(key, data) { try { localStorage.setItem("gs.weather.cache." + key, JSON.stringify(data)); } catch (e) {} }
+function weatherBodyHtml() {
+  const city = weatherCityInfo(WEATHER.city);
+  const d = WEATHER.data;
+  const chips = WEATHER_CITIES.map(c => `<button type="button" class="wx-city ${c.key === WEATHER.city ? "on" : ""}" data-act="weatherCity" data-city="${c.key}">${esc(c.name)}</button>`).join("");
+  let body = "";
+  if (d) {
+    const wi = weatherInfo(d.code);
+    body = `<div class="wx-main">
+        <div class="wx-now"><span class="wx-emoji" aria-hidden="true">${wi.ic}</span><div class="wx-temp">${Math.round(Number(d.temp) || 0)}<small>°C</small></div></div>
+        <div class="wx-cond"><b>${esc(wi.t)}</b><span>체감 ${Math.round(Number(d.feels) || 0)}° · 습도 ${Math.round(Number(d.hum) || 0)}% · 바람 ${Math.round(Number(d.wind) || 0)}km/h</span></div>
+      </div>
+      <div class="wx-hours">
+        ${(d.hourly || []).slice(0, 6).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
+      </div>
+      <div class="wx-note">${esc(city.name)} · Open-Meteo${d.fetchedLabel ? " · " + esc(d.fetchedLabel) : ""}${WEATHER.err ? " · " + esc(WEATHER.err) : ""}</div>`;
+  } else if (WEATHER.err) {
+    body = `<div class="wx-err">${icon("alert", "sm")}<span>${esc(WEATHER.err)}</span><button type="button" class="btn sm ghost" data-act="weatherRetry">다시 시도</button></div>`;
+  } else {
+    body = `<div class="wx-loading"><span class="wx-spin"></span><b class="wx-ld-text">${esc(city.name)} 날씨를 불러오는 중…</b></div>`;
+  }
+  return `<div class="wx-head">${icon("sun", "sm")}<h3>실시간 현장 날씨</h3><button class="wx-refresh" type="button" data-act="weatherRetry" aria-label="날씨 새로고침">${icon("refresh", "sm")}</button></div>
+    <div class="wx-cities">${chips}</div>${body}`;
+}
+function weatherCardHtml() {
+  return `<section class="card wx-card" id="wxCard" aria-label="실시간 현장 날씨">${weatherBodyHtml()}</section>`;
+}
+function paintWeather() { const el = $("#wxCard"); if (el) el.innerHTML = weatherBodyHtml(); }
+async function loadWeather(force) {
+  const city = weatherCityInfo(WEATHER.city);
+  if (!force) {
+    const cached = wxCacheGet(city.key);
+    if (cached) { WEATHER.data = cached; WEATHER.err = ""; paintWeather(); if (Date.now() - (cached.ts || 0) < 10 * 60 * 1000) return; }
+  }
+  WEATHER.loading = true; WEATHER.err = "";
+  paintWeather();
+  try {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&timezone=Asia%2FSeoul&forecast_days=2`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error("weather " + res.status);
+    const j = await res.json();
+    const cur = j.current || {};
+    const h = j.hourly || {};
+    const curTime = String(cur.time || "").slice(0, 13);
+    let idx = (h.time || []).findIndex(t => String(t).slice(0, 13) >= curTime);
+    if (idx < 0) idx = 0;
+    const hourly = [];
+    for (let i = idx; i < Math.min((h.time || []).length, idx + 6); i++) {
+      hourly.push({ time: h.time[i], temp: h.temperature_2m ? h.temperature_2m[i] : 0, code: h.weather_code ? h.weather_code[i] : 0, pop: h.precipitation_probability ? (h.precipitation_probability[i] || 0) : 0 });
+    }
+    const now = new Date();
+    const p = v => String(v).padStart(2, "0");
+    const data = { ts: Date.now(), temp: Number(cur.temperature_2m), feels: Number(cur.apparent_temperature), hum: Number(cur.relative_humidity_2m), wind: Number(cur.wind_speed_10m), code: Number(cur.weather_code), hourly, fetchedLabel: `${p(now.getHours())}:${p(now.getMinutes())} 기준` };
+    WEATHER.data = data; WEATHER.err = "";
+    wxCacheSet(city.key, data);
+  } catch (e) {
+    const cached = wxCacheGet(city.key);
+    if (cached) { WEATHER.data = cached; WEATHER.err = "최근 저장값 표시 중"; }
+    else { WEATHER.data = null; WEATHER.err = "날씨를 불러올 수 없습니다. 네트워크를 확인해 주세요."; }
+  } finally {
+    WEATHER.loading = false;
+    paintWeather();
+  }
+}
+function stopWeather() { if (WEATHER.timer) { clearInterval(WEATHER.timer); WEATHER.timer = null; } }
+function startWeather() {
+  stopWeather();
+  WEATHER.city = lsGet("gs.weather.city", WEATHER.city || "hwaseong");
+  loadWeather(false).catch(() => {});
+  WEATHER.timer = setInterval(() => { if (!document.hidden && state.authed) loadWeather(true).catch(() => {}); }, 10 * 60 * 1000);
+  state.timers.push(WEATHER.timer);
+}
+
+function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
+function homeTiles() {
+  const openIssues = ISSUES.filter(i => i.status === "open").length;
+  const u = AUTH.user || {};
+  return [
+    { to: "#/live", emoji: "💬", label: "실시간 톡", sub: "2.5초 자동 동기화", badge: LIVE.items.length ? LIVE.items.length : "ON", tone: "ok", cls: "t-amber" },
+    { to: "#/patrol", emoji: "📸", label: "순회점검·사진", sub: "점검 전·조치 후", badge: INSPECTIONS.length ? INSPECTIONS.length : "", tone: "info", cls: "t-cyan" },
+    { to: "#/issues", emoji: "🚨", label: "이슈·미조치", sub: "원탭 조치 변경", badge: openIssues, tone: openIssues ? "bad" : "ok", cls: openIssues ? "t-rose hot" : "t-rose" },
+    { to: "#/board", emoji: "📢", label: "공지·인수인계", sub: "공지·근무·인계", badge: counts("notice"), tone: "neutral", cls: "t-violet" },
+    { to: "#/gates", emoji: "🚪", label: "게이트 현황", sub: "상태·출입 인원", badge: GATES.length + "곳", tone: "neutral", cls: "t-mint" },
+    { to: "#/shift/table", emoji: "🗓️", label: "근무·당직표", sub: "주간 편성표", badge: MEMBERS.length + "명", tone: "neutral", cls: "t-blue" },
+    { to: "#/safety", emoji: "📚", label: "위험성평가/자료", sub: "매뉴얼·서식·법령", badge: counts("safety") + "건", tone: "neutral", cls: "t-amber" },
+    { to: "#/tbm", emoji: "🦺", label: "TBM·교육", sub: "5분 안전 브리핑", badge: safetyTbmDocs().length + "건", tone: "info", cls: "t-cyan" },
+    { to: "#/me", emoji: "⚙️", label: "내 계정/설정", sub: (u.position || "내 정보") + " · 테마", badge: "", tone: "neutral", cls: "t-slate" }
+  ];
+}
+function pageHome() {
+  const n = nowParts();
+  const u = AUTH.user || {};
+  const hour = n.h;
+  const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
+  const openIssues = ISSUES.filter(i => i.status === "open").length;
+  const doing = ISSUES.filter(i => i.status === "doing").length;
+  const done = ISSUES.filter(i => i.status === "done").length;
+  const todayKey = `${n.mo}/${n.d}`;
+  const todayInsp = INSPECTIONS.filter(x => String(liveTimeLabel(x.createdAt)).slice(0, 5) === todayKey).length;
+  return `<div class="page home">
+    <section class="home-hero" aria-label="휴먼TSS 시설·안전 포털">
+      <img class="home-hero-img" src="images/hero-3d-team.png" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+        alt="휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" decoding="async">
+      <div class="home-hero-scrim"></div>
+      <div class="home-hero-txt">
+        <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · 현장 시설·안전 포털</span>
+        <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
+        <p>현장 상황은 바로 공유하고, 점검과 조치는 사진으로 남기세요.</p>
+      </div>
+    </section>
+    <div class="sumstrip">
+      <span class="sum-pill ${openIssues ? "bad" : "ok"}">${icon("alert", "sm")}미조치 <b>${openIssues}</b></span>
+      <span class="sum-pill ${doing ? "warn" : "neutral"}">${icon("refresh", "sm")}조치중 <b>${doing}</b></span>
+      <span class="sum-pill ok">${icon("checkc", "sm")}조치완료 <b>${done}</b></span>
+      <span class="sum-pill info">${icon("scan", "sm")}오늘 점검 <b>${todayInsp}</b></span>
+    </div>
+    <a class="safety-feature" href="#/patrol">
+      <img src="images/safety-inspect.png" alt="소화기와 안전설비를 점검하는 휴먼TSS 안전점검 근무자" loading="lazy" decoding="async">
+      <div class="sf-scrim"></div>
+      <div class="sf-txt"><span class="hh-kicker">${icon("scan", "sm")}안전점검 현장</span><b>순회점검 · 점검 전 / 조치 후 사진</b><span>사진으로 남기면 다른 기기에서도 바로 확인됩니다 ${icon("chev", "sm")}</span></div>
+    </a>
+    <div class="home-sec"><h3>현장 메뉴</h3><span>${n.mo}월 ${n.d}일 (${n.w}) 기준</span></div>
+    <div class="tile-grid">
+      ${homeTiles().map(t => `<a class="tile3 ${t.cls}" href="${t.to}">
+        <span class="t3-ic" aria-hidden="true">${t.emoji}</span>
+        <span class="t3-t">${esc(t.label)}</span>
+        <span class="t3-s">${esc(t.sub)}</span>
+        ${t.badge !== "" && t.badge != null ? `<span class="t3-badge ${t.tone || "neutral"}">${esc(String(t.badge))}</span>` : ""}
+      </a>`).join("")}
+    </div>
+    ${weatherCardHtml()}
+    ${liveCardHtml({ compact: true, home: true })}
+  </div>`;
+}
+
+/* ---------- 순회점검·조치사진 (#/patrol) ---------- */
+function patrolZones() {
+  const list = GATES.map(g => g.name).filter(Boolean);
+  ["로비·검색대", "주차장", "계단실·옥상", "기타"].forEach(z => { if (!list.includes(z)) list.push(z); });
+  return list;
+}
+function bindPhotoPreview(inputId, prevId) {
+  const inp = $("#" + inputId), prev = $("#" + prevId);
+  if (!inp || !prev || inp._previewBound) return;
+  inp._previewBound = true;
+  inp.addEventListener("change", () => {
+    const f = inp.files && inp.files[0];
+    if (!f) { prev.innerHTML = `${icon("plus", "sm")}사진 촬영/선택`; return; }
+    let url = "";
+    try { url = (typeof URL !== "undefined" && URL.createObjectURL) ? URL.createObjectURL(f) : ""; } catch (e) {}
+    prev.innerHTML = url ? `<img src="${url}" alt="선택한 사진 미리보기">` : `${icon("check", "sm")}${esc(f.name)}`;
+  });
+}
+function hydratePatrol() {
+  bindPhotoPreview("inspBefore", "inspBeforePrev");
+  bindPhotoPreview("inspAfter", "inspAfterPrev");
+}
+function inspectionCardHtml(ins) {
+  const photos = [];
+  if (ins.beforeUrl) photos.push(`<figure class="fi-photo"><img src="${ins.beforeUrl}" alt="점검 전 사진" loading="lazy"><figcaption>점검 전</figcaption></figure>`);
+  if (ins.afterUrl) photos.push(`<figure class="fi-photo"><img src="${ins.afterUrl}" alt="조치 후 사진" loading="lazy"><figcaption>조치 후</figcaption></figure>`);
+  const dev = ins.deviceLabel || "기기";
+  return `<article class="card feed-item">
+    <div class="fi-head">
+      <span class="fi-zone">${icon("pin", "sm")}${esc(ins.zone || "구역 미지정")}</span>
+      <span class="badge info plain lc-dev">${icon(/모바일|휴대폰|태블릿|iOS|Android/.test(dev) ? "phone" : "grid", "sm")}${esc(dev)}</span>
+      <span class="fi-time mono">${esc(ins.timeLabel || liveTimeLabel(ins.createdAt))}</span>
+    </div>
+    <p class="fi-txt">${esc(ins.content)}</p>
+    ${photos.length ? `<div class="fi-photos ${photos.length === 1 ? "one" : ""}">${photos.join("")}</div>` : ""}
+    <div class="fi-meta"><span>${esc(ins.authorName || "운영")}</span>${ins.authorRole && ins.authorRole !== "user" ? badge(ins.authorRoleLabel || ins.authorRole, ROLE_TONE[ins.authorRole] || "neutral") : ""}</div>
+  </article>`;
+}
+function pagePatrol() {
+  const zones = patrolZones();
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("scan", "sm")}순회점검 · 조치사진</div>
+        <h2 class="ptitle">순회점검 · 조치사진</h2>
+        <p class="desc">구역을 고르고 점검 내용과 점검 전 / 조치 후 사진을 남기세요. 사진은 다른 기기에서도 바로 보입니다.</p>
+      </div>
+    </div>
+    <form class="card form-card" id="inspForm" autocomplete="off" novalidate>
+      <div class="fld">
+        <label for="inspZone">구역 / 게이트</label>
+        <select class="select" id="inspZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select>
+      </div>
+      <div class="fld">
+        <label for="inspContent">점검 내용</label>
+        <textarea class="input" id="inspContent" rows="3" maxlength="1000" placeholder="예: G1 검색대 하단 소화기 압력 정상, 비상벨 점등 확인"></textarea>
+      </div>
+      <div class="photo-slots">
+        <label class="photo-slot" for="inspBefore">
+          <span class="ps-label">점검 전 사진</span>
+          <span class="ps-drop" id="inspBeforePrev">${icon("plus", "sm")}사진 촬영/선택</span>
+          <input class="ps-file" id="inspBefore" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+        </label>
+        <label class="photo-slot" for="inspAfter">
+          <span class="ps-label">조치 후 사진</span>
+          <span class="ps-drop" id="inspAfterPrev">${icon("plus", "sm")}사진 촬영/선택</span>
+          <input class="ps-file" id="inspAfter" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+        </label>
+      </div>
+      <div class="form-msg" id="inspMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 사진은 jpg·png·gif·webp · 최대 10MB</span>
+        <button class="btn solid" id="inspSubmit" type="submit">${icon("check", "sm")}점검 기록 남기기</button>
+      </div>
+    </form>
+    <div class="home-sec"><h3>점검·조치 피드</h3><span>최근 ${INSPECTIONS.length}건</span></div>
+    <div class="feed" id="inspFeed">
+      ${INSPECTIONS.length ? INSPECTIONS.map(inspectionCardHtml).join("") : `<div class="empty">${icon("scan")}<b>아직 순회점검 기록이 없습니다</b><span>첫 점검 사진을 남겨 보세요.</span></div>`}
+    </div>
+  </div>`;
+}
+async function uploadPhotoFile(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await api("/api/photos", { method: "POST", body: fd });
+  return res.attachment && res.attachment.id;
+}
+async function onInspectionSubmit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const zoneEl = $("#inspZone"), contentEl = $("#inspContent"), msg = $("#inspMsg"), btn = $("#inspSubmit");
+  const zone = (zoneEl && zoneEl.value) || "";
+  const content = ((contentEl && contentEl.value) || "").trim();
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!zone) return showErr("구역 또는 게이트를 선택해 주세요.");
+  if (!content) return showErr("점검 내용을 입력해 주세요.");
+  const beforeF = ($("#inspBefore") && $("#inspBefore").files || [])[0];
+  const afterF = ($("#inspAfter") && $("#inspAfter").files || [])[0];
+  if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
+  try {
+    const beforeAttachmentId = beforeF ? await uploadPhotoFile(beforeF) : null;
+    const afterAttachmentId = afterF ? await uploadPhotoFile(afterF) : null;
+    await api("/api/patrol-inspections", { method: "POST", body: { zone, content, beforeAttachmentId, afterAttachmentId, deviceLabel: myDeviceLabel() } });
+    await refreshBootstrap();
+    toast("순회점검 기록을 남겼습니다", "check");
+    render();
+  } catch (err) {
+    showErr(err.message || "점검 기록을 저장하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}점검 기록 남기기`; }
+  }
+}
+
+/* ---------- 이슈·조치 (#/issues) ---------- */
+function issueCounts() {
+  return {
+    all: ISSUES.length,
+    open: ISSUES.filter(i => i.status === "open").length,
+    doing: ISSUES.filter(i => i.status === "doing").length,
+    done: ISSUES.filter(i => i.status === "done").length
+  };
+}
+function issueCardHtml(it) {
+  const tone = it.status === "done" ? "ok" : it.status === "doing" ? "warn" : "bad";
+  const next = ISSUE_NEXT[it.status] || "doing";
+  const nextLabel = ISSUE_NEXT_LABEL[it.status] || "상태 변경";
+  const nextIcon = next === "done" ? "check" : next === "doing" ? "arrow-r" : "refresh";
+  return `<article class="card iss-card st-${it.status}">
+    <div class="ic-head">
+      ${badge(it.statusLabel || ISSUE_LABEL[it.status] || it.status, tone)}
+      <span class="ic-loc">${icon("pin", "sm")}${esc(it.location || "위치 미지정")}</span>
+      <span class="ic-time mono">${esc(it.timeLabel || liveTimeLabel(it.createdAt))}</span>
+    </div>
+    <h3 class="iss-title">${esc(it.title)}</h3>
+    ${it.description ? `<p class="iss-desc">${esc(it.description)}</p>` : ""}
+    ${it.photoUrl ? `<a class="iss-photo" href="${it.photoUrl}" target="_blank" rel="noopener"><img src="${it.photoUrl}" alt="${esc(it.title)} 사진" loading="lazy"></a>` : ""}
+    <div class="iss-foot">
+      <span class="iss-meta">${esc(it.authorName || "운영")} · ${esc(it.updatedLabel || it.timeLabel || "")}${it.status === "done" && it.resolvedByName ? ` · ${esc(it.resolvedByName)} 조치완료` : ""}</span>
+      <button type="button" class="btn sm ${next === "done" ? "solid" : "ghost"} iss-next" data-act="issueNext" data-id="${it.id}" data-next="${next}">${icon(nextIcon, "sm")}${esc(nextLabel)}</button>
+    </div>
+  </article>`;
+}
+function issuesBodyHtml() {
+  const c = issueCounts();
+  const filtered = ISSUE_FILTER === "all" ? ISSUES : ISSUES.filter(i => i.status === ISSUE_FILTER);
+  const filters = [
+    { k: "all", l: "전체", n: c.all }, { k: "open", l: "미조치", n: c.open },
+    { k: "doing", l: "조치중", n: c.doing }, { k: "done", l: "조치완료", n: c.done }
+  ];
+  return `<div class="iss-filter chips">
+      ${filters.map(f => `<button type="button" class="chip ${ISSUE_FILTER === f.k ? "on" : ""}" data-act="issueFilter" data-f="${f.k}">${f.l} <span class="n">${f.n}</span></button>`).join("")}
+    </div>
+    <div class="iss-list" id="issList">
+      ${filtered.length ? filtered.map(issueCardHtml).join("") : `<div class="empty">${icon("checkc")}<b>${ISSUE_FILTER === "all" ? "등록된 이슈가 없습니다" : "이 상태의 이슈가 없습니다"}</b><span>현장에서 발견한 이슈를 위에서 등록해 보세요.</span></div>`}
+    </div>`;
+}
+function paintIssues() { const el = $("#issBody"); if (el) el.innerHTML = issuesBodyHtml(); renderNav(); }
+function pageIssues() {
+  const zones = patrolZones();
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("alert", "sm")}이슈 · 조치</div>
+        <h2 class="ptitle">이슈 · 조치</h2>
+        <p class="desc">현재 현장 이슈를 한눈에 보고, 카드 버튼 한 번으로 미조치 → 조치중 → 조치완료 상태를 바꿉니다.</p>
+      </div>
+    </div>
+    <form class="card form-card" id="issueForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("plus", "sm")}새 이슈 등록</div>
+      <div class="fld"><label for="issueTitle">제목</label><input class="input" id="issueTitle" type="text" maxlength="160" placeholder="예: 4구역 순찰 단말기 충전 불량"></div>
+      <div class="fld-row">
+        <div class="fld"><label for="issueLocation">위치 / 구역</label><select class="select" id="issueLocation">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+        <div class="fld"><label for="issuePhoto">사진 (선택)</label><input class="ps-file-input" id="issuePhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></div>
+      </div>
+      <div class="fld"><label for="issueDesc">설명 (선택)</label><textarea class="input" id="issueDesc" rows="2" maxlength="1000" placeholder="상황과 필요한 조치를 적어 주세요"></textarea></div>
+      <div class="form-msg" id="issueMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 등록 시 상태는 '미조치'로 시작합니다</span>
+        <button class="btn solid" id="issueSubmit" type="submit">${icon("plus", "sm")}이슈 등록</button>
+      </div>
+    </form>
+    <div id="issBody">${issuesBodyHtml()}</div>
+  </div>`;
+}
+async function onIssueSubmit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const titleEl = $("#issueTitle"), locEl = $("#issueLocation"), descEl = $("#issueDesc"), photoEl = $("#issuePhoto"), msg = $("#issueMsg"), btn = $("#issueSubmit");
+  const title = ((titleEl && titleEl.value) || "").trim();
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!title) return showErr("이슈 제목을 입력해 주세요.");
+  const f = (photoEl && photoEl.files || [])[0];
+  if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
+  try {
+    const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
+    await api("/api/issues", { method: "POST", body: { title, location: (locEl && locEl.value) || "", description: ((descEl && descEl.value) || "").trim(), photoAttachmentId } });
+    await refreshBootstrap();
+    ISSUE_FILTER = "all";
+    toast("새 이슈를 등록했습니다", "check");
+    render();
+  } catch (err) {
+    showErr(err.message || "이슈를 등록하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("plus", "sm")}이슈 등록`; }
+  }
+}
+
+/* ---------- 전체메뉴 · 게이트 · TBM · 내 계정 ---------- */
+function pageMenu() {
+  const groups = [
+    { h: "현장 실무", items: [
+      { to: "#/live", emoji: "💬", t: "실시간 톡", s: "2.5초 자동 동기화" },
+      { to: "#/patrol", emoji: "📸", t: "순회점검·사진", s: "점검 전 / 조치 후 사진" },
+      { to: "#/issues", emoji: "🚨", t: "이슈·조치", s: "미조치 / 조치중 / 조치완료" },
+      { to: "#/gates", emoji: "🚪", t: "게이트 현황", s: "게이트별 상태·출입" }
+    ] },
+    { h: "공지·근무", items: [
+      { to: "#/board", emoji: "📋", t: "공지·인수인계", s: "공지·근무·게시판" },
+      { to: "#/notice/list", emoji: "📢", t: "공지사항 전체", s: "운영·인사·시설" },
+      { to: "#/shift/table", emoji: "🗓️", t: "주간 근무표", s: "조별 편성표" },
+      { to: "#/shift/list", emoji: "🕒", t: "근무·교대 문서", s: "인수인계 기준" }
+    ] },
+    { h: "안전·자료", items: [
+      { to: "#/safety", emoji: "📚", t: "안전자료실", s: "매뉴얼·서식·법령" },
+      { to: "#/tbm", emoji: "🦺", t: "TBM·교육", s: "5분 안전 브리핑" },
+      { to: "#/access", emoji: "🛡️", t: "출입·순찰 기록", s: "접근 통제·순찰" },
+      { to: "#/reports", emoji: "📊", t: "보고서", s: "주간·월간 보고" }
+    ] },
+    { h: "조직·계정", items: [
+      { to: "#/about", emoji: "👥", t: "그룹소개·구성원", s: `${MEMBERS.length}명 구성원` },
+      { to: "#/about/org", emoji: "🏢", t: "조직·교대 체계", s: "2교대 운영" },
+      { to: "#/search", emoji: "🔎", t: "통합 검색", s: "문서·구성원" },
+      { to: "#/me", emoji: "⚙️", t: "내 계정/설정", s: "테마·계정·로그아웃" }
+    ] }
+  ];
+  return `<div class="page">
+    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("list", "sm")}전체메뉴</div>
+      <h2 class="ptitle">전체메뉴</h2><p class="desc">현장 실무부터 공지·근무·안전자료·조직까지 모든 메뉴를 모았습니다.</p></div></div>
+    ${groups.map(g => `<div class="home-sec"><h3>${esc(g.h)}</h3></div><div class="menu-grid">
+      ${g.items.map(it => `<a class="menu-item" href="${it.to}"><span class="mi-ic" aria-hidden="true">${it.emoji}</span><span class="mi-b"><b>${esc(it.t)}</b><span>${esc(it.s)}</span></span>${icon("chev", "sm")}</a>`).join("")}
+    </div>`).join("")}
+  </div>`;
+}
+function pageBoard() {
+  const notices = POSTS.filter(p => p.kind === "notice").slice(0, 4);
+  const shifts = POSTS.filter(p => p.kind === "shift").slice(0, 3);
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow"><div class="eyebrow">${icon("megaphone", "sm")}공지·인수인계</div>
+        <h2 class="ptitle">공지·인수인계</h2><p class="desc">현장 공지와 교대 인수인계, 근무 기준을 한곳에서 확인합니다.</p></div>
+      <div class="tools">${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}글쓰기</a>` : ""}</div>
+    </div>
+    <div class="menu-grid quick4">
+      <a class="menu-item" href="#/notice/list"><span class="mi-ic">📢</span><span class="mi-b"><b>공지사항</b><span>${counts("notice")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/shift/list"><span class="mi-ic">🕒</span><span class="mi-b"><b>근무·교대</b><span>${counts("shift")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/access/list"><span class="mi-ic">🛡️</span><span class="mi-b"><b>출입·순찰</b><span>${counts("access")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/shift/table"><span class="mi-ic">🗓️</span><span class="mi-b"><b>주간 근무표</b><span>편성표</span></span>${icon("chev", "sm")}</a>
+    </div>
+    <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice/list">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
+    <div class="card"><div class="list">
+      ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span><span class="sep">·</span><span>조회 ${p.views}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
+    </div></div>
+    <div class="home-sec"><h3>최근 인수인계 · 교대</h3><a class="sec-link" href="#/shift/list">전체 ${counts("shift")}건 ${icon("chev", "sm")}</a></div>
+    <div class="card"><div class="list">
+      ${shifts.map(p => `<a class="li" href="#/shift/p/${p.id}"><span class="body"><span class="ttl">${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
+    </div></div>
+  </div>`;
+}
+function pageGates() {
+  const stateLabel = s => s === "ok" ? "정상" : s === "warn" ? "주의" : "점검";
+  return `<div class="page">
+    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("door", "sm")}게이트 현황</div>
+      <h2 class="ptitle">게이트 현황</h2><p class="desc">${esc(CFG.site)} 운영 게이트 ${GATES.length}곳의 상태와 출입 현황입니다.</p></div></div>
+    <div class="gate-list">
+      ${GATES.map(g => `<div class="card gate-row">
+        <span class="gate-strip" style="background:${g.state === "ok" ? "var(--ok)" : g.state === "warn" ? "var(--warn)" : "var(--bad)"};"></span>
+        <div class="gate-main">
+          <div class="gate-top"><b>${esc(g.name)}</b><small class="mono">${esc(g.id)}</small>${badge(stateLabel(g.state), g.state)}</div>
+          <div class="gate-sub">${esc(g.sub || "")}${g.sub ? " · " : ""}담당 ${esc(g.crew || "-")}</div>
+          ${g.note ? `<div class="gate-note">${esc(g.note)}</div>` : ""}
+        </div>
+        <div class="gate-pass"><b class="mono">${g.pass ? Number(g.pass).toLocaleString() : "—"}</b><span>${g.pass ? "명" : ""}</span></div>
+      </div>`).join("")}
+    </div>
+  </div>`;
+}
+function pageTbm() {
+  const docs = safetyTbmDocs();
+  const n = nowParts();
+  const checks = [
+    "출입·검색대: 신분증 확인과 방문객 안내 동선을 다시 확인했습니다.",
+    "순찰: 야간 2인 1조, 순찰 단말기 충전 상태를 확인했습니다.",
+    "동절기: 현관·계단 결빙 구간과 미끄럼 방지 매트를 점검했습니다.",
+    "중량물: 18.9kg 이상 물품은 2인 이상 또는 보조 장비로 취급합니다.",
+    "비상대응: 소화기·AED 위치와 관제실(내선 7110) 연락 체계를 확인했습니다."
+  ];
+  return `<div class="page">
+    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("shieldc", "sm")}TBM · 안전교육</div>
+      <h2 class="ptitle">TBM · 교육</h2><p class="desc">${n.mo}월 ${n.d}일 (${n.w}) 오늘의 5분 TBM 브리핑과 안전보건 교육자료입니다.</p></div></div>
+    <div class="card tbm-card">
+      <div class="card-h">${icon("megaphone", "sm")}<h3>오늘의 TBM 5분 안전 브리핑</h3></div>
+      <div class="card-b"><ol class="tbm-list">${checks.map((c, i) => `<li><span class="tbm-no mono">${String(i + 1).padStart(2, "0")}</span><span>${esc(c)}</span></li>`).join("")}</ol></div>
+      <div class="card-f"><span>${esc(CFG.site)} · ${esc(CFG.group)}</span><span class="mono">${n.mo}/${n.d} ${n.hh}:${n.mm}</span></div>
+    </div>
+    <div class="home-sec"><h3>안전보건 교육자료</h3><a class="sec-link" href="#/safety/list?cat=교육">전체 ${docs.length}건 ${icon("chev", "sm")}</a></div>
+    <div class="card"><div class="list">
+      ${docs.length ? docs.map(p => `<a class="li" href="#/safety/p/${p.id}"><span class="body"><span class="ttl">${esc(p.title)}</span><span class="sum">${esc(p.summary)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span></span></span>${icon("chev", "sm")}</a>`).join("") : `<div class="empty">${icon("book")}<b>교육 자료가 없습니다</b></div>`}
+    </div></div>
+  </div>`;
+}
+function pageMe() {
+  const u = AUTH.user || {};
+  const rows = [
+    ["이름", u.name || "-"], ["아이디", u.loginId || "-"], ["사번", u.sabun || "-"],
+    ["권한", ROLE_LABEL[u.role] || u.role || "-"],
+    ["소속 / 직책", [u.team, u.position].filter(Boolean).join(" · ") || "-"],
+    ["내 기기", myDeviceLabel()]
+  ];
+  return `<div class="page">
+    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("cog", "sm")}내 계정 · 설정</div>
+      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면 설정입니다.</p></div></div>
+    <div class="card me-card">
+      <div class="card-b me-top"><span class="me-av">${esc((u.name || "?").slice(0, 1))}</span><div><b>${esc(u.name || "-")}</b><span>${esc(ROLE_LABEL[u.role] || u.role || "")} · ${esc(CFG.site)}</span></div></div>
+      <div class="card-b me-rows">${rows.map(([k, v]) => `<div class="me-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("")}</div>
+    </div>
+    <div class="card me-actions">
+      <button class="btn ghost" type="button" data-act="theme">${icon(state.theme === "dark" ? "sun" : "moon", "sm")}${state.theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}</button>
+      <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
+      ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
+    </div>
+    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.1.0-mobile</p>
+  </div>`;
+}
+
 /* ---------- 화면 후처리 ---------- */
 function titleFor(segs) {
   const first = segs[0] || "";
-  if (!first) return "대시보드 · 시설보안 그룹 포털";
-  if (first === "live") return "실시간 현장 톡 · 시설보안 그룹 포털";
+  if (!first) return "홈 · 휴먼TSS 시설·안전 포털";
+  if (first === "live") return "실시간 톡 · 휴먼TSS 시설·안전 포털";
+  if (first === "patrol") return "순회점검·사진 · 휴먼TSS 시설·안전 포털";
+  if (first === "issues") return "이슈·조치 · 휴먼TSS 시설·안전 포털";
+  if (first === "menu") return "전체메뉴 · 휴먼TSS 시설·안전 포털";
+  if (first === "board") return "공지·인수인계 · 휴먼TSS 시설·안전 포털";
+  if (first === "gates") return "게이트 현황 · 휴먼TSS 시설·안전 포털";
+  if (first === "me") return "내 계정·설정 · 휴먼TSS 시설·안전 포털";
+  if (first === "tbm") return "TBM·교육 · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about") {
@@ -589,8 +1138,9 @@ function titleFor(segs) {
 function hydrate(segs) {
   const first = segs[0] || "";
 
-  if (!first) startLive();
+  if (!first) { startLive(); startWeather(); }
   if (!first || first === "live") startLiveComments();
+  if (first === "patrol") hydratePatrol();
 
   const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);

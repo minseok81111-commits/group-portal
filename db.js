@@ -180,6 +180,37 @@ CREATE TABLE IF NOT EXISTS live_comments (
   content      TEXT NOT NULL,
   created_at   TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS patrol_inspections (
+  id                   ${ID},
+  zone                 TEXT NOT NULL DEFAULT '',     -- 구역/게이트 (예: G1 검색대)
+  content              TEXT NOT NULL,                -- 점검 내용
+  before_attachment_id INTEGER,                      -- 점검 전 사진 (attachments.id)
+  after_attachment_id  INTEGER,                      -- 조치 후 사진 (attachments.id)
+  author_id            INTEGER NOT NULL,             -- 작성자 users.id
+  author_name          TEXT NOT NULL DEFAULT '',
+  author_role          TEXT NOT NULL DEFAULT 'user',
+  device_label         TEXT NOT NULL DEFAULT '',
+  created_at           TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS issues (
+  id                  ${ID},
+  title               TEXT NOT NULL,
+  description         TEXT NOT NULL DEFAULT '',
+  location            TEXT NOT NULL DEFAULT '',      -- 구역/게이트
+  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','doing','done')), -- 미조치/조치중/조치완료
+  photo_attachment_id INTEGER,
+  author_id           INTEGER NOT NULL,
+  author_name         TEXT NOT NULL DEFAULT '',
+  author_role         TEXT NOT NULL DEFAULT 'user',
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL,
+  resolved_at         TEXT,
+  resolved_by         TEXT,
+  resolved_by_name    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_issues_status ON issues(status);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -322,7 +353,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['attachment_blobs', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['attachment_blobs', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -685,6 +716,72 @@ async function countLiveComments() {
   return Number(r ? r.n : 0);
 }
 
+/* --------------------------------------------------------- patrol inspections */
+
+function inspectionRow(r) {
+  return {
+    id: Number(r.id), zone: r.zone, content: r.content,
+    beforeAttachmentId: r.before_attachment_id ? Number(r.before_attachment_id) : null,
+    afterAttachmentId: r.after_attachment_id ? Number(r.after_attachment_id) : null,
+    authorId: Number(r.author_id), authorName: r.author_name, authorRole: r.author_role,
+    deviceLabel: r.device_label, createdAt: r.created_at
+  };
+}
+async function listInspections(limit = 100) {
+  const n = Math.min(Math.max(1, Number(limit) || 100), 200);
+  const rows = await all('SELECT * FROM patrol_inspections ORDER BY id DESC LIMIT ?', [n]);
+  return rows.map(inspectionRow);
+}
+async function getInspection(id) {
+  const r = await get('SELECT * FROM patrol_inspections WHERE id = ?', [id]);
+  return r ? inspectionRow(r) : null;
+}
+async function insertInspection(i) {
+  return insert(`INSERT INTO patrol_inspections (zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [i.zone, i.content, i.before_attachment_id, i.after_attachment_id, i.author_id, i.author_name,
+      i.author_role, i.device_label, i.created_at]);
+}
+async function deleteInspection(id) {
+  return (await run('DELETE FROM patrol_inspections WHERE id = ?', [id])).changes;
+}
+
+/* ------------------------------------------------------------------- issues */
+
+function issueRow(r) {
+  return {
+    id: Number(r.id), title: r.title, description: r.description, location: r.location, status: r.status,
+    photoAttachmentId: r.photo_attachment_id ? Number(r.photo_attachment_id) : null,
+    authorId: Number(r.author_id), authorName: r.author_name, authorRole: r.author_role,
+    createdAt: r.created_at, updatedAt: r.updated_at,
+    resolvedAt: r.resolved_at || null, resolvedBy: r.resolved_by || null, resolvedByName: r.resolved_by_name || null
+  };
+}
+async function listIssues(status) {
+  if (status) {
+    return (await all('SELECT * FROM issues WHERE status = ? ORDER BY id DESC', [status])).map(issueRow);
+  }
+  const rows = await all("SELECT * FROM issues ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'doing' THEN 1 ELSE 2 END, id DESC");
+  return rows.map(issueRow);
+}
+async function getIssue(id) {
+  const r = await get('SELECT * FROM issues WHERE id = ?', [id]);
+  return r ? issueRow(r) : null;
+}
+async function insertIssue(i) {
+  return insert(`INSERT INTO issues (title, description, location, status, photo_attachment_id, author_id, author_name, author_role, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [i.title, i.description, i.location, i.status, i.photo_attachment_id, i.author_id, i.author_name,
+      i.author_role, i.created_at, i.updated_at]);
+}
+async function updateIssueStatus(id, s) {
+  return (await run(`UPDATE issues SET status = ?, updated_at = ?, resolved_at = ?, resolved_by = ?, resolved_by_name = ? WHERE id = ?`,
+    [s.status, s.updated_at, s.resolved_at ?? null, s.resolved_by ?? null, s.resolved_by_name ?? null, id])).changes;
+}
+async function deleteIssue(id) {
+  return (await run('DELETE FROM issues WHERE id = ?', [id])).changes;
+}
+
 /* --------------------------------------------------------------- audit logs */
 
 async function insertAudit(a) {
@@ -716,5 +813,7 @@ module.exports = {
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
   listLiveComments, listLiveCommentsAfter, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
+  listInspections, getInspection, insertInspection, deleteInspection,
+  listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue,
   insertAudit, listAudit, countAuditByAction
 };

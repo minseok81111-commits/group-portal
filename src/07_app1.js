@@ -56,6 +56,7 @@ function onSessionExpired() {
   if (!state.authed && !AUTH.user) return;
   state.authed = false; AUTH.user = null; READS = {};
   resetLiveComments();
+  ISSUES = []; INSPECTIONS = [];
   const err = $("#lgErr");
   if (err) { err.textContent = "세션이 만료되었습니다. 다시 로그인해 주세요."; err.classList.add("on"); }
   if (location.hash !== "#/login") location.hash = "#/login"; else render();
@@ -75,9 +76,9 @@ function paintUser() {
   const rb = $("#userRole"); if (rb) { rb.textContent = roleLabel(); rb.className = "badge " + tone; }
   txt("#sideAv", ch); txt("#sideName", u.name);
   txt("#sideSub", [u.position, u.team].filter(Boolean).join(" · "));
-  const to = u.memberId ? "#/about/member/" + u.memberId : "#/";
-  const up = $("#userProfile"); if (up) up.setAttribute("data-to", to);
-  const sw = $("#sideWho"); if (sw) sw.setAttribute("data-to", to);
+  const n = nowParts();
+  txt("#abDate", `${n.y}.${n.mo}.${n.d} (${n.w}) · ${CFG.site}`);
+  const up = $("#userProfile"); if (up) up.setAttribute("data-to", "#/me");
 }
 
 const KIND = {
@@ -182,8 +183,15 @@ function render() {
   renderNav();
   const view = $("#view");
 
-  if (!first) view.innerHTML = pageDashboard();
+  if (!first) view.innerHTML = pageHome();
   else if (first === "live") view.innerHTML = pageLive();
+  else if (first === "patrol") view.innerHTML = pagePatrol();
+  else if (first === "issues") view.innerHTML = pageIssues();
+  else if (first === "menu") view.innerHTML = pageMenu();
+  else if (first === "board") view.innerHTML = pageBoard();
+  else if (first === "gates") view.innerHTML = pageGates();
+  else if (first === "me") view.innerHTML = pageMe();
+  else if (first === "tbm") view.innerHTML = pageTbm();
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
   else if (first === "about") {
@@ -215,37 +223,18 @@ function subCats(kind) {
 function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
-  const curKind = cur === "reports" ? "report" : cur;
-  const inAbout = cur === "about";
-  let html = `<div class="side-label">개요</div>
-    <a class="nav-item ${!cur ? "active" : ""}" href="#/" data-act="go" data-to="#/">
-      ${icon("grid")}<span>대시보드</span><span class="cnt">D-4</span></a>
-    <a class="nav-item ${cur === "live" ? "active" : ""}" href="#/live" data-act="go" data-to="#/live">
-      ${icon("chat")}<span>실시간 현장 톡</span><span class="cnt" id="navLiveCnt">LIVE</span></a>`;
-  html += `<div class="side-label">업무</div>`;
-  KIND_ORDER.forEach(k => {
-    const kd = KIND[k];
-    const active = curKind === k;
-    const open = active || state.openGroup === k;
-    const subs = subCats(k);
-    html += `<a class="nav-item ${active ? "active" : ""}" href="#/${kd.route}" data-act="go" data-to="#/${kd.route}" aria-expanded="${open}">
-        ${icon(kd.icon)}<span>${kd.label}</span><span class="cnt">${counts(k)}</span>
-        <button class="chev" data-act="group" data-k="${k}" aria-label="${kd.label} 하위 메뉴">${icon("chev", "sm")}</button>
-      </a>
-      <div class="subwrap ${open ? "open" : ""}">
-        <a class="sub ${curKind === k && segs[1] === "list" && !segs[2] ? "active" : ""}" href="#/${kd.route}/list">전체 목록 <span class="k">${counts(k)}</span></a>
-        ${subs.slice(0, 4).map(s => `<a class="sub ${state.subcat === k + ":" + s.cat ? "active" : ""}" href="#/${kd.route}/list?cat=${encodeURIComponent(s.cat)}">${esc(s.cat)} <span class="k">${s.n}</span></a>`).join("")}
-        ${k === "shift" ? `<a class="sub ${segs[1] === "table" ? "active" : ""}" href="#/shift/table">주간 근무표 <span class="k">표</span></a>` : ""}
-        ${k === "notice" ? `<a class="sub" href="#/notice/list?pin=1">중요 공지 <span class="k">${POSTS.filter(p => p.kind === "notice" && p.pinned).length}</span></a>` : ""}
-      </div>`;
-  });
-  html += `<div class="side-label">조직</div>
-    <a class="nav-item ${inAbout && !segs[1] ? "active" : ""}" href="#/about" data-act="go" data-to="#/about">
-      ${icon("users")}<span>그룹소개</span><span class="cnt">${MEMBERS.length}</span></a>
-    <div class="subwrap ${inAbout ? "open" : ""}">
-      <a class="sub ${segs[1] === "member" ? "active" : ""}" href="#/about">구성원 <span class="k">${MEMBERS.length}</span></a>
-      <a class="sub ${segs[1] === "org" ? "active" : ""}" href="#/about/org">조직·교대 체계</a>
-    </div>`;
+  const openIssues = ISSUES.filter(i => i.status === "open").length;
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search"].includes(cur);
+  const items = [
+    { key: "home", to: "#/", icon: "grid", label: "홈", active: !cur },
+    { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
+    { key: "patrol", to: "#/patrol", icon: "scan", label: "순회사진", active: cur === "patrol", badge: INSPECTIONS.length, badgeId: "tabPatrolBadge", tone: "info" },
+    { key: "issues", to: "#/issues", icon: "alert", label: "이슈", active: cur === "issues", badge: openIssues, badgeId: "tabIssueBadge", tone: openIssues ? "bad" : "ok" },
+    { key: "menu", to: "#/menu", icon: "list", label: "전체메뉴", active: menuActive }
+  ];
+  const html = items.map(it => `<a class="tab-item ${it.active ? "active" : ""}" href="${it.to}" data-act="go" data-to="${it.to}">
+      <span class="tab-ic">${icon(it.icon, "sm")}${it.badgeId ? `<span class="tab-badge ${it.tone || ""}" id="${it.badgeId}" ${it.badge ? "" : "hidden"}>${Number(it.badge) || 0}</span>` : ""}</span>
+      <span class="tab-lb">${esc(it.label)}</span></a>`).join("");
   const nav = $("#nav"); if (nav) nav.innerHTML = html;
 }
 
@@ -254,8 +243,15 @@ function renderCrumb(segs) {
   const el = $("#crumb"); if (!el) return;
   const parts = [{ t: "홈", to: "#/" }];
   const first = segs[0] || "";
-  if (!first) parts.push({ t: "대시보드" });
-  else if (first === "live") parts.push({ t: "실시간 현장 톡" });
+  if (!first) parts.push({ t: "홈" });
+  else if (first === "live") parts.push({ t: "실시간 톡" });
+  else if (first === "patrol") parts.push({ t: "순회점검·사진" });
+  else if (first === "issues") parts.push({ t: "이슈·조치" });
+  else if (first === "menu") parts.push({ t: "전체메뉴" });
+  else if (first === "board") parts.push({ t: "공지·인수인계" });
+  else if (first === "gates") parts.push({ t: "게이트 현황" });
+  else if (first === "me") parts.push({ t: "내 계정·설정" });
+  else if (first === "tbm") parts.push({ t: "TBM·교육" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about") {

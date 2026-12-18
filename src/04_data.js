@@ -20,6 +20,9 @@ let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
 let LIVE = { items: [], lastId: 0, fullAt: 0, loading: false, sending: false, timer: null, loaded: false }; // 실시간 현장 톡
+let ISSUES = [];          // 이슈·조치 (미조치 open / 조치중 doing / 조치완료 done)
+let INSPECTIONS = [];     // 순회점검·조치사진 피드
+let ISSUE_FILTER = "all"; // 이슈 상태 필터
 
 const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };
 const ROLE_TONE = { user: "neutral", admin: "info", superadmin: "warn" };
@@ -42,6 +45,8 @@ function applyBootstrap(d) {
   WEEK_PATROL = d.weekPatrol || [];
   SCHEDULE = d.schedule || [];
   NOTIFS = d.notifs || [];
+  ISSUES = d.issues || [];
+  INSPECTIONS = d.patrolInspections || [];
   if (d.shifts) SHIFT_CACHE[d.shifts.week] = d.shifts;
   if (d.config) { CFG.site = d.config.site || CFG.site; CFG.group = d.config.group || CFG.group; }
 }

@@ -36,9 +36,14 @@ npm install            # 최초 1회
 ```
 
 - 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
-- **실시간 현장 톡**: 로그인 후 대시보드 상단 카드 또는 사이드바 `실시간 현장 톡`(#/live)에서 누구나 메시지를 남길 수 있습니다.
+- **모바일 우선 현장 실무 앱**: 첫 화면(`#/`)은 3×3 타일 메뉴(실시간 톡 · 순회점검·사진 · 이슈·미조치 · 공지·인수인계 · 게이트 현황 · 근무·당직표 · 위험성평가/자료 · TBM·교육 · 내 계정/설정)와
+  하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 이미지(`images/hero-3d-team.png`)와 안전점검 현장 이미지(`images/safety-inspect.png`)를 사용합니다.
+- **실시간 현장 톡**: 홈 미니 입력창 또는 `#/live`에서 누구나 메시지를 남길 수 있습니다.
   2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
   - 메시지는 DB `live_comments` 테이블에 저장되고, 100건까지 표시, 본인 또는 관리자만 삭제할 수 있습니다.
+- **순회점검·조치사진 (`#/patrol`)**: 구역/게이트 선택, 점검 내용, **점검 전 / 조치 후 사진** 업로드(기존 `attachments` + `attachment_blobs`/`uploads` 재활용) 및 사진 카드 피드.
+- **이슈·조치 (`#/issues`)**: 이슈 리스트업 + 상태 필터(전체/미조치/조치중/조치완료) + 카드에서 원탭으로 상태 변경(미조치 → 조치중 → 조치완료 → 다시 열기) + 사진 첨부 신규 이슈 등록.
+- **실시간 현장 날씨**: 홈 3×3 타일 바로 아래에 Open-Meteo 무료 API(키 불필요) 기반 날씨 위젯 — 화성 반월동/수원/오산/평택 선택, 현재 기온·상태·시간별 예보, 실패 시 저장값/재시도 폴백.
 - 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
 - 테스트: `npm test` — 임시 DB로 서버를 띄워 curl 검증(24개) + DOM 셰임 라우트 검증(33개 라우트)을 돌립니다.
   PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
@@ -140,9 +145,16 @@ projects/group-portal/
 | GET | `/api/live-comments?after_id=123` | 로그인 | 증분 조회 — 해당 id 보다 새 메시지만(`{ok, incremental:true, comments, latestId}`) |
 | POST | `/api/live-comments` | 로그인 | `{content, deviceLabel?}` — 500자 이하, 기기 라벨은 UA 자동 감지 또는 안전한 짧은 문자열 |
 | DELETE | `/api/live-comments/:id` | 로그인 | 본인 메시지 또는 관리자만 삭제(남의 메시지는 403) |
+| POST | `/api/photos` | 로그인 | 현장 사진 1장 업로드(multipart `file`, jpg/png/gif/webp, 10MB) → `attachment.id` · `viewUrl` |
+| GET | `/api/attachments/:id/view` | 로그인 | 사진 인라인 미리보기(이미지 첨부만, `Content-Disposition: inline`) |
+| GET | `/api/patrol-inspections` | 로그인 | 순회점검·조치사진 피드(최근 100건, 전/후 사진 URL 포함) |
+| POST | `/api/patrol-inspections` | 로그인 | `{zone, content, beforeAttachmentId?, afterAttachmentId?, deviceLabel?}` |
+| GET | `/api/issues?status=open|doing|done` | 로그인 | 이슈 목록(미조치 → 조치중 → 조치완료 순) |
+| POST | `/api/issues` | 로그인 | `{title, description?, location?, photoAttachmentId?}` — 초기 상태 `open`(미조치) |
+| PATCH | `/api/issues/:id/status` | 로그인 | `{status: open|doing|done}` — 원탭 상태 변경, 완료 시 `resolved_at` 기록 |
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -150,8 +162,11 @@ projects/group-portal/
 ## 6. DB 테이블
 
 설계안 3장 그대로: `users`, `posts`, `post_reads`, `attachments`, `patrol_logs`, `shift_assignments`, `audit_logs`
-화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`
-- `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at (서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — SQLite/PostgreSQL 공통)
+화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`, `patrol_inspections`, `issues`
+- `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at
+- `patrol_inspections`: id, zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at (사진은 `attachments` + `attachment_blobs`/`uploads` 재활용)
+- `issues`: id, title, description, location, status(open/doing/done), photo_attachment_id, author_id, author_name, author_role, created_at, updated_at, resolved_at, resolved_by, resolved_by_name
+- 세 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
 - `users`: login_id, sabun, name, team, position, role(user/admin/superadmin), status, password_hash(bcrypt), failed_attempts, locked_until, member_id
 - `posts`: kind, cat, title, summary, body, author_id, publish_state(draft/published), pinned, work_status, tone, place, occurred_at, period, tags_json, table_json, gantt_json, related_json, views, published_at, created_at, updated_at
 - `post_reads`: post_id + user_id + read_at (사용자별 확인 기록)
@@ -178,6 +193,14 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - Neon: 콘솔 → 프로젝트 → **Branches / Restore** 에서 시점 복원(무료 플랜도 6시간 이력).
 - PC 에 `pg_dump` 가 있으면: `pg_dump "$DATABASE_URL" -Fc -f backup.dump`
 - `npm run backup` 은 PostgreSQL 모드에서 백업 대신 위 방법을 안내하고 종료합니다.
+
+## 7.5 모바일 우선 실무 앱 개편 (2026-12-18)
+
+- **앱 셸**: 상단 앱바(아바타 · `휴먼TSS 시설·안전 포털` · 오늘 날짜 · 테마 · 계정 · 로그아웃) + 하단 고정 탭바(`홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴`). 데스크톱(760px 이상)에서는 `max-width 880px` 본문 + 중앙 플로팅 탭바로 반응형 표시.
+- **홈 `#/`**: 근무자 히어로 이미지 → 요약 뱃지(미조치/조치중/조치완료/오늘 점검) → 안전점검 현장 이미지 배너 → 3×3 타일 그리드 → 실시간 날씨 위젯 → 실시간 톡 미니 입력창.
+- **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정. 기존 공지·근무·출입·안전자료·보고서·조직·검색·글쓰기 라우트는 그대로 동작합니다.
+- **이미지**: `public/images/hero-3d-team.png`(기존 근무자 3D 이미지), `public/images/safety-inspect.png`(신규 안전점검 현장 이미지).
+- **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
 ## 8. 화면(UI) — 이번 리프레시 요점과 사진 교체
 
@@ -234,3 +257,6 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - 2026-12-18: **실시간 현장 톡(실시간 댓글창)** — `live_comments` 테이블·`/api/live-comments` 3개 API·
   대시보드 상단 카드·전용 화면 `#/live`·사이드바 메뉴 추가(2.5초 자동 폴링, Enter/버튼 전송, 기기 뱃지, 본인/관리자 삭제).
   실기기 테스트 계정 3개(`test.phone`, `test.pc`, `test.wife`) 추가 + `ensureBootstrapped()` 로 기존 DB에도 안전 보충.
+- 2026-12-18: **모바일 우선 실무 포털로 전면 개편** — 하단 고정 탭바 앱 셸, 3×3 타일 홈(`#/`) + 근무자·안전점검 이미지,
+  실시간 날씨 위젯(Open-Meteo), 홈 미니 실시간 톡, 순회점검 전/후 사진(`patrol_inspections`·`/api/photos`·`/api/patrol-inspections`),
+  이슈·조치(`issues`·원탭 상태 변경 `/api/issues/:id/status`), 전체메뉴·게이트 현황·TBM·교육·내 계정 화면 추가.

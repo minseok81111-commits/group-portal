@@ -163,6 +163,8 @@ function startServer(env, logFile) {
   const dbLegacy = new PGlite(dataDir);
   await dbLegacy.waitReady;
   await dbLegacy.query('DROP TABLE IF EXISTS live_comments');
+  await dbLegacy.query('DROP TABLE IF EXISTS patrol_inspections');
+  await dbLegacy.query('DROP TABLE IF EXISTS issues');
   await dbLegacy.query("DELETE FROM users WHERE login_id IN ('test.phone','test.pc','test.wife')");
   const beforePosts = Number((await dbLegacy.query('select count(*) n from posts')).rows[0].n);
   const beforeUsers = Number((await dbLegacy.query('select count(*) n from users')).rows[0].n);
@@ -176,9 +178,9 @@ function startServer(env, logFile) {
   let legacyServer = startServer(legacyEnv, logFile);
   if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
   else {
-    const t = await dbLegacy.query("select to_regclass('public.live_comments') as t");
-    if (t.rows[0].t) ok('6-1', '서버 재시작 시 live_comments 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
-    else bad('6-1', 'live_comments 테이블이 생성되지 않음');
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss");
+    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
     const u2 = await dbLegacy.query('select count(*) n from users');
     const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");
     if (Number(u2.rows[0].n) === 7 && ids2.rows.length === 3 && beforeUsers === 4)

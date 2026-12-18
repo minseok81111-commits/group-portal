@@ -121,63 +121,30 @@
   </div>
 </section>
 
-<!-- ================= 앱 ================= -->
+<!-- ================= 앱 (모바일 우선 실무 포털 셸) ================= -->
 <div class="app" id="app" hidden>
-  <aside class="sidebar" id="sidebar" aria-label="주 메뉴">
-    <div class="brand">
-      <div class="mark"><svg class="ic"><use href="#i-shieldc"/></svg></div>
-      <div class="brand-txt"><b>시설보안 그룹</b><span>HUMAN TSS · A CAMPUS</span></div>
-      <button class="collapse" data-act="closeNav" aria-label="메뉴 닫기"><svg class="ic sm"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="side-scroll" id="nav"></div>
-    <div class="side-foot">
-      <div class="side-util">
-        <button data-act="theme" id="themeBtn2"><svg class="ic sm" id="themeIcon2"><use href="#i-sun"/></svg><span id="themeTxt2">라이트</span></button>
-        <button data-act="logout"><svg class="ic sm"><use href="#i-out"/></svg>로그아웃</button>
+  <header class="appbar" id="appbar">
+    <div class="ab-left">
+      <span class="ab-av" id="userAv">-</span>
+      <div class="ab-title">
+        <b>휴먼TSS 시설·안전 포털</b>
+        <span id="abDate">-</span>
       </div>
-      <button class="who" id="sideWho" data-act="go" data-to="#/">
-        <span class="av" id="sideAv">-</span>
-        <span><b id="sideName">-</b><span id="sideSub">-</span></span>
-        <svg class="ic sm"><use href="#i-chev"/></svg>
+    </div>
+    <div class="ab-right">
+      <button class="iconbtn" data-act="theme" id="themeBtn" aria-label="테마 전환"><svg class="ic" id="themeIcon"><use href="#i-sun"/></svg></button>
+      <button class="ab-user" id="userProfile" data-act="go" data-to="#/me" title="내 계정/설정">
+        <span class="ab-name" id="userName">-</span>
+        <span class="badge neutral" id="userRole">-</span>
       </button>
+      <button class="iconbtn" id="logoutBtn" data-act="logout" title="로그아웃" aria-label="로그아웃"><svg class="ic"><use href="#i-out"/></svg></button>
     </div>
-  </aside>
-  <div class="scrim" id="scrim" data-act="closeNav"></div>
-
-  <div class="main">
-    <header class="topbar">
-      <button class="iconbtn" id="navToggle" data-act="openNav" aria-label="메뉴 열기"><svg class="ic"><use href="#i-menu"/></svg></button>
-      <a class="top-wordmark" href="#/" aria-label="시설보안 그룹 홈"><svg class="ic sm"><use href="#i-shieldc"/></svg><span>시설보안 그룹</span></a>
-      <nav class="crumb" id="crumb" aria-label="현재 위치"></nav>
-      <div class="right">
-        <a class="iconbtn" id="searchIconBtn" href="#/search" aria-label="통합 검색" title="검색"><svg class="ic"><use href="#i-search"/></svg></a>
-        <div class="search-box" id="searchBox">
-          <svg class="ic sm"><use href="#i-search"/></svg>
-          <input id="qInput" type="search" placeholder="공지·자료·구성원 검색" autocomplete="off" aria-label="통합 검색">
-          <kbd>/</kbd>
-          <div class="search-panel" id="searchPanel" hidden></div>
-        </div>
-        <a class="quick-contact" href="#/about/member/m4" title="관제실 내선 7110"><svg class="ic sm"><use href="#i-phone"/></svg><span>관제 7110</span></a>
-        <button class="userbox" id="userProfile" data-act="go" data-to="#/" title="내 프로필">
-          <span class="av" id="userAv">-</span>
-          <span class="uname" id="userName">-</span>
-          <span class="badge neutral" id="userRole">-</span>
-        </button>
-        <button class="btn sm ghost" id="logoutBtn" data-act="logout" title="로그아웃" aria-label="로그아웃"><svg class="ic sm"><use href="#i-out"/></svg></button>
-        <button class="iconbtn" data-act="theme" id="themeBtn" aria-label="테마 전환"><svg class="ic" id="themeIcon"><use href="#i-sun"/></svg></button>
-        <div style="position:relative">
-          <button class="iconbtn" id="notifBtn" data-act="notif" aria-label="알림"><svg class="ic"><use href="#i-bell"/></svg><span class="dot" id="notifDot"></span></button>
-          <div class="drop" id="notifDrop" hidden></div>
-        </div>
-      </div>
-    </header>
-    <main class="view" id="view" tabindex="-1"></main>
-    <footer class="foot">
-      <span>휴먼TSS 시설보안그룹 · 기흥 A캠퍼스</span><span class="sep">|</span>
-      <span>서버 버전 · 데이터는 서버에 저장됩니다 (샘플 데이터)</span><span class="sep">|</span>
-      <span>v4.0.0-server · 2026-12-18</span>
-    </footer>
+  </header>
+  <div class="app-subbar">
+    <nav class="crumb" id="crumb" aria-label="현재 위치"></nav>
   </div>
+  <main class="view" id="view" tabindex="-1"></main>
+  <nav class="tabbar" id="nav" aria-label="주 메뉴"></nav>
 </div>
 
 <div class="sheet" id="sheet" hidden>

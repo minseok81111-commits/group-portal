@@ -216,6 +216,94 @@ PY
 )
 check "8-10" "OK" "$live_audit" "감사로그에 live.comment.create / live.comment.delete 기록"
 
+echo "=== [9] 순회점검 전/후 사진 · 이슈 등록·상태 원탭 변경 ==="
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$WORK/before.png" 2>/dev/null || printf 'PNGDATA-before' > "$WORK/before.png"
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > "$WORK/after.png" 2>/dev/null || printf 'PNGDATA-after' > "$WORK/after.png"
+
+code=$(curl -s -o /dev/null -w "%{http_code}" -F "file=@$WORK/before.png;type=image/png" "$BASE/api/photos")
+check "9-1" "401" "$code" "비로그인 사진 업로드 → 401"
+
+code=$(curl -s -o "$WORK/photo1.json" -w "%{http_code}" -b "$NA" -F "file=@$WORK/before.png;type=image/png;filename=점검전.png" "$BASE/api/photos")
+P1=$(jget "$WORK/photo1.json" "d['attachment']['id']")
+code2=$(curl -s -o "$WORK/photo2.json" -w "%{http_code}" -b "$NA" -F "file=@$WORK/after.png;type=image/png;filename=조치후.png" "$BASE/api/photos")
+P2=$(jget "$WORK/photo2.json" "d['attachment']['id']")
+check "9-2" "201|201" "$code|$code2" "일반 계정(휴대폰)도 점검 사진 업로드 가능 (id=$P1, $P2)"
+
+printf 'MZ fake' > "$WORK/bad.exe"
+c_badup=$(curl -s -o "$WORK/photo_bad.json" -w "%{http_code}" -b "$NA" -F "file=@$WORK/bad.exe" "$BASE/api/photos")
+check "9-3" "400|EXT_NOT_ALLOWED" "$c_badup|$(jget "$WORK/photo_bad.json" "d.get('code','')")" "사진이 아닌 파일 업로드 거부"
+
+c_view=$(curl -s -D "$WORK/view.headers" -o "$WORK/view.png" -w "%{http_code}" -b "$NB" "$BASE/api/attachments/$P1/view")
+ctype=$(grep -i '^content-type:' "$WORK/view.headers" | tr -d '\r' | awk '{print $2}')
+same=$(cmp -s "$WORK/before.png" "$WORK/view.png" && echo identical || echo different)
+check "9-4" "200|image/png|identical" "$c_view|$ctype|$same" "다른 계정(집 PC)에서 점검 사진 인라인 조회"
+c_view_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/attachments/$P1/view")
+check "9-4b" "401" "$c_view_unauth" "비로그인 사진 미리보기 거부"
+
+c_insp=$(curl -s -o "$WORK/insp.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d "{\"zone\":\"G1 검색대\",\"content\":\"[검증] 소화기 압력 정상, 표지판 재부착 조치\",\"beforeAttachmentId\":$P1,\"afterAttachmentId\":$P2,\"deviceLabel\":\"모바일 · Android\"}" \
+  "$BASE/api/patrol-inspections")
+IID=$(jget "$WORK/insp.json" "d['inspection']['id']")
+check "9-5" "201|G1 검색대|모바일 · Android" "$c_insp|$(jget "$WORK/insp.json" "d['inspection']['zone']")|$(jget "$WORK/insp.json" "d['inspection']['deviceLabel']")" "순회점검 등록(점검 전/조치 후 사진) → id=$IID"
+
+curl -s -b "$NC" "$BASE/api/patrol-inspections" -o "$WORK/insp_list.json"
+found=$(python3 - "$WORK/insp_list.json" "$IID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+m=[x for x in d.get('inspections',[]) if x['id']==int(sys.argv[2])]
+print('yes' if m and m[0].get('beforeUrl') and m[0].get('afterUrl') else 'no')
+PY
+)
+check "9-6" "yes" "$found" "다른 계정(와이프 노트북)에서 점검 피드·전/후 사진 URL 조회"
+
+c_insp_bad=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" -d '{"zone":"G1 검색대","content":"   "}' "$BASE/api/patrol-inspections")
+check "9-7" "400" "$c_insp_bad" "점검 내용이 비어 있으면 400"
+
+c_iss=$(curl -s -o "$WORK/issue.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d "{\"title\":\"[검증] 4구역 순찰 단말기 충전 불량\",\"description\":\"충전 거치대 접촉 불량\",\"location\":\"G4\",\"photoAttachmentId\":$P1}" \
+  "$BASE/api/issues")
+ISSID=$(jget "$WORK/issue.json" "d['issue']['id']")
+check "9-8" "201|open|미조치" "$c_iss|$(jget "$WORK/issue.json" "d['issue']['status']")|$(jget "$WORK/issue.json" "d['issue']['statusLabel']")" "신규 이슈 등록(사진 첨부) → id=$ISSID, 초기 상태 미조치"
+
+c_st1=$(curl -s -o "$WORK/issue_st1.json" -w "%{http_code}" -b "$NB" -X PATCH -H "Content-Type: application/json" -d '{"status":"doing"}' "$BASE/api/issues/$ISSID/status")
+check "9-9" "200|doing" "$c_st1|$(jget "$WORK/issue_st1.json" "d['issue']['status']")" "다른 계정에서 원탭 상태 변경: 미조치 → 조치중"
+
+c_st2=$(curl -s -o "$WORK/issue_st2.json" -w "%{http_code}" -b "$NC" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/issues/$ISSID/status")
+resolved=$(jget "$WORK/issue_st2.json" "d['issue']['resolvedAt']")
+check "9-10" "200|done|yes" "$c_st2|$(jget "$WORK/issue_st2.json" "d['issue']['status']")|$( [ -n "$resolved" ] && echo yes || echo no )" "조치중 → 조치완료 (resolvedAt=$resolved)"
+
+c_stbad=$(curl -s -o /dev/null -w "%{http_code}" -b "$NC" -X PATCH -H "Content-Type: application/json" -d '{"status":"nope"}' "$BASE/api/issues/$ISSID/status")
+check "9-11" "400" "$c_stbad" "알 수 없는 상태 값 → 400"
+
+curl -s -b "$NC" "$BASE/api/issues?status=done" -o "$WORK/issue_done.json"
+curl -s -b "$NC" "$BASE/api/issues?status=open" -o "$WORK/issue_open.json"
+in_done=$(python3 -c "import json; d=json.load(open('$WORK/issue_done.json')); print('yes' if any(i['id']==int('$ISSID') for i in d.get('issues',[])) else 'no')")
+in_open=$(python3 -c "import json; d=json.load(open('$WORK/issue_open.json')); print('yes' if any(i['id']==int('$ISSID') for i in d.get('issues',[])) else 'no')")
+check "9-12" "yes|no" "$in_done|$in_open" "상태 필터(조치완료/미조치) 조회 구분"
+
+curl -s -b "$NA" "$BASE/api/bootstrap" -o "$WORK/boot_live.json"
+boot_has=$(python3 - "$WORK/boot_live.json" "$IID" "$ISSID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+i=any(x['id']==int(sys.argv[2]) for x in d.get('patrolInspections',[]))
+j=any(x['id']==int(sys.argv[3]) for x in d.get('issues',[]))
+print('yes' if i and j else 'no')
+PY
+)
+check "9-13" "yes" "$boot_has" "/api/bootstrap 에 순회점검·이슈 포함(다른 기기에서도 초기 로드)"
+
+curl -s -b "$A" "$BASE/api/audit?limit=300" -o "$WORK/audit_ops.json"
+ops_audit=$(python3 - "$WORK/audit_ops.json" <<'PY'
+import json,sys,collections
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+c=collections.Counter(x['action'] for x in d.get('logs',[]))
+need=['photo.upload','patrol.create','issue.create','issue.status']
+missing=[a for a in need if c.get(a,0)==0]
+print('OK' if not missing else 'MISSING:'+','.join(missing))
+PY
+)
+check "9-14" "OK" "$ops_audit" "감사로그에 photo.upload / patrol.create / issue.create / issue.status 기록"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]
