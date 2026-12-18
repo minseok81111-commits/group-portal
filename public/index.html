@@ -26,8 +26,8 @@
    숫자는 계기판처럼 모노, 상태는 앰버/민트/레드 세 신호만 쓴다.
    ============================================================ */
 *, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; max-width: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; }
 :root {
   --font: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -112,8 +112,11 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
+  max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
 }
+img, svg, video, canvas { max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
@@ -293,12 +296,13 @@ ul, ol { padding: 0; list-style: none; }
 .nav-item .cnt + .chev { margin-left: 4px; }
 .subwrap { overflow: hidden; max-height: 0; transition: max-height .3s var(--ease); }
 .subwrap.open { max-height: 320px; }
-.sub { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 38px; border-radius: 8px; font-size: 12.5px; color: var(--ink-3); min-height: 34px; position: relative; }
-.sub::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
-.sub:hover { color: var(--ink); background: var(--surface-2); }
-.sub.active { color: var(--amber); font-weight: 650; }
-.sub.active::after { content: ""; position: absolute; left: 19px; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-.sub .k { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--ink-4); }
+/* 사이드바 서브메뉴 전용 — .login-body .sub 같은 다른 .sub 와 충돌하지 않게 .subwrap 아래로 한정 */
+.subwrap .sub { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 38px; border-radius: 8px; font-size: 12.5px; color: var(--ink-3); min-height: 34px; position: relative; }
+.subwrap .sub::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+.subwrap .sub:hover { color: var(--ink); background: var(--surface-2); }
+.subwrap .sub.active { color: var(--amber); font-weight: 650; }
+.subwrap .sub.active::after { content: ""; position: absolute; left: 19px; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.subwrap .sub .k { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--ink-4); }
 
 .side-foot { border-top: 1px solid var(--line); padding: 10px; }
 .who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; width: 100%; text-align: left; transition: background .16s; }
@@ -387,13 +391,15 @@ ul, ol { padding: 0; list-style: none; }
 .foot { padding: 16px 24px calc(24px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--ink-4); font-size: 11px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
 .foot .sep { opacity: .5; }
 
-.pagehead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
-.pagehead .grow { flex: 1; min-width: 0; }
-.eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 650; color: var(--ink-3); margin-bottom: 7px; letter-spacing: -.01em; }
+.pagehead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; min-width: 0; max-width: 100%; }
+/* flex:1(=flex-basis:0%) 이면 flex-wrap 계산에서 .grow 폭이 0으로 취급돼 좁은 화면에서 .tools 에 밀려 1글자 폭으로 찌그러진다. basis 를 명시한다. */
+.pagehead .grow { flex: 1 1 320px; min-width: 0; max-width: 100%; }
+.eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 650; color: var(--ink-3); margin-bottom: 7px; letter-spacing: -.01em; min-width: 0; }
 .eyebrow .ic { color: var(--ink-4); }
-h2.ptitle { font-size: clamp(20px, 2.4vw, 26px); font-weight: 780; letter-spacing: -.035em; line-height: 1.2; }
-.pagehead .desc { margin-top: 6px; color: var(--ink-3); font-size: 13px; max-width: 62ch; }
-.pagehead .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+h2.ptitle { font-size: clamp(20px, 2.4vw, 26px); font-weight: 780; letter-spacing: -.035em; line-height: 1.2; overflow-wrap: anywhere; }
+.pagehead .desc { margin-top: 6px; color: var(--ink-3); font-size: 13px; max-width: 62ch; word-break: keep-all; overflow-wrap: anywhere; }
+.pagehead .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.pagehead .tools > * { max-width: 100%; }
 
 .backbtn { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); font-weight: 600;
   padding: 6px 11px 6px 8px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 12px; transition: .16s; }
@@ -491,7 +497,7 @@ h2.ptitle { font-size: clamp(20px, 2.4vw, 26px); font-weight: 780; letter-spacin
 @keyframes grow { from { transform: scaleY(.02); } }
 
 /* 표 */
-.tw { overflow-x: auto; }
+.tw { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; max-width: 100%; }
 table.tb { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tb th { text-align: left; font-size: 11px; font-weight: 650; color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--line-2); white-space: nowrap; background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
 .tb td { padding: 11px 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: middle; }
@@ -1438,8 +1444,10 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
 .wx-cond { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wx-cond b { font-size: 14px; font-weight: 750; }
 .wx-cond span { font-size: 11px; color: var(--ink-3); }
-.wx-hours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 8px 12px 10px; border-top: 1px dashed var(--line); margin: 0 4px; }
-.wx-hour { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+/* 시간별 예보: 좁은 화면에서는 가로 스크롤(6개 이상도 찌그러지지 않게) */
+.wx-hours { display: flex; gap: 4px; padding: 8px 12px 10px; border-top: 1px dashed var(--line); margin: 0 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; min-width: 0; max-width: 100%; }
+.wx-hours::-webkit-scrollbar { height: 0; display: none; }
+.wx-hour { flex: 1 0 46px; min-width: 46px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 10px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .wx-h-time { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
 .wx-h-ic { font-size: 16px; line-height: 1.2; }
 .wx-h-temp { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
@@ -1622,6 +1630,152 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
   .install-cta .icta-t { font-size: 12px; }
   .install-cta .icta-s { font-size: 10px; }
 }
+
+/* ============================================================
+   모바일 가로 넘침·찌그러짐 방지 (360px 이하 좁은 폰 포함)
+   · 주요 컨테이너: min-width:0 / max-width:100% / border-box
+   · pagehead 는 좁은 화면에서 세로 적층(제목이 1글자 폭으로 찌그러지지 않게)
+   ============================================================ */
+html, body { max-width: 100%; }
+.app, .main, .content, .view, .page, .view > .page,
+.appbar, .app-subbar, .topbar, .tabbar,
+.card, .home-hero, .hero-band, .safety-feature, .wx-card, .livechat, .live-card,
+.tile-grid, .menu-grid, .sumstrip, .feed, .iss-list, .gate-list, .form-card,
+.pagehead, .pagehead .grow, .pagehead .tools, .card-h, .card-b, .card-f,
+.tw, .sheet-card, .sheet-h, .lc-list, .lc-form, .lc-item, .lc-body,
+.iss-card, .feed-item, .gate-row, .menu-item, .tile3, .tab-item, .sum-pill {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.desc, .fi-txt, .iss-desc, .iss-title, .lc-txt, .lc-name, .t3-t, .t3-s,
+.mi-b b, .mi-b span, .me-row b, .guide-step, .mail-toggle .mt-to, .sheet-p, .tb td {
+  overflow-wrap: anywhere;
+}
+.t3-t, .t3-s, .mi-b b, .mi-b span { word-break: keep-all; }
+.me-row { flex-wrap: wrap; }
+.me-row span { flex: none; }
+.me-row b { min-width: 0; }
+
+/* 좁은 화면: pagehead 제목(.grow)은 한 줄 전체, 툴은 아래 줄에 전폭으로 */
+@media (max-width: 700px) {
+  .pagehead, .pagehead.compact { flex-direction: column; align-items: stretch; gap: 10px; flex-wrap: nowrap; }
+  .pagehead .grow, .pagehead.compact .grow { flex: 0 0 auto; width: 100%; min-width: 0; max-width: 100%; }
+  .pagehead .tools { width: 100%; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .pagehead .tools .btn { flex: 1 1 auto; }
+  .pagehead .tools .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .pagehead.compact .ptitle { font-size: 20px; }
+  .view { padding-left: 12px; padding-right: 12px; }
+  .appbar { padding-left: 12px; padding-right: 12px; }
+  .app-subbar { padding-left: 12px; padding-right: 12px; }
+}
+
+/* 360px 안팎 좁은 폰: 여백·폰트·버튼 줄바꿈을 조금 더 압축 */
+@media (max-width: 420px) {
+  .ab-left { gap: 8px; }
+  .ab-title b { font-size: 13.5px; }
+  .card-h { padding: 13px 14px 10px; }
+  .card-b { padding: 14px; }
+  .card-f { padding: 10px 14px; }
+  .home { gap: 10px; }
+  .home-hero { min-height: 176px; }
+  .home-hero-txt { padding: 14px 14px 13px; }
+  .home-hero-txt h2 { font-size: 19px; }
+  .home-hero-txt p { font-size: 11.5px; }
+  .sumstrip { gap: 4px; }
+  .sum-pill { font-size: 9.5px; gap: 3px; padding: 7px 2px; }
+  .sum-pill b { font-size: 12px; }
+  .tile-grid { gap: 7px; }
+  .tile3 { padding: 10px 8px; min-height: 96px; border-radius: 14px; }
+  .t3-ic { font-size: 19px; margin-bottom: 2px; }
+  .t3-t { font-size: 11.5px; letter-spacing: -.02em; }
+  .t3-s { font-size: 9px; }
+  .t3-badge { top: 6px; right: 6px; min-width: 18px; padding: 1px 5px; font-size: 9px; }
+  .pagehead.compact .ptitle { font-size: 19px; }
+  .pagehead.compact .desc { font-size: 11.5px; }
+  .pagehead .tools .btn { padding: 0 11px; font-size: 12.5px; }
+  /* 날씨 */
+  .wx-head { padding: 12px 12px 8px; }
+  .wx-cities { padding: 0 12px 9px; gap: 5px; }
+  .wx-city { padding: 5px 9px; font-size: 11px; }
+  .wx-main { gap: 10px; padding: 2px 12px 10px; }
+  .wx-emoji { font-size: 34px; }
+  .wx-temp { font-size: 34px; }
+  .wx-cond { flex: 1 1 120px; }
+  .wx-cond span { line-height: 1.4; }
+  .wx-hours { padding: 8px 8px 9px; margin: 0 2px; }
+  .wx-hour { flex-basis: 44px; min-width: 44px; }
+  .wx-note { padding: 0 12px 10px; line-height: 1.45; }
+  /* 실시간 톡 */
+  .lc-list { padding: 8px; }
+  .lc-item { gap: 8px; padding: 8px 9px; }
+  .lc-av { width: 28px; height: 28px; }
+  .lc-form { gap: 6px; padding: 9px 10px; }
+  .lc-input { font-size: 13.5px; padding: 0 11px; height: 40px; }
+  .lc-send { min-height: 40px; padding: 0 12px; }
+  .lc-me .badge { font-size: 10px; padding: 2px 7px; }
+  /* 폼·목록 */
+  .form-card { padding: 12px; border-radius: 16px; }
+  .photo-slots { gap: 8px; }
+  .ps-drop { height: 92px; }
+  .fc-title { font-size: 12.5px; }
+  .form-actions { gap: 8px; }
+  .form-actions .btn { flex: 1 1 auto; }
+  .feed-item { padding: 12px; }
+  .iss-card { padding: 12px; }
+  .iss-foot { gap: 6px; }
+  .gate-row { gap: 10px; padding: 11px 12px 11px 16px; }
+  .gate-pass b { font-size: 16px; }
+  .me-row { padding: 8px 0; }
+  .menu-grid { gap: 7px; }
+  .menu-item { padding: 10px; gap: 8px; }
+  .mi-ic { width: 29px; height: 29px; font-size: 15px; }
+  .install-cta { gap: 9px; padding: 11px 12px; }
+  .install-cta .icta-ic { width: 34px; height: 34px; font-size: 17px; }
+  .install-cta .icta-t { font-size: 12px; }
+  .install-cta .icta-s { font-size: 10px; }
+}
+@media (max-width: 360px) {
+  .ab-av { width: 34px; height: 34px; border-radius: 10px; font-size: 14px; }
+  .ab-title b { font-size: 13px; }
+  .ab-user .badge { font-size: 9px; padding: 1px 5px; }
+  .view { padding-left: 10px; padding-right: 10px; }
+  .appbar { padding-left: 10px; padding-right: 10px; }
+  .app-subbar { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 340px) {
+  .sumstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile-grid { gap: 6px; }
+  .tile3 { padding: 9px 7px; min-height: 90px; }
+  .t3-t { font-size: 11px; }
+  .t3-s { font-size: 8.5px; }
+  .pagehead .tools .btn { flex: 1 1 100%; }
+}
+
+/* 로그인 카드: 앞선 데스크톱 여백 규칙(44px 40px / 38px 36px)이 모바일 규칙을 덮지 않게 마지막에 다시 맞춘다 */
+@media (max-width: 920px) {
+  .login { padding: 18px 14px calc(18px + env(safe-area-inset-bottom)); }
+  .login-wrap { width: 100%; max-width: 560px; }
+  .login-card { border-radius: 24px; }
+  .login-hero { padding: 24px 22px; min-height: 0; }
+  .login-title { margin-top: 18px; }
+  .login-hero h1 { font-size: clamp(23px, 7vw, 27px); }
+  .login-clock { margin-top: 14px; }
+  .login-clock .t { font-size: 30px; }
+  .login-body { padding: 24px 22px 26px; }
+  .login-body .sub { display: block; padding: 0; min-height: 0; margin-top: 6px; }
+  .login-body .sub::before, .login-body .sub::after { content: none; display: none; }
+  .login-row { flex-wrap: wrap; gap: 8px; }
+  .login-foot { flex-wrap: wrap; gap: 4px 12px; }
+}
+@media (max-width: 360px) {
+  .login { padding: 14px 10px calc(14px + env(safe-area-inset-bottom)); }
+  .login-hero { padding: 20px 18px; }
+  .login-title { margin-top: 14px; }
+  .login-hero h1 { font-size: 22px; }
+  .login-clock .t { font-size: 27px; }
+  .login-body { padding: 20px 18px 22px; }
+}
 </style>
 </head>
 <body>
@@ -1696,7 +1850,7 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
             <svg class="ic shield" style="width:30px;height:30px;stroke-width:1.9"><use href="#i-shieldc"/></svg>
             <span>휴먼TSS · 시설보안그룹</span>
           </div>
-          <h1 style="margin-top:28px">WELCOME BACK<br>근무를 이어가세요</h1>
+          <h1 class="login-title">WELCOME BACK<br>근무를 이어가세요</h1>
           <p class="lead">관제·출입·순찰 기록이 한 화면에 모입니다. 오늘 조 편성과 게이트 상태를 확인하고 이어서 근무하세요.</p>
           <div class="login-clock">
             <span class="t" id="lgClock">--:--</span>
@@ -4263,7 +4417,7 @@ function weatherBodyHtml() {
         <div class="wx-cond"><b>${esc(wi.t)}</b><span>체감 ${Math.round(Number(d.feels) || 0)}° · 습도 ${Math.round(Number(d.hum) || 0)}% · 바람 ${Math.round(Number(d.wind) || 0)}km/h</span></div>
       </div>
       <div class="wx-hours">
-        ${(d.hourly || []).slice(0, 6).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
+        ${(d.hourly || []).slice(0, 8).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
       </div>
       <div class="wx-note">${esc(city.name)} · Open-Meteo${d.fetchedLabel ? " · " + esc(d.fetchedLabel) : ""}${WEATHER.err ? " · " + esc(WEATHER.err) : ""}</div>`;
   } else if (WEATHER.err) {
@@ -4298,7 +4452,7 @@ async function loadWeather(force) {
     let idx = (h.time || []).findIndex(t => String(t).slice(0, 13) >= curTime);
     if (idx < 0) idx = 0;
     const hourly = [];
-    for (let i = idx; i < Math.min((h.time || []).length, idx + 6); i++) {
+    for (let i = idx; i < Math.min((h.time || []).length, idx + 8); i++) {
       hourly.push({ time: h.time[i], temp: h.temperature_2m ? h.temperature_2m[i] : 0, code: h.weather_code ? h.weather_code[i] : 0, pop: h.precipitation_probability ? (h.precipitation_probability[i] || 0) : 0 });
     }
     const now = new Date();

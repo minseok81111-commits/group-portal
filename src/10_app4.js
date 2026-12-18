@@ -675,7 +675,7 @@ function weatherBodyHtml() {
         <div class="wx-cond"><b>${esc(wi.t)}</b><span>체감 ${Math.round(Number(d.feels) || 0)}° · 습도 ${Math.round(Number(d.hum) || 0)}% · 바람 ${Math.round(Number(d.wind) || 0)}km/h</span></div>
       </div>
       <div class="wx-hours">
-        ${(d.hourly || []).slice(0, 6).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
+        ${(d.hourly || []).slice(0, 8).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
       </div>
       <div class="wx-note">${esc(city.name)} · Open-Meteo${d.fetchedLabel ? " · " + esc(d.fetchedLabel) : ""}${WEATHER.err ? " · " + esc(WEATHER.err) : ""}</div>`;
   } else if (WEATHER.err) {
@@ -710,7 +710,7 @@ async function loadWeather(force) {
     let idx = (h.time || []).findIndex(t => String(t).slice(0, 13) >= curTime);
     if (idx < 0) idx = 0;
     const hourly = [];
-    for (let i = idx; i < Math.min((h.time || []).length, idx + 6); i++) {
+    for (let i = idx; i < Math.min((h.time || []).length, idx + 8); i++) {
       hourly.push({ time: h.time[i], temp: h.temperature_2m ? h.temperature_2m[i] : 0, code: h.weather_code ? h.weather_code[i] : 0, pop: h.precipitation_probability ? (h.precipitation_probability[i] || 0) : 0 });
     }
     const now = new Date();
