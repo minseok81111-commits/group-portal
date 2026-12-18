@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""휴먼TSS 시설·안전 포털 — 홈 화면 아이콘 생성기.
+"""휴먼TSS 시설·안전 포털 — 홈 화면 아이콘 생성기 (공식 HS2 로고).
+
+scripts/source-logo.jpg (휴먼TSS 공식 로고 원본: 왼쪽 파란 그라데이션 H 마크 + 오른쪽 'HS2 사업팀')
+에서 H 마크만 잘라 흰 바탕 정사각형 앱 아이콘으로 만든다.
+  - H 마크 아래에 작고 깔끔하게 HS2 문구 (원본 로고 문구 색 계열)
+  - 마스커블 안전영역(가운데 80% 원) 안에 마크·문구가 모두 들어가게 배치
 
 public/icons/icon-192.png / icon-512.png / apple-touch-icon.png 와
 public/favicon.png 를 만든다.
-(다크 네이비 바탕 + 앰버 방패 + 시안 포인트, 마스커블 안전영역 안에 그림)
 
 사용법: python3 scripts/make-icons.py
 """
-import math
 import os
 from PIL import Image, ImageDraw, ImageFont
+import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "public", "icons")
-S = 1024  # 원본 크기 (줄여서 512/192 생성)
+SOURCE = os.path.join(HERE, "scripts", "source-logo.jpg")
+S = 1024  # 원본 크기 (줄여서 512/192/180/32 생성)
 
-
-def lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+# 원본 로고(2000x2000)에서 H 마크 영역 (파란 픽셀 경계: x 259~690, y 768~1227)
+MARK_BOX = (259, 768, 691, 1228)
+MARK_HEIGHT = 520      # 1024 캔버스에서의 마크 높이
+MARK_TOP = 178         # 마크 위쪽 여백
+TEXT = "HS2"
+TEXT_SIZE = 110
+TEXT_GAP = 18          # 글자 사이 자간
+TEXT_COLOR = (90, 94, 102)
 
 
 def font(size):
     for path in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
     ):
         if os.path.exists(path):
@@ -31,95 +41,40 @@ def font(size):
     return ImageFont.load_default()
 
 
-def shield_poly(cx, w, top_y, shoulder_y, bot_y):
-    """방패(위는 평평한 어깨, 아래는 뾰족한) 다각형."""
-    return [
-        (cx, top_y),
-        (cx + w / 2, shoulder_y),
-        (cx + w / 2, shoulder_y + (bot_y - shoulder_y) * 0.42),
-        (cx + w * 0.30, bot_y - (bot_y - shoulder_y) * 0.16),
-        (cx, bot_y),
-        (cx - w * 0.30, bot_y - (bot_y - shoulder_y) * 0.16),
-        (cx - w / 2, shoulder_y + (bot_y - shoulder_y) * 0.42),
-        (cx - w / 2, shoulder_y),
-    ]
-
-
-def inset_poly(poly, cx, cy, factor):
-    return [(cx + (x - cx) * factor, cy + (y - cy) * factor) for x, y in poly]
+def load_mark():
+    """원본 로고에서 H 마크를 잘라 JPEG 잔얼룩을 정리한다."""
+    src = Image.open(SOURCE).convert("RGB")
+    a = np.asarray(src).astype(np.int16)
+    mx = a.max(axis=2)
+    mn = a.min(axis=2)
+    # 흰 배경에 가까운 픽셀(JPEG 노이즈)은 순백으로
+    near_white = (mn > 242) & ((mx - mn) < 16)
+    a[near_white] = 255
+    clean = Image.fromarray(a.astype(np.uint8))
+    return clean.crop(MARK_BOX)
 
 
 def build():
-    img = Image.new("RGB", (S, S), (5, 8, 15))
+    mark = load_mark()
+    img = Image.new("RGB", (S, S), (255, 255, 255))
+
+    # H 마크: 비율 유지, 가로 가운데
+    mh = MARK_HEIGHT
+    mw = round(mark.width * mh / mark.height)
+    m = mark.resize((mw, mh), Image.LANCZOS)
+    img.paste(m, ((S - mw) // 2, MARK_TOP))
+
+    # HS2 문구: 자간을 살짝 넣어 가로 가운데
     d = ImageDraw.Draw(img)
-
-    # 배경: 위는 살짝 밝은 남색, 아래는 니어블랙
-    top, bottom = (19, 29, 49), (5, 8, 15)
-    for y in range(S):
-        d.line([(0, y), (S, y)], fill=lerp(top, bottom, (y / S) ** 0.9))
-
-    # 은은한 앰버 빛 (오른쪽 위)
-    glow = Image.new("RGB", (S, S), (0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    for r in range(560, 0, -8):
-        a = (1 - r / 560) ** 2
-        gd.ellipse([S * 0.70 - r, S * 0.12 - r, S * 0.70 + r, S * 0.12 + r],
-                   fill=(int(46 * a), int(30 * a), int(10 * a)))
-    img = Image.fromarray(
-        __import__("numpy").clip(
-            __import__("numpy").asarray(img, dtype="int16") + __import__("numpy").asarray(glow, dtype="int16"),
-            0, 255).astype("uint8")
-    ) if _has_numpy() else img
-
-    d = ImageDraw.Draw(img)
-    # 격자 (관제실 상황판 느낌) — 아주 옅게
-    for i in range(0, S, 96):
-        d.line([(i, 0), (i, S)], fill=(255, 255, 255, 6))
-        d.line([(0, i), (S, i)], fill=(255, 255, 255, 6))
-
-    # 방패: 마스커블 안전영역(중앙 80%) 안에 들어가게 그린다.
-    cx, cy = S / 2, S / 2
-    outer = shield_poly(cx, 470, 236, 306, 792)
-    d.polygon(outer, fill=(255, 176, 46))
-    inner = inset_poly(outer, cx, cy, 0.925)
-    d.polygon(inner, fill=(12, 19, 33))
-
-    # 방패 안쪽 위쪽 하이라이트 (아주 옅은 남색)
-    d.polygon(inset_poly(outer, cx, cy, 0.90), fill=(15, 24, 41))
-
-    # HS2 — 방패 안쪽 폭에 꽉 차게, 굵고 선명하게
-    mark = "HS2"
-    target_w = 470 * 0.925 * 0.84
-    size = 240
-    while size > 40:
-        f = font(size)
-        sw_ = max(3, round(size * 0.045))
-        bb = d.textbbox((0, 0), mark, font=f, stroke_width=sw_)
-        if bb[2] - bb[0] <= target_w:
-            break
-        size -= 2
-    f_big = font(size)
-    stroke = max(3, round(size * 0.045))
-    bb = d.textbbox((0, 0), mark, font=f_big, stroke_width=stroke)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    ty = 448
-    tx, tyy = cx - tw / 2 - bb[0], ty - th / 2 - bb[1]
-    # 살짝 아래로 그림자 → 어두운 방패 위에서도 또렷하게
-    d.text((tx, tyy + max(4, round(size * 0.05))), mark, font=f_big,
-           fill=(0, 0, 0), stroke_width=stroke, stroke_fill=(0, 0, 0))
-    d.text((tx, tyy), mark, font=f_big, fill=(255, 176, 46),
-           stroke_width=stroke, stroke_fill=(255, 176, 46))
-
-    # HUMAN TSS — 작게, 회색
-    f_small = font(46)
-    sb = d.textbbox((0, 0), "HUMAN TSS", font=f_small)
-    sw_, sh_ = sb[2] - sb[0], sb[3] - sb[1]
-    d.text((cx - sw_ / 2 - sb[0], 566 - sh_ / 2 - sb[1]), "HUMAN TSS", font=f_small, fill=(150, 165, 190))
-
-    # 시안 포인트 3개 (상태 신호)
-    for i, x in enumerate((cx - 44, cx, cx + 44)):
-        color = (74, 212, 230) if i != 1 else (61, 220, 151)
-        d.ellipse([x - 8, 640 - 8, x + 8, 640 + 8], fill=color)
+    f = font(TEXT_SIZE)
+    widths = [d.textlength(c, font=f) for c in TEXT]
+    total = sum(widths) + TEXT_GAP * (len(TEXT) - 1)
+    bb = d.textbbox((0, 0), TEXT, font=f)
+    ty = MARK_TOP + mh + 60 - bb[1]
+    tx = (S - total) / 2
+    for c, w in zip(TEXT, widths):
+        d.text((tx, ty), c, font=f, fill=TEXT_COLOR)
+        tx += w + TEXT_GAP
 
     os.makedirs(OUT, exist_ok=True)
     for sz in (512, 192):
@@ -137,14 +92,6 @@ def build():
     fp = os.path.join(HERE, "public", "favicon.png")
     fav.save(fp, "PNG", optimize=True)
     print(f"wrote {fp} ({os.path.getsize(fp):,} bytes)")
-
-
-def _has_numpy():
-    try:
-        import numpy  # noqa: F401
-        return True
-    except Exception:
-        return False
 
 
 if __name__ == "__main__":

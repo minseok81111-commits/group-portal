@@ -234,7 +234,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - `public/manifest.webmanifest`: `name "휴먼TSS 시설·안전 포털"`, `short_name "HS2 포털"`,
   `start_url "/"`, `scope "/"`, `display "standalone"`, 테마/배경 `#05080f`, PNG 아이콘 192·512(+maskable),
   바로가기 3개(순회점검·이슈·실시간톡). **절대 주소가 없어 어떤 도메인에서도 그대로 동작합니다.**
-- `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 다크네이비+ 앰버 방패 **HS2** 아이콘.
+- `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 **휴먼TSS 공식 HS2 로고**(파란 그라데이션 H 마크 + HS2 문구) 흰 바탕 아이콘. 원본은 `scripts/source-logo.jpg`.
 - `public/sw.js`: 화면(navigation)은 네트워크 우선 + 마지막 화면 폴백, 아이콘·manifest만 캐시 우선,
   **`/api/*` 와 GET 이외 요청은 절대 캐시하지 않습니다.**  오프라인이면 안내 화면을 보여 줍니다.
 - 화면: 홈과 `#/me` 에 **`📲 바탕화면(홈 화면)에 앱 추가`** 버튼.
