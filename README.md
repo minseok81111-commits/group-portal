@@ -360,6 +360,11 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 
 ## 10. 변경 이력
 
+- 2026-12-18: **홈 아코디언 메인 개편** —
+  홈(`#/`)을 풀블리드 히어로(메인 사진 + `HUMAN TSS · HS2 사업팀` 인사 한 줄)와 대분류 4개 미니멀 아코디언(현장 소통 · 점검 / 근무 · 출입 관리 / 안전 · 교육 자료 / 사업팀 · 계정 관리, 한 번에 하나만 열림)으로 재구성하고 타일·오늘 한눈에·설치 띠·전체메뉴 버튼을 제거.
+  전체메뉴(`#/menu`)도 같은 아코디언 + 상단 검색창으로 통일. 라이트/다크 토큰(`--acc-panel`)을 써서 두 테마 모두 조화. SW 캐시 `htss-portal-v7`.
+  `npm test`(라우트 43/43 · 새 아코디언 검사) · `npm run test:pg` 전체 PASS, 390×844 Playwright 가로 넘침 0건.
+
 - 2026-12-18: **디자인 시스템 v2 · 라이트/다크 테마 · 모바일 고도화** —
   `src/01_head.html` 에 디자인 토큰(색 3단·텍스트 3단·브랜드 블루 `#1667B4`/#6FB8F5·상태색·4px 간격·반지름·그림자 3단·타이포 8단)을 `:root`(라이트 기본) / `@media (prefers-color-scheme: dark)` / `:root[data-theme="dark"|"light"]` 구조로 정의하고,
   `src/02_appcss.html` 끝에 v2 레이어(모바일 우선 셸·탭바·카드·타일·관리자 화면·44px 터치 영역)를 덧붙였다. Pretendard 가변 폰트를 KS X 1001 서브셋(`public/fonts/PretendardVariable.subset.woff2`, 425KB)으로 자체 호스팅.

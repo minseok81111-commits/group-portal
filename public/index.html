@@ -101,6 +101,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --surface-3: #EAF0F7;
   --surface-4: #DFE7F2;
   --panel: #FFFFFF;
+  --acc-panel: #FFFFFF;
   --line: #E2E8F0;
   --line-2: #CFD8E5;
   --line-3: #B3BFD1;
@@ -176,6 +177,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
     --surface-3: #19253A;
     --surface-4: #22324C;
     --panel: #0D1421;
+    --acc-panel: #121B2B;
     --line: rgba(148,170,205,.14);
     --line-2: rgba(148,170,205,.24);
     --line-3: rgba(148,170,205,.36);
@@ -216,6 +218,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --surface-3: #19253A;
   --surface-4: #22324C;
   --panel: #0D1421;
+  --acc-panel: #121B2B;
   --line: rgba(148,170,205,.14);
   --line-2: rgba(148,170,205,.24);
   --line-3: rgba(148,170,205,.36);
@@ -2338,15 +2341,44 @@ html, body { max-width: 100%; }
 .home-hero.bleed {
   position: relative; overflow: hidden; display: flex; align-items: flex-end;
   margin: 0 calc(var(--page-pad) * -1); width: calc(100% + var(--page-pad) * 2); max-width: none;
-  height: clamp(300px, 58dvh, 520px); min-height: 0; border: 0; border-radius: 0; box-shadow: none;
+  aspect-ratio: 16 / 15; height: auto; min-height: 280px; max-height: 420px;
+  border: 0; border-radius: 0; box-shadow: none;
 }
 .home-hero.bleed .home-hero-img { object-position: 50% 20%; }
-.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.18) 0%, rgba(5,10,20,.12) 38%, rgba(5,10,20,.72) 78%, rgba(5,10,20,.94) 100%); }
-.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 24px; max-width: 100%; }
+.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.08) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); }
+.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 22px; max-width: 100%; }
 .home-hero.bleed .hh-kicker { color: #CBE4FF; }
-.home-hero.bleed h2 { margin-top: 8px; font-size: 27px; line-height: 1.2; letter-spacing: var(--ls-tight); }
-.home-hero.bleed .hh-meta { margin-top: 8px; font-size: var(--fs-xs); color: rgba(255,255,255,.78); font-variant-numeric: tabular-nums; }
-.home-body { display: flex; flex-direction: column; gap: var(--sp-5); padding-top: var(--sp-5); }
+.home-hero.bleed h2 { margin-top: 8px; font-size: clamp(22px, 6.4vw, 27px); line-height: 1.2; letter-spacing: var(--ls-tight); }
+.home-body { display: flex; flex-direction: column; gap: var(--sp-5); padding-top: var(--sp-5); padding-bottom: var(--sp-4); }
+
+/* ---------- 4c. 홈 · 전체메뉴: 미니멀 아코디언 ---------- */
+.home-menu { min-width: 0; }
+.acc { border-top: 1px solid var(--line-2); }
+.acc-item { border-bottom: 1px solid var(--line-2); }
+.acc-h { margin: 0; }
+.acc-btn { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 62px; padding: 0 2px; text-align: left; color: var(--ink); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.acc-title { font-size: 17px; font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); line-height: 1.3; word-break: keep-all; transition: color var(--dur) var(--ease); }
+.acc-chev { display: grid; place-items: center; flex: none; color: var(--ink-3); transition: transform var(--dur-slow) var(--ease), color var(--dur) var(--ease); }
+.acc-chev .ic { width: 18px; height: 18px; stroke-width: 2; }
+@media (hover: hover) {
+  .acc-btn:hover .acc-title, .acc-btn:hover .acc-chev { color: var(--brand-ink); }
+  .acc-link:hover { background: var(--surface-2); color: var(--ink); }
+}
+.acc-btn:active .acc-title { color: var(--brand-ink); }
+.acc-item.open .acc-chev { transform: rotate(90deg); color: var(--ink-2); }
+.acc-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-slow) var(--ease); }
+.acc-item.open .acc-panel { grid-template-rows: 1fr; }
+.acc-panel-in { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear var(--dur-slow); }
+.acc-item.open .acc-panel-in { visibility: visible; transition-delay: 0s; }
+.acc-body { padding: 2px 0 18px; }
+.acc-list { display: flex; flex-direction: column; padding: 6px 0; overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--acc-panel); }
+.acc-link { display: flex; align-items: center; min-height: 48px; padding: 0 18px; font-size: var(--fs-base); font-weight: var(--fw-medium); letter-spacing: var(--ls-snug); color: var(--ink-2); transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.acc-link:active { background: var(--surface-3); }
+.menu-search { display: flex; align-items: center; gap: var(--sp-2); padding: 0 2px; border-bottom: 1px solid var(--line-2); }
+.menu-search-ic { display: grid; place-items: center; flex: none; color: var(--ink-3); }
+.menu-search .input { flex: 1; min-width: 0; padding: 0 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 16px; }
+.menu-search .input:focus { outline: none; border-color: transparent; background: transparent; box-shadow: none; }
+.menu-search .btn { flex: none; }
 .home-lead { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--ink-3); letter-spacing: .02em; }
 .home-today { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh-1); overflow: hidden; }
 .home-today > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); min-height: 48px; padding: 8px var(--card-pad); font-size: var(--fs-sm); color: var(--ink-2); }
@@ -2678,10 +2710,13 @@ html, body { max-width: 100%; }
   :root { --page-pad: 24px; --gap: 14px; }
   .view { padding-top: var(--sp-4); padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
   .page.home { margin-top: calc(var(--sp-4) * -1); }
-  .home-hero.bleed { height: clamp(360px, 56dvh, 520px); }
-  .home-hero.bleed .home-hero-txt { padding: 28px 30px 30px; }
+  .home-hero.bleed { aspect-ratio: auto; height: clamp(360px, 52dvh, 460px); max-height: 460px; }
+  .home-hero.bleed .home-hero-txt { padding: 28px 30px 28px; }
   .home-hero.bleed h2 { font-size: 34px; }
   .home-body { gap: var(--sp-6); padding-top: var(--sp-6); }
+  .acc-btn { min-height: 68px; }
+  .acc-title { font-size: 19px; }
+  .acc-link { min-height: 52px; padding: 0 20px; font-size: var(--fs-md); }
   .tabbar { left: 50%; right: auto; transform: translateX(-50%); bottom: 16px; width: min(460px, calc(100% - 32px)); border: 1px solid var(--line-2); border-radius: var(--r-l); padding: 6px 8px; box-shadow: var(--sh-3); }
   .tabbar .tab-item.active::before { display: none; }
   .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
@@ -3151,6 +3186,8 @@ const state = {
   themePref: themePrefInit(),
   theme: resolveTheme(themePrefInit()),
   openGroup: null,
+  openAcc: null,
+  accRoute: null,
   timers: []
 };
 
@@ -3491,6 +3528,8 @@ function render() {
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
   const { segs, q } = parseHash();
   const first = segs[0] || "";
+  // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
+  if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
 
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
   $("#login").hidden = true; $("#app").hidden = false;
@@ -5004,6 +5043,23 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "acc": {
+      e.preventDefault();
+      accToggleKey(el.dataset.k);
+      const root = el.closest ? el.closest(".acc") : null;
+      if (root) {
+        root.querySelectorAll(".acc-item").forEach(item => {
+          const on = item.dataset.acc === state.openAcc;
+          item.classList.toggle("open", on);
+          const btn = item.querySelector(".acc-btn");
+          if (btn) btn.setAttribute("aria-expanded", on ? "true" : "false");
+          const panel = item.querySelector(".acc-panel");
+          if (panel) panel.setAttribute("aria-hidden", on ? "false" : "true");
+        });
+      }
+      break;
+    }
+
     case "back": e.preventDefault(); back(); break;
 
     case "theme": toggleTheme(); break;
@@ -5675,74 +5731,83 @@ function startWeather() {
 }
 
 function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
-function homeTiles() {
-  const openIssues = ISSUES.filter(i => i.status === "open").length;
+
+/* 홈 · 전체메뉴 공용 미니멀 아코디언 — 대분류 4개, 한 번에 하나만 열린다. */
+function menuGroups() {
   return [
-    { to: "#/live", ic: "chat", feat: true, label: "실시간 톡", sub: "실시간 동기화", badge: LIVE.items.length ? LIVE.items.length : "ON", tone: "ok", cls: "t-amber" },
-    { to: "#/patrol", ic: "camera", feat: true, label: "순회점검·사진", sub: "점검 전·후 사진", badge: INSPECTIONS.length ? INSPECTIONS.length : "", tone: "info", cls: "t-cyan" },
-    { to: "#/issues", ic: "alert", feat: true, label: "이슈·조치", sub: "원탭 상태 변경", badge: openIssues, tone: openIssues ? "bad" : "ok", cls: openIssues ? "t-rose hot" : "t-rose" },
-    { to: "#/gates", ic: "door", label: "게이트", sub: "상태·출입 인원", badge: GATES.length + "곳", tone: "neutral", cls: "t-mint" },
-    { to: "#/board", ic: "clip", label: "공지·인수인계", sub: "공지·근무·인계", badge: counts("notice"), tone: "neutral", cls: "t-violet" },
-    { to: "#/shift/table", ic: "cal", label: "주간 근무표", sub: "조별 편성표", badge: MEMBERS.length + "명", tone: "neutral", cls: "t-blue" },
-    { to: "#/safety", ic: "book", label: "안전자료실", sub: "매뉴얼·서식·법령", badge: counts("safety") + "건", tone: "neutral", cls: "t-amber" },
-    { to: "#/tbm", ic: "hardhat", label: "TBM·교육", sub: "5분 안전 브리핑", badge: safetyTbmDocs().length + "건", tone: "info", cls: "t-cyan" },
-    { to: "#/me", ic: "cog", label: "내 계정·설정", sub: "계정·테마·설치", badge: "", tone: "neutral", cls: "t-slate" }
+    { k: "field", title: "현장 소통 · 점검", items: [
+      { to: "#/live", t: "실시간 현장 톡" },
+      { to: "#/patrol", t: "순회점검 · 사진" },
+      { to: "#/issues", t: "이슈 · 조치" },
+      { to: "#/board", t: "공지 · 인수인계" }
+    ] },
+    { k: "duty", title: "근무 · 출입 관리", items: [
+      { to: "#/shift/table", t: "주간 근무표" },
+      { to: "#/shift", t: "근무 현황" },
+      { to: "#/gates", t: "게이트 상태" },
+      { to: "#/access", t: "출입 · 보안" }
+    ] },
+    { k: "safety", title: "안전 · 교육 자료", items: [
+      { to: "#/safety", t: "안전자료실" },
+      { to: "#/tbm", t: "TBM 일지" },
+      { to: "#/reports", t: "보고서 · 통계" }
+    ] },
+    { k: "team", title: "사업팀 · 계정 관리", items: [
+      { to: "#/about", t: "HS2 사업팀 소개" },
+      { to: "#/about/org", t: "조직도" },
+      { to: "#/me", t: "내 계정 · 설정" },
+      ...(isAdmin() ? [{ to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
+    ] }
   ];
+}
+function accToggleKey(k) {
+  state.openAcc = state.openAcc === k ? null : k;
+  return state.openAcc;
+}
+function menuAccordionHtml() {
+  const openK = state.openAcc;
+  return `<div class="acc">
+    ${menuGroups().map(g => {
+      const open = openK === g.k;
+      return `<section class="acc-item${open ? " open" : ""}" data-acc="${g.k}">
+        <h3 class="acc-h">
+          <button type="button" class="acc-btn" data-act="acc" data-k="${g.k}" aria-expanded="${open ? "true" : "false"}" aria-controls="acc-${g.k}">
+            <span class="acc-title" id="acc-${g.k}-t">${esc(g.title)}</span>
+            <span class="acc-chev" aria-hidden="true">${icon("chev", "sm")}</span>
+          </button>
+        </h3>
+        <div class="acc-panel" id="acc-${g.k}" role="region" aria-labelledby="acc-${g.k}-t" aria-hidden="${open ? "false" : "true"}">
+          <div class="acc-panel-in">
+            <div class="acc-body">
+              <ul class="acc-list">
+                ${g.items.map(it => `<li><a class="acc-link" href="${it.to}">${esc(it.t)}</a></li>`).join("")}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>`;
+    }).join("")}
+  </div>`;
 }
 function pageHome() {
   const n = nowParts();
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
-  const openIssues = ISSUES.filter(i => i.status === "open").length;
-  const doing = ISSUES.filter(i => i.status === "doing").length;
-  const done = ISSUES.filter(i => i.status === "done").length;
-  const todayKey = `${n.mo}/${n.d}`;
-  const todayInsp = INSPECTIONS.filter(x => String(liveTimeLabel(x.createdAt)).slice(0, 5) === todayKey).length;
   return `<div class="page home">
-    <section class="home-hero bleed" aria-label="휴먼TSS 시설·안전 포털">
+    <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       <img class="home-hero-img" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
         alt="휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" decoding="async" fetchpriority="high">
       <div class="home-hero-scrim"></div>
       <div class="home-hero-txt">
-        <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · 현장 시설·안전 포털</span>
+        <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
-        <p class="hh-meta">${n.mo}월 ${n.d}일 ${n.w}요일 · ${esc(CFG.site)}</p>
       </div>
     </section>
     <div class="home-body">
-      <details class="home-today">
-        <summary>
-          ${icon("chart", "sm")}<b>오늘 한눈에</b>
-          <span class="td-dots">
-            <span class="td-dot ${openIssues ? "bad" : "ok"}"><i></i>미조치 ${openIssues}</span>
-            <span class="td-dot ${doing ? "warn" : ""}"><i></i>조치중 ${doing}</span>
-            <span class="td-dot info"><i></i>오늘 점검 ${todayInsp}</span>
-          </span>${icon("chev", "sm")}
-        </summary>
-        <div class="home-today-b">
-          <div class="sumstrip" aria-label="오늘 현장 현황">
-            <span class="sum-pill ${openIssues ? "bad" : "ok"}"><b>${openIssues}</b><span class="sp-lb">${icon("alert", "sm")}미조치</span></span>
-            <span class="sum-pill ${doing ? "warn" : "neutral"}"><b>${doing}</b><span class="sp-lb">${icon("refresh", "sm")}조치중</span></span>
-            <span class="sum-pill ok"><b>${done}</b><span class="sp-lb">${icon("checkc", "sm")}조치완료</span></span>
-            <span class="sum-pill info"><b>${todayInsp}</b><span class="sp-lb">${icon("camera", "sm")}오늘 점검</span></span>
-          </div>
-          ${weatherCardHtml()}
-        </div>
-      </details>
-      <div>
-        <div class="home-sec" style="margin-bottom:10px"><h3>바로가기</h3></div>
-        <div class="tile-grid">
-          ${homeTiles().map(t => `<a class="tile3${t.feat ? " feat" : ""} ${t.cls}" href="${t.to}">
-            <span class="t3-ic" aria-hidden="true">${icon(t.ic)}</span>
-            <span class="t3-t">${esc(t.label)}</span>
-            <span class="t3-s">${esc(t.sub)}</span>
-            ${t.badge !== "" && t.badge != null ? `<span class="t3-badge ${t.tone || "neutral"}">${esc(String(t.badge))}</span>` : ""}
-          </a>`).join("")}
-        </div>
-      </div>
-      ${installCtaHtml()}
-      <a class="home-more" href="#/menu">전체메뉴 보기 ${icon("chev", "sm")}</a>
+      <nav class="home-menu" aria-label="주요 메뉴">
+        ${menuAccordionHtml()}
+      </nav>
     </div>
   </div>`;
 }
@@ -5972,40 +6037,21 @@ async function onIssueSubmit(e) {
 
 /* ---------- 전체메뉴 · 게이트 · TBM · 내 계정 ---------- */
 function pageMenu() {
-  const groups = [
-    { h: "현장 실무", items: [
-      { to: "#/live", ic: "chat", t: "실시간 톡", s: "2.5초 자동 동기화" },
-      { to: "#/patrol", ic: "camera", t: "순회점검·사진", s: "점검 전·후 사진" },
-      { to: "#/issues", ic: "alert", t: "이슈·조치", s: "미조치·조치중·완료" },
-      { to: "#/gates", ic: "door", t: "게이트 현황", s: "상태·출입 인원" }
-    ] },
-    { h: "공지·근무", items: [
-      { to: "#/board", ic: "clip", t: "공지·인수인계", s: "공지·근무·게시판" },
-      { to: "#/notice/list", ic: "megaphone", t: "공지사항", s: "운영·인사·시설" },
-      { to: "#/shift/table", ic: "cal", t: "주간 근무표", s: "조별 편성표" },
-      { to: "#/shift/list", ic: "clock", t: "근무·교대 문서", s: "인수인계 기준" }
-    ] },
-    { h: "안전·자료", items: [
-      { to: "#/safety", ic: "book", t: "안전자료실", s: "매뉴얼·서식·법령" },
-      { to: "#/tbm", ic: "hardhat", t: "TBM·교육", s: "5분 안전 브리핑" },
-      { to: "#/access", ic: "shieldc", t: "출입·순찰 기록", s: "접근 통제·순찰" },
-      { to: "#/reports", ic: "chart", t: "보고서", s: "주간·월간 보고" }
-    ] },
-    { h: "조직·계정", items: [
-      ...(isAdmin() ? [{ to: "#/admin/users", ic: "users", t: "계정·직원 관리", s: "일괄 등록·권한·비밀번호" }] : []),
-      { to: "#/about", ic: "user", t: "그룹소개·구성원", s: `${MEMBERS.length}명 구성원` },
-      { to: "#/about/org", ic: "building", t: "조직·교대 체계", s: "2교대 운영" },
-      { to: "#/search", ic: "search", t: "통합 검색", s: "문서·구성원" },
-      { to: "#/me", ic: "cog", t: "내 계정·설정", s: "테마·계정·설치" }
-    ] }
-  ];
   return `<div class="page">
-    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("list", "sm")}전체메뉴</div>
-      <h2 class="ptitle">전체메뉴</h2></div>
-      <a class="btn ghost sm head-act" href="#/search">${icon("search", "sm")}검색</a></div>
-    ${groups.map(g => `<div class="home-sec"><h3>${esc(g.h)}</h3></div><div class="menu-grid">
-      ${g.items.map(it => `<a class="menu-item" href="${it.to}"><span class="mi-ic" aria-hidden="true">${icon(it.ic)}</span><span class="mi-b"><b>${esc(it.t)}</b><span>${esc(it.s)}</span></span>${icon("chev", "sm")}</a>`).join("")}
-    </div>`).join("")}
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("list", "sm")}전체메뉴</div>
+        <h2 class="ptitle">전체메뉴</h2>
+      </div>
+    </div>
+    <form class="menu-search" id="menuSearchForm" role="search" autocomplete="off">
+      <span class="menu-search-ic" aria-hidden="true">${icon("search", "sm")}</span>
+      <input class="input" id="menuSearchInput" type="search" name="q" placeholder="메뉴·문서 검색" aria-label="메뉴·문서 검색" enterkeyhint="search">
+      <button class="btn ghost sm" type="submit">검색</button>
+    </form>
+    <div class="home-menu" aria-label="전체메뉴 목록">
+      ${menuAccordionHtml()}
+    </div>
   </div>`;
 }
 function pageBoard() {
@@ -6489,7 +6535,6 @@ function titleFor(segs) {
 function hydrate(segs) {
   const first = segs[0] || "";
 
-  if (!first) { startLive(); startWeather(); }
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
   if ((first === "patrol" || first === "issues") && !MAIL.loaded) {
@@ -6529,6 +6574,16 @@ function hydrate(segs) {
     if (f) f.addEventListener("submit", (e) => {
       e.preventDefault();
       const v = ($("#searchPageInput").value || "").trim();
+      go("#/search" + (v ? "?q=" + encodeURIComponent(v) : ""));
+    });
+  }
+
+  if (first === "menu") {
+    const mf = $("#menuSearchForm");
+    if (mf) mf.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = $("#menuSearchInput");
+      const v = ((inp && inp.value) || "").trim();
       go("#/search" + (v ? "?q=" + encodeURIComponent(v) : ""));
     });
   }

@@ -127,6 +127,8 @@ const state = {
   themePref: themePrefInit(),
   theme: resolveTheme(themePrefInit()),
   openGroup: null,
+  openAcc: null,
+  accRoute: null,
   timers: []
 };
 
@@ -467,6 +469,8 @@ function render() {
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
   const { segs, q } = parseHash();
   const first = segs[0] || "";
+  // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
+  if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
 
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
   $("#login").hidden = true; $("#app").hidden = false;
