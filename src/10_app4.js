@@ -300,6 +300,46 @@ document.addEventListener("click", function (e) {
 
     case "closeInstall": { e.preventDefault(); closeInstallGuide(); break; }
 
+    case "adminMore": ADMIN_USERS.limit += 80; paintAdminUsers(); break;
+    case "adminRetry": loadAdminUsers(); break;
+    case "adminResetPw": {
+      const id = Number(el.dataset.id), nm = el.dataset.name || "이 계정";
+      if (!confirm(`${nm} 님의 비밀번호를 사번으로 초기화할까요? 기존 로그인 세션도 모두 끊깁니다.`)) break;
+      el.disabled = true;
+      api(`/api/admin/users/${id}/reset-password`, { method: "POST" })
+        .then(res => { toast(res.message || "비밀번호를 초기화했습니다", "check"); return loadAdminUsers(); })
+        .catch(err => { el.disabled = false; toast(err.message || "비밀번호를 초기화하지 못했습니다", "alert"); });
+      break;
+    }
+    case "adminRole": {
+      const id = Number(el.dataset.id), role = el.dataset.role, nm = el.dataset.name || "이 계정";
+      const ask = role === "admin" ? `${nm} 님에게 관리자 권한을 줄까요?` : `${nm} 님의 관리자 권한을 일반으로 바꿀까요?`;
+      if (!confirm(ask)) break;
+      el.disabled = true;
+      api(`/api/admin/users/${id}`, { method: "PATCH", body: { role } })
+        .then(() => { toast(role === "admin" ? "관리자 권한을 부여했습니다" : "일반 권한으로 바꿨습니다", "check"); return loadAdminUsers(); })
+        .catch(err => { el.disabled = false; toast(err.message || "권한을 바꾸지 못했습니다", "alert"); });
+      break;
+    }
+    case "adminActive": {
+      const id = Number(el.dataset.id), on = el.dataset.active === "1", nm = el.dataset.name || "이 계정";
+      const ask = on ? `${nm} 님 계정을 다시 활성화할까요?` : `${nm} 님 계정을 비활성화할까요? 로그인할 수 없고 기존 세션도 끊깁니다.`;
+      if (!confirm(ask)) break;
+      el.disabled = true;
+      api(`/api/admin/users/${id}`, { method: "PATCH", body: { active: on } })
+        .then(() => { toast(on ? "계정을 다시 활성화했습니다" : "계정을 비활성화했습니다", "check"); return loadAdminUsers(); })
+        .catch(err => { el.disabled = false; toast(err.message || "계정 상태를 바꾸지 못했습니다", "alert"); });
+      break;
+    }
+    case "adminUnlock": {
+      const id = Number(el.dataset.id);
+      el.disabled = true;
+      api(`/api/admin/users/${id}`, { method: "PATCH", body: { unlock: true } })
+        .then(() => { toast("잠금을 해제했습니다", "check"); return loadAdminUsers(); })
+        .catch(err => { el.disabled = false; toast(err.message || "잠금을 해제하지 못했습니다", "alert"); });
+      break;
+    }
+
     case "mailTest": {
       e.preventDefault();
       if (el.disabled) break;
@@ -343,6 +383,10 @@ document.addEventListener("submit", function (e) {
   if (t.id === "inspForm") { e.preventDefault(); onInspectionSubmit(); return; }
   if (t.id === "issueForm") { e.preventDefault(); onIssueSubmit(); return; }
   if (t.id === "mailToForm") { e.preventDefault(); onMailRecipientSave(); return; }
+  if (t.id === "pwChangeForm") { e.preventDefault(); onPasswordChange(); return; }
+  if (t.id === "adminSearchForm") { e.preventDefault(); onAdminSearch(); return; }
+  if (t.id === "adminImportForm") { e.preventDefault(); onAdminImport(); return; }
+  if (t.id === "adminAddForm") { e.preventDefault(); onAdminAdd(); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -1034,6 +1078,7 @@ function pageMenu() {
       { to: "#/reports", emoji: "📊", t: "보고서", s: "주간·월간 보고" }
     ] },
     { h: "조직·계정", items: [
+      ...(isAdmin() ? [{ to: "#/admin/users", emoji: "👥", t: "계정·직원 관리", s: "일괄 등록·권한·비밀번호" }] : []),
       { to: "#/about", emoji: "👥", t: "그룹소개·구성원", s: `${MEMBERS.length}명 구성원` },
       { to: "#/about/org", emoji: "🏢", t: "조직·교대 체계", s: "2교대 운영" },
       { to: "#/search", emoji: "🔎", t: "통합 검색", s: "문서·구성원" },
@@ -1171,12 +1216,59 @@ async function onMailRecipientSave() {
     if (btn) { btn.disabled = false; btn.textContent = "저장"; }
   }
 }
+function pwChangeCardHtml() {
+  const must = !!(AUTH.user && AUTH.user.mustChangePassword);
+  return `<div class="card me-card" style="margin-top:12px" id="pwCard">
+    <div class="card-h">${icon("lock", "sm")}<h3>비밀번호 변경</h3><span class="more">${must ? badge("초기 비밀번호 사용 중", "warn", true) : badge("안전하게 관리", "neutral", true)}</span></div>
+    <div class="card-b">
+      ${must ? `<div class="mail-warn" style="margin:0 0 10px"><b>초기 비밀번호(사번)로 로그인하셨습니다.</b> 보안을 위해 새 비밀번호로 변경해 주세요.</div>` : ""}
+      <form id="pwChangeForm" class="pw-form" autocomplete="off" novalidate>
+        <div class="fld"><label for="pwCur">현재 비밀번호</label><input class="input" id="pwCur" type="password" autocomplete="current-password" placeholder="지금 쓰는 비밀번호"></div>
+        <div class="fld-row">
+          <div class="fld"><label for="pwNew">새 비밀번호 (4자 이상)</label><input class="input" id="pwNew" type="password" autocomplete="new-password" placeholder="새 비밀번호"></div>
+          <div class="fld"><label for="pwNew2">새 비밀번호 확인</label><input class="input" id="pwNew2" type="password" autocomplete="new-password" placeholder="한 번 더 입력"></div>
+        </div>
+        <div class="form-msg" id="pwMsg"></div>
+        <div class="form-actions"><span class="f-hint">${icon("shieldc", "sm")} 사번(초기 비밀번호)은 새 비밀번호로 쓸 수 없습니다.</span>
+          <button class="btn solid" id="pwBtn" type="submit">${icon("lock", "sm")}비밀번호 변경</button></div>
+      </form>
+    </div>
+  </div>`;
+}
+async function onPasswordChange() {
+  const cur = ($("#pwCur") && $("#pwCur").value) || "";
+  const nw = ($("#pwNew") && $("#pwNew").value) || "";
+  const nw2 = ($("#pwNew2") && $("#pwNew2").value) || "";
+  const msg = $("#pwMsg"), btn = $("#pwBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!cur || !nw) return showErr("현재 비밀번호와 새 비밀번호를 모두 입력해 주세요.");
+  if (nw.length < 4) return showErr("새 비밀번호는 4자 이상이어야 합니다.");
+  if (nw !== nw2) return showErr("새 비밀번호 확인이 일치하지 않습니다.");
+  if (nw === cur) return showErr("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "변경 중…"; }
+  try {
+    const res = await api("/api/me/password", { method: "POST", body: { currentPassword: cur, newPassword: nw } });
+    if (AUTH.user) {
+      AUTH.user.mustChangePassword = false;
+      if (res.user) AUTH.user = Object.assign({}, AUTH.user, res.user);
+    }
+    updatePwBanner();
+    toast("비밀번호를 변경했습니다. 다음 로그인부터 새 비밀번호를 사용하세요.", "check");
+    const { segs } = parseHash();
+    if (segs[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+  } catch (err) {
+    showErr(err.message || "비밀번호를 변경하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("lock", "sm")}비밀번호 변경`; }
+  }
+}
 function pageMe() {
   const u = AUTH.user || {};
   const rows = [
     ["이름", u.name || "-"], ["아이디", u.loginId || "-"], ["사번", u.sabun || "-"],
     ["권한", ROLE_LABEL[u.role] || u.role || "-"],
-    ["소속 / 직책", [u.team, u.position].filter(Boolean).join(" · ") || "-"],
+    ["소속 / 직책", [u.team, u.part, u.shift, u.position].filter(Boolean).join(" · ") || "-"],
     ["내 기기", myDeviceLabel()]
   ];
   return `<div class="page">
@@ -1186,15 +1278,254 @@ function pageMe() {
       <div class="card-b me-top"><span class="me-av">${esc((u.name || "?").slice(0, 1))}</span><div><b>${esc(u.name || "-")}</b><span>${esc(ROLE_LABEL[u.role] || u.role || "")} · ${esc(CFG.site)}</span></div></div>
       <div class="card-b me-rows">${rows.map(([k, v]) => `<div class="me-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("")}</div>
     </div>
+    ${pwChangeCardHtml()}
     ${installCtaHtml()}
     ${mailCardHtml()}
+    ${isAdmin() ? `<div class="card me-card" style="margin-top:12px"><div class="card-b"><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">👥</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
     <div class="card me-actions">
       <button class="btn ghost" type="button" data-act="theme">${icon(state.theme === "dark" ? "sun" : "moon", "sm")}${state.theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}</button>
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
     </div>
-    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.2.0-mobile</p>
+    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.3.0-accounts</p>
   </div>`;
+}
+
+/* ---------- 관리자: 계정·직원 관리 (#/admin/users) ---------- */
+function adminSummaryHtml() {
+  const sm = ADMIN_USERS.summary || {};
+  return [
+    badge(`전체 ${Number(sm.total || 0).toLocaleString()}명`, "neutral"),
+    badge(`활성 ${Number(sm.active || 0).toLocaleString()}`, "ok"),
+    badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}`, sm.inactive ? "bad" : "neutral"),
+    badge(`초기비번 미변경 ${Number(sm.mustChange || 0).toLocaleString()}`, sm.mustChange ? "warn" : "neutral"),
+    badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}`, "info")
+  ].join("");
+}
+function adminTeamOptionsHtml() {
+  const teams = ((ADMIN_USERS.summary && ADMIN_USERS.summary.teams) || []);
+  const cur = ADMIN_USERS.team || "";
+  return `<option value="">전체 팀</option>` + teams.map(t => `<option value="${esc(t.name)}"${t.name === cur ? " selected" : ""}>${esc(t.name)} (${Number(t.count || 0)}명)</option>`).join("");
+}
+function adminFilterOptionsHtml() {
+  const list = [["all", "전체 상태"], ["active", "활성만"], ["inactive", "비활성만"], ["mustChange", "초기비번 미변경"], ["admin", "관리자만"]];
+  return list.map(([v, l]) => `<option value="${v}"${ADMIN_USERS.filter === v ? " selected" : ""}>${l}</option>`).join("");
+}
+function adminImportResHtml() {
+  const r = ADMIN_USERS.importRes;
+  if (!r) return "";
+  if (r.error) return esc(r.error);
+  const parts = [
+    `파일 <b>${esc(r.filename || "")}</b> · 읽은 행 ${Number(r.rows || 0).toLocaleString()}`,
+    `신규 생성 <b>${Number(r.created || 0).toLocaleString()}명</b>`,
+    `정보 업데이트 <b>${Number(r.updated || 0).toLocaleString()}명</b>`,
+    `건너뜀 ${Number(r.skipped || 0).toLocaleString()}명`,
+    `형식 오류 ${Number(r.invalid || 0).toLocaleString()}행`
+  ];
+  let html = `<div>${parts.join(" · ")}</div>`;
+  if (r.skippedList && r.skippedList.length) {
+    html += `<div class="ai-hint">건너뜀 예시: ${r.skippedList.slice(0, 5).map(x => `${esc(x.name || "")}(${esc(x.sabun || "")}) ${esc(x.reason || "")}`).join(" / ")}${r.skipped > 5 ? " …" : ""}</div>`;
+  }
+  if (r.invalidList && r.invalidList.length) {
+    html += `<div class="ai-hint">오류 행 예시: ${r.invalidList.slice(0, 5).map(x => `${Number(x.row || 0)}행 ${esc(x.reason || "")}`).join(" / ")}</div>`;
+  }
+  if (r.created) {
+    html += `<div class="ai-hint">신규 계정은 모두 <b>아이디=사번, 초기 비밀번호=사번</b>으로 만들어졌습니다. 직원이 처음 로그인하면 새 비밀번호로 바꾸도록 안내됩니다.</div>`;
+  }
+  return html;
+}
+function adminUserCardHtml(u) {
+  const self = !!(AUTH.user && Number(u.id) === Number(AUTH.user.id));
+  const tags = [];
+  if (u.role === "superadmin") tags.push(badge("최고관리자", "warn"));
+  else if (u.role === "admin") tags.push(badge("관리자", "info"));
+  if (self) tags.push(badge("나", "neutral", true));
+  if (!u.active) tags.push(badge("비활성", "bad"));
+  if (u.locked) tags.push(badge("잠김", "warn"));
+  if (u.mustChangePassword) tags.push(badge("초기비번 미변경", "warn", true));
+  const meta = [u.team, u.part, u.shift].filter(Boolean).join(" · ");
+  const idLine = `${esc(u.sabun)}${u.loginId && u.loginId !== u.sabun ? ` · 아이디 ${esc(u.loginId)}` : ""}`;
+  const loginLine = u.lastLoginLabel ? `최근 로그인 ${esc(u.lastLoginLabel)}` : "로그인 기록 없음";
+  const acts = [];
+  if (!self) {
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminResetPw" data-id="${u.id}" data-name="${esc(u.name)}">${icon("refresh", "sm")}비번 초기화</button>`);
+  }
+  if (u.role !== "superadmin") {
+    const nextRole = u.role === "admin" ? "user" : "admin";
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminRole" data-id="${u.id}" data-role="${nextRole}" data-name="${esc(u.name)}">${icon("swap", "sm")}${u.role === "admin" ? "일반으로" : "관리자로"}</button>`);
+  }
+  if (!self) {
+    const nextActive = u.active ? "0" : "1";
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminActive" data-id="${u.id}" data-active="${nextActive}" data-name="${esc(u.name)}"${u.active ? " style=\"color:var(--bad)\"" : ""}>${icon(u.active ? "lock" : "checkc", "sm")}${u.active ? "비활성화" : "다시 활성화"}</button>`);
+  }
+  if (u.locked) {
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminUnlock" data-id="${u.id}" data-name="${esc(u.name)}">${icon("checkc", "sm")}잠금 해제</button>`);
+  }
+  return `<article class="card auser${u.active ? "" : " off"}">
+    <div class="auser-top">
+      <span class="auser-av">${esc((u.name || "?").slice(0, 1))}</span>
+      <span class="auser-name">${esc(u.name || "-")}</span>
+      <span class="auser-badges">${tags.join("")}</span>
+    </div>
+    <div class="auser-sub"><span class="mono">${idLine}</span>${meta ? ` · ${esc(meta)}` : ""}</div>
+    <div class="auser-sub">${loginLine}</div>
+    <div class="auser-acts">${acts.join("")}</div>
+  </article>`;
+}
+function adminListHtml() {
+  const s = ADMIN_USERS;
+  if (s.err) return `<div class="card empty">${icon("alert")}<b>${esc(s.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="adminRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
+  if (!s.loaded) return `<div class="card empty">${icon("users")}<b>계정 목록을 불러오는 중…</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!s.items.length) return `<div class="card empty">${icon("users")}<b>조건에 맞는 계정이 없습니다</b><span>검색어나 필터를 바꿔 보세요.</span></div>`;
+  const shown = s.items.slice(0, s.limit);
+  const rest = s.items.length - shown.length;
+  return shown.map(adminUserCardHtml).join("") + (rest > 0 ? `<button type="button" class="btn ghost admin-more" data-act="adminMore">${icon("down", "sm")}더 보기 (남은 ${Number(rest).toLocaleString()}명)</button>` : "");
+}
+function pageAdminUsers() {
+  const s = ADMIN_USERS;
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow"><div class="eyebrow">${icon("users", "sm")}계정 · 직원 관리</div>
+        <h2 class="ptitle">계정 · 직원 관리</h2>
+        <p class="desc">직원 계정을 엑셀·CSV로 한 번에 등록하고, 권한·비밀번호·사용 여부를 관리합니다. 신규 계정은 <b>아이디=사번, 초기 비밀번호=사번</b>으로 만들어지며 첫 로그인 때 본인이 비밀번호를 바꿉니다.</p></div>
+    </div>
+    <div class="admin-sum" id="adminSummary">${adminSummaryHtml()}</div>
+    <form class="card form-card admin-search" id="adminSearchForm" autocomplete="off" novalidate>
+      <input class="input" id="adminQ" type="search" maxlength="40" placeholder="이름·사번·아이디·팀·파트 검색" value="${esc(s.q)}">
+      <select class="select" id="adminTeam" aria-label="팀 필터">${adminTeamOptionsHtml()}</select>
+      <select class="select" id="adminFilter" aria-label="상태 필터">${adminFilterOptionsHtml()}</select>
+      <button class="btn solid sm" type="submit">${icon("search", "sm")}검색</button>
+    </form>
+    <div class="card admin-import" id="adminImportCard">
+      <h3>${icon("file", "sm")}엑셀 · CSV 일괄 등록</h3>
+      <form id="adminImportForm" autocomplete="off" novalidate>
+        <div class="ai-row">
+          <input id="adminImportFile" type="file" accept=".xlsx,.xls,.csv" aria-label="직원 명단 파일">
+          <select class="select" id="adminImportDup" aria-label="중복 사번 처리">
+            <option value="skip">중복 사번: 건너뛰기</option>
+            <option value="update">중복 사번: 정보 업데이트</option>
+          </select>
+          <button class="btn solid sm" type="submit" id="adminImportBtn">${icon("up", "sm")}일괄 등록</button>
+        </div>
+        <div class="ai-hint">사번(사원번호)·성명(이름)·부서(팀)·파트·근무조·권한 컬럼을 자동으로 찾습니다. 근태 엑셀처럼 사원번호가 여러 날 반복돼도 한 명당 계정 하나로 합칩니다. 중복 사번을 “정보 업데이트”로 고르면 이름·부서·파트·근무조만 갱신하고 권한·비밀번호는 그대로 둡니다. <a href="/api/admin/users/import-template.csv" download>샘플 양식 CSV 내려받기</a></div>
+        <div class="ai-res${s.importRes ? " on" : ""}" id="adminImportRes">${adminImportResHtml()}</div>
+      </form>
+    </div>
+    <details class="card admin-add" id="adminAddBox">
+      <summary>${icon("plus", "sm")}직원 개별 추가<span class="more">사번·이름만 넣으면 바로 생성</span></summary>
+      <form id="adminAddForm" autocomplete="off" novalidate>
+        <div class="admin-form-grid">
+          <div class="fld"><label for="auEmpNo">사번 *</label><input class="input" id="auEmpNo" type="text" maxlength="30" placeholder="예: 20261234"></div>
+          <div class="fld"><label for="auName">이름 *</label><input class="input" id="auName" type="text" maxlength="40" placeholder="예: 홍길동"></div>
+          <div class="fld"><label for="auLogin">아이디 (선택)</label><input class="input" id="auLogin" type="text" maxlength="30" placeholder="비우면 사번"></div>
+          <div class="fld"><label for="auTeam">부서(팀)</label><input class="input" id="auTeam" type="text" maxlength="40" placeholder="예: 기흥1팀"></div>
+          <div class="fld"><label for="auPart">파트</label><input class="input" id="auPart" type="text" maxlength="40" placeholder="예: A1"></div>
+          <div class="fld"><label for="auShift">근무조</label><input class="input" id="auShift" type="text" maxlength="40" placeholder="예: 주간 · 교대-A"></div>
+          <div class="fld"><label for="auRole">권한</label><select class="select" id="auRole"><option value="user">일반</option><option value="admin">관리자</option></select></div>
+          <div class="fld"><label for="auPw">초기 비밀번호 (선택)</label><input class="input" id="auPw" type="text" maxlength="72" placeholder="비우면 사번"></div>
+        </div>
+        <div class="form-msg" id="adminAddMsg"></div>
+        <div class="form-actions"><span class="f-hint">${icon("info", "sm")} 초기 비밀번호는 첫 로그인 후 본인이 변경합니다.</span>
+          <button class="btn solid" id="adminAddBtn" type="submit">${icon("plus", "sm")}계정 추가</button></div>
+      </form>
+    </details>
+    <div class="home-sec"><h3>직원 계정</h3><span id="adminTotalLabel">${s.loaded ? `${Number(s.filtered || 0).toLocaleString()}명` : "불러오는 중…"}</span></div>
+    <div class="admin-list" id="adminList">${adminListHtml()}</div>
+  </div>`;
+}
+function paintAdminUsers() {
+  const s = ADMIN_USERS;
+  const sum = $("#adminSummary"); if (sum) sum.innerHTML = adminSummaryHtml();
+  const list = $("#adminList"); if (list) list.innerHTML = adminListHtml();
+  const tl = $("#adminTotalLabel"); if (tl) tl.textContent = s.loaded ? `${Number(s.filtered || 0).toLocaleString()}명` : "불러오는 중…";
+  const ts = $("#adminTeam"); if (ts) { ts.innerHTML = adminTeamOptionsHtml(); ts.value = s.team || ""; }
+  const fs = $("#adminFilter"); if (fs) fs.value = s.filter || "all";
+}
+async function loadAdminUsers() {
+  const s = ADMIN_USERS;
+  if (!isAdmin()) return;
+  s.loading = true; s.err = "";
+  const list = $("#adminList");
+  if (list && !s.loaded) list.innerHTML = `<div class="card empty">${icon("users")}<b>계정 목록을 불러오는 중…</b><span>잠시만 기다려 주세요.</span></div>`;
+  try {
+    const p = new URLSearchParams();
+    if (s.q) p.set("q", s.q);
+    if (s.team) p.set("team", s.team);
+    if (s.filter === "active") p.set("active", "1");
+    else if (s.filter === "inactive") p.set("active", "0");
+    else if (s.filter === "mustChange") p.set("mustChange", "1");
+    else if (s.filter === "admin") p.set("role", "admin");
+    const res = await api("/api/admin/users" + (p.toString() ? "?" + p.toString() : ""));
+    s.items = res.users || [];
+    if (res.summary) s.summary = res.summary;
+    s.total = Number(res.total || 0);
+    s.filtered = res.filtered != null ? Number(res.filtered) : s.items.length;
+    s.loaded = true; s.loading = false; s.err = "";
+    paintAdminUsers();
+  } catch (err) {
+    s.loading = false; s.err = err.message || "계정 목록을 불러오지 못했습니다.";
+    paintAdminUsers();
+  }
+}
+function hydrateAdminUsers() {
+  const teamSel = $("#adminTeam"), filterSel = $("#adminFilter");
+  if (teamSel) teamSel.addEventListener("change", onAdminSearch);
+  if (filterSel) filterSel.addEventListener("change", onAdminSearch);
+  if (!ADMIN_USERS.loading) loadAdminUsers();
+}
+function onAdminSearch() {
+  ADMIN_USERS.q = (($("#adminQ") && $("#adminQ").value) || "").trim();
+  ADMIN_USERS.team = ($("#adminTeam") && $("#adminTeam").value) || "";
+  ADMIN_USERS.filter = ($("#adminFilter") && $("#adminFilter").value) || "all";
+  ADMIN_USERS.limit = 80;
+  loadAdminUsers();
+}
+async function onAdminImport() {
+  const fileEl = $("#adminImportFile"), btn = $("#adminImportBtn"), resEl = $("#adminImportRes");
+  const f = fileEl && fileEl.files && fileEl.files[0];
+  if (!f) { toast("올릴 엑셀(.xlsx) 또는 CSV 파일을 선택해 주세요.", "alert"); return; }
+  const fd = new FormData();
+  fd.append("file", f);
+  fd.append("duplicate", ($("#adminImportDup") && $("#adminImportDup").value) || "skip");
+  if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
+  if (resEl) { resEl.className = "ai-res on"; resEl.textContent = "파일을 읽고 계정을 만드는 중입니다… (750명이면 몇 초 걸릴 수 있습니다)"; }
+  try {
+    const res = await api("/api/admin/users/import", { method: "POST", body: fd });
+    ADMIN_USERS.importRes = res;
+    if (resEl) { resEl.className = "ai-res on"; resEl.innerHTML = adminImportResHtml(); }
+    toast(`신규 ${Number(res.created || 0).toLocaleString()}명 · 업데이트 ${Number(res.updated || 0).toLocaleString()}명`, "check");
+    ADMIN_USERS.limit = 80;
+    await loadAdminUsers();
+  } catch (err) {
+    ADMIN_USERS.importRes = null;
+    if (resEl) { resEl.className = "ai-res on err"; resEl.textContent = err.message || "일괄 등록에 실패했습니다."; }
+    toast(err.message || "일괄 등록에 실패했습니다.", "alert");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("up", "sm")}일괄 등록`; }
+  }
+}
+async function onAdminAdd() {
+  const val = id => (($(`#${id}`) && $(`#${id}`).value) || "").trim();
+  const empNo = val("auEmpNo"), name = val("auName"), username = val("auLogin"), team = val("auTeam"), part = val("auPart"), shift = val("auShift"), role = val("auRole") || "user", pw = ($("#auPw") && $("#auPw").value) || "";
+  const msg = $("#adminAddMsg"), btn = $("#adminAddBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!empNo) return showErr("사번을 입력해 주세요.");
+  if (!name) return showErr("이름을 입력해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "추가 중…"; }
+  try {
+    const body = { empNo, name, username: username || empNo, team, part, shift, role };
+    if (pw) body.initialPassword = pw;
+    const res = await api("/api/admin/users", { method: "POST", body });
+    toast(res.message || `${name} 계정을 추가했습니다.`, "check");
+    ["auEmpNo", "auName", "auLogin", "auTeam", "auPart", "auShift", "auPw"].forEach(id => { const el = $(`#${id}`); if (el) el.value = ""; });
+    ADMIN_USERS.limit = 80;
+    await loadAdminUsers();
+  } catch (err) {
+    showErr(err.message || "계정을 추가하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("plus", "sm")}계정 추가`; }
+  }
 }
 
 /* ---------- 화면 후처리 ---------- */
@@ -1209,6 +1540,7 @@ function titleFor(segs) {
   if (first === "gates") return "게이트 현황 · 휴먼TSS 시설·안전 포털";
   if (first === "me") return "내 계정·설정 · 휴먼TSS 시설·안전 포털";
   if (first === "tbm") return "TBM·교육 · 휴먼TSS 시설·안전 포털";
+  if (first === "admin") return "계정·직원 관리 · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about") {
@@ -1251,6 +1583,8 @@ function hydrate(segs) {
     const f = $("#composeForm");
     if (f) f.addEventListener("submit", onComposeSubmit);
   }
+
+  if (first === "admin" && segs[1] === "users" && isAdmin()) hydrateAdminUsers();
 
   if (first === "shift" && segs[1] === "table" && !SHIFT_CACHE[shiftWeek]) {
     ensureShift(shiftWeek).then(() => {

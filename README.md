@@ -73,6 +73,7 @@ npm install            # 최초 1회
 - 로그인 아이디 또는 **사번**으로 로그인할 수 있습니다.
 - 비밀번호를 5회 잘못 입력하면 해당 계정이 **15분간 잠깁니다**(423 응답). 시간이 지나면 자동 해제됩니다.
 - 계정을 바꾸려면 `seed.js` 의 `ACCOUNTS` 를 고친 뒤 `npm run seed`(DB 초기화) 또는 별도 도구로 해시를 갱신하세요.
+- 운영 중 계정 추가·권한 변경·비번 초기화·퇴사자 비활성화는 관리자 화면 `#/admin/users`(7.9장)에서 합니다.
 - 외부 회원가입 기능은 없습니다(계정 발급은 관리자가 직접).
 
 ## 3. 폴더 구조
@@ -170,6 +171,13 @@ projects/group-portal/
 | GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, toSource, fallbackTo, transport:'https-api'}` — **키 값은 내려주지 않음**. `toSource`: `db`(포털에서 바꾼 주소) / `env`(`DEFAULT_REPORT_EMAIL`) / `default` |
 | PUT | `/api/mail/recipient` | 로그인 | `{email}` — 받는 이메일 주소를 바꿔 `app_settings.report_email` 에 저장(형식 검증, 잘못되면 400 `BAD_EMAIL`/`EMPTY_EMAIL`). 감사로그 `mail.recipient.update` 기록. 저장 즉시 테스트 메일·순회점검·이슈 메일 대상이 바뀜 |
 | POST | `/api/mail/test` | 로그인 | 테스트 메일 발송. 미설정이어도 **200 + `mailStatus:'skipped_not_configured'`** 와 설정 방법 안내 |
+| POST | `/api/me/password` | 로그인 | 본인 비밀번호 변경 `{currentPassword, newPassword}` — 현재 비번 확인, 새 비번 4자 이상·현재/사번과 다름, 다른 기기 세션 종료, 감사로그 `user.password.change` |
+| GET | `/api/admin/users?q=&team=&active=1|0&mustChange=1&role=admin` | 관리자·최고관리자 | 전체 계정 목록(비밀번호 해시 제외) + 요약(전체/활성/비활성/초기비번 미변경/관리자/팀별 인원) |
+| POST | `/api/admin/users` | 관리자·최고관리자 | 개별 직원 추가 `{empNo, name, team?, part?, shift?, role?, username?, initialPassword?}` — 아이디=사번(기본), 초기 비번=사번(기본), `must_change_password=1` |
+| POST | `/api/admin/users/import` | 관리자·최고관리자 | 엑셀(.xlsx/.xls)·CSV 일괄 등록(multipart `file`, `duplicate=skip|update`, 10MB). 사번/사원번호·성명/이름·부서/팀·파트·근무조·권한 컬럼 자동 인식, 사번 반복행은 한 명으로 합침. 신규 계정은 **아이디=사번, 초기 비밀번호=사번, `must_change_password=1`** |
+| PATCH | `/api/admin/users/:id` | 관리자·최고관리자 | `{name?, team?, part?, shift?, position?, role?:'user'|'admin', active?:true|false, unlock?:true}` — 본인 권한 해재·비활성화 불가, 비활성화 시 기존 세션 종료 |
+| POST | `/api/admin/users/:id/reset-password` | 관리자·최고관리자 | 비밀번호를 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료(본인 계정은 불가) |
+| GET | `/api/admin/users/import-template.csv` | 관리자·최고관리자 | 일괄 등록 샘플 CSV 양식 다운로드 |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
 **저장은 메일과 무관하게 항상 먼저 성공**하며, 메일 결과만 정직하게 알려 줍니다.
@@ -182,7 +190,7 @@ projects/group-portal/
 ```
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `user.create`, `user.update`, `user.reset_password`, `user.import`, `user.password.change`, `user.password.change_failed`, `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -196,7 +204,8 @@ projects/group-portal/
 - `patrol_inspections`: id, zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at (사진은 `attachments` + `attachment_blobs`/`uploads` 재활용)
 - `issues`: id, title, description, location, status(open/doing/done), photo_attachment_id, author_id, author_name, author_role, created_at, updated_at, resolved_at, resolved_by, resolved_by_name
 - 세 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
-- `users`: login_id, sabun, name, team, position, role(user/admin/superadmin), status, password_hash(bcrypt), failed_attempts, locked_until, member_id
+- `users`: login_id, sabun, name, team, part, shift, position, role(user/admin/superadmin), status, active(1/0), password_hash(bcrypt), must_change_password(1=초기 비번 사용 중), failed_attempts, locked_until, member_id, created_at, updated_at
+  - 기존 운영 DB(SQLite·PostgreSQL)에는 서버 시작 시 `part`, `shift`, `active`, `must_change_password`, `updated_at` 컬럼을 자동으로 추가(무중단 마이그레이션)
 - `posts`: kind, cat, title, summary, body, author_id, publish_state(draft/published), pinned, work_status, tone, place, occurred_at, period, tags_json, table_json, gantt_json, related_json, views, published_at, created_at, updated_at
 - `post_reads`: post_id + user_id + read_at (사용자별 확인 기록)
 - `attachments`: post_id, filename, stored_name, ext, size_bytes, is_demo, uploaded_by
@@ -333,7 +342,28 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 > 참고: 설계안 9장대로, 이 포털에 고객사 시설정보·출입기록·CCTV·순찰경로를 올리기 전에 **고객사와의 보안서약·계약 및
 > 회사 보안담당 승인**이 먼저입니다. 이 문서는 법률 자문이 아닙니다.
 
+## 7.9 사번 일괄등록 · 계정 관리 (2026-12-18)
+
+750명 규모 운영을 위해 **아이디=사번, 초기 비밀번호=사번**으로 계정을 한 번에 만들고, 첫 로그인 때 본인이 새 비밀번호로 바꾸는 흐름입니다.
+
+- **관리자 화면 `#/admin/users`** (관리자에게만 노출 — 전체메뉴 `계정·직원 관리`, 내 계정 `#/me` 바로가기)
+  - 엑셀(`.xlsx`)·CSV 일괄 등록: 파일을 고르고 `중복 사번: 건너뛰기 / 정보 업데이트`를 선택 → 등록 결과(신규·업데이트·건너뜀·형식 오류) 표시. **샘플 양식 CSV 다운로드** 버튼 제공.
+  - 자동 인식 컬럼: `사번/사원번호/사번·아이디`, `성명/이름`, `부서/팀`, `파트`, `근무조`, `권한`, `직책`. 실제 근태 엑셀(`PAMESR01600…`: 사원번호·성명·부서·근무조)과 일반 양식 모두 처리하며, **사원번호가 여러 날 반복돼도 한 명당 계정 하나**로 합칩니다. `부서`가 `기흥2_D1` 처럼 팀_파트로 되어 있으면 팀 `기흥2` · 파트 `D1`로 나눕니다. 총계·합계·머리글 반복 행은 건너뜁니다.
+  - 개별 추가(사번·이름만 넣으면 생성), 검색(이름·사번·아이디·팀·파트), 팀/상태 필터, 직원별 **비번 초기화 · 권한 전환(관리자↔일반) · 비활성화/다시 활성화 · 잠금 해제** 버튼.
+  - 본인 계정의 관리자 권한 해제·비활성화·비번 초기화는 서버에서 거부됩니다.
+- **초기 비밀번호 사용 계정**: 로그인하면 상단에 `초기 비밀번호(사번)로 로그인하셨습니다. 보안을 위해 새 비밀번호로 변경해 주세요.` 배너가 뜨고 `#/me`의 **비밀번호 변경** 카드로 바로 이동합니다. 바꾸면 배너가 사라집니다.
+- **비활성화(퇴사자·사용 중지)**: `active=0`/`status='disabled'` → 로그인 403(`ACCOUNT_DISABLED`, "비활성화된 계정입니다. 관리자에게 문의하세요.")이고 기존 세션도 즉시 거부·삭제됩니다.
+- **비밀번호 초기화**: 관리자가 버튼 한 번으로 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료.
+- **본인 비밀번호 변경**: 현재 비번 확인 → 새 비번 4자 이상, 현재 비번·사번과 다르게 → bcrypt(cost 10) 저장, 다른 기기 세션 종료, 감사로그 기록.
+- **파서는 외부 패키지 없이 내장 모듈만 사용**(`user-import.js`): `.xlsx` 는 ZIP(zlib) 안 `sharedStrings.xml`·시트 XML을 직접 읽고, `.csv` 는 UTF-8/EUC-KR·따옴표를 처리합니다. **구형 바이너리 `.xls` 는 직접 읽지 않으며** 엑셀에서 `.xlsx` 또는 `.csv`로 저장해 올리라는 안내를 냅니다(HTML 표로 저장된 `.xls`는 읽음).
+- **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
+
 ## 10. 변경 이력
+
+- 2026-12-18: **사번 일괄등록 · 계정 관리** — `users` 컬럼 추가(`part`, `shift`, `active`, `must_change_password`, `updated_at`, 기존 DB 무중단 자동 마이그레이션),
+  `POST /api/me/password`, `GET/POST /api/admin/users`, `POST /api/admin/users/import`, `PATCH /api/admin/users/:id`, `POST /api/admin/users/:id/reset-password`, `GET /api/admin/users/import-template.csv`,
+  외부 의존성 없는 엑셀(.xlsx)·CSV 파서 `user-import.js`, `#/admin/users` 관리자 화면(검색·필터·일괄 등록·개별 추가·비번 초기화·권한 전환·비활성화/잠금 해제),
+  `#/me` 비밀번호 변경 카드와 초기 비밀번호 배너, SW 캐시 `htss-portal-v5`. `npm test` API 109 + 라우트 43 + 메일 40, `npm run test:pg` 전체 PASS, 360×800 Playwright 오버플로 0건.
 
 - 2026-12-18: **받는 이메일 주소 직접 변경** — `app_settings` 테이블(`getSetting`/`setSetting`, SQLite·PostgreSQL 자동 생성),
   `PUT /api/mail/recipient`(형식 검증 + 감사로그 `mail.recipient.update`), `#/me` 메일 카드에 받는 이메일 입력·저장,

@@ -6,6 +6,7 @@ set -u
 BASE="${BASE:-http://127.0.0.1:3100}"
 WORK="${WORK:-$(mktemp -d)}"
 mkdir -p "$WORK"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PASS=0; FAIL=0
 
 ok()  { PASS=$((PASS+1)); echo "PASS | $1 | $2"; }
@@ -487,6 +488,174 @@ print('yes' if rows and rows[0].get('target')=='soft8111@naver.com' and rows[0].
 PY
 )
 check "11-15" "yes" "$mail_put_audit" "감사로그 mail.recipient.update 기록(변경자·새 주소)"
+
+echo "=== [12] 계정 관리 — 사번 일괄등록 · 개별 추가 · 권한/비활성 · 비번 초기화 · 본인 비번 변경 ==="
+# 12-1 관리자 전용 접근 제어
+c_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/admin/users")
+c_user=$(curl -s -o "$WORK/adm_forbidden.json" -w "%{http_code}" -b "$NA" "$BASE/api/admin/users")
+c_user_code=$(jget "$WORK/adm_forbidden.json" "d.get('code','')")
+check "12-1" "401|403|FORBIDDEN" "$c_unauth|$c_user|$c_user_code" "비로그인 401 · 일반 계정 관리자 API 403"
+
+# 12-2 전체 계정 목록 (비밀번호 해시 미노출)
+c_adm=$(curl -s -o "$WORK/adm_list1.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/users")
+list_chk=$(python3 - "$WORK/adm_list1.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+users=d.get('users',[])
+leak=any(('password_hash' in u or 'passwordHash' in u) for u in users)
+has=all(k in d for k in ('users','summary','total','filtered'))
+print(f"{len(users)}|{d.get('total')}|{'noleak' if not leak else 'LEAK'}|{'shape' if has else 'bad'}")
+PY
+)
+check "12-2" "200|noleak|shape" "$c_adm|$(echo "$list_chk" | awk -F'|' '{print $3"|"$4}')" "관리자 계정 목록 200 · 비밀번호 해시 미노출 · 전체 $(echo "$list_chk" | awk -F'|' '{print $2}')명"
+
+# 12-3 개별 직원 추가 — 아이디=사번, 초기 비번=사번, must_change_password=1
+c_new=$(curl -s -o "$WORK/adm_new.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" \
+  -d '{"empNo":"20261234","name":"검증직원","team":"기흥1팀","part":"A1","shift":"주간","role":"user"}' "$BASE/api/admin/users")
+NEWID=$(jget "$WORK/adm_new.json" "d['user']['id']")
+new_line=$(python3 - "$WORK/adm_new.json" <<'PY'
+import json,sys
+u=json.load(open(sys.argv[1],encoding='utf-8')).get('user',{})
+print('|'.join([str(u.get('loginId')),str(u.get('sabun')),json.dumps(u.get('mustChangePassword')),json.dumps(u.get('active')),str(u.get('role'))]))
+PY
+)
+check "12-3" "201|20261234|20261234|true|true|user" "$c_new|$new_line" "개별 계정 추가(id=$NEWID) — 아이디=사번, 초기비번=사번, mustChangePassword=true"
+
+c_newlogin=$(curl -s -o "$WORK/adm_newlogin.json" -w "%{http_code}" -c "$WORK/new.jar" -H "Content-Type: application/json" \
+  -d '{"id":"20261234","pw":"20261234","keep":false}' "$BASE/api/login")
+check "12-3b" "200|true" "$c_newlogin|$(jget "$WORK/adm_newlogin.json" "d['user']['mustChangePassword']")" "신규 계정 사번/사번으로 로그인 200 · 초기비번 플래그 유지"
+
+# 12-4 검증(중복·권한·이름)
+c_dup=$(curl -s -o "$WORK/adm_dup.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261234","name":"중복"}' "$BASE/api/admin/users")
+c_badrole=$(curl -s -o "$WORK/adm_badrole.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261299","name":"권한오류","role":"superadmin"}' "$BASE/api/admin/users")
+c_noname=$(curl -s -o "$WORK/adm_noname.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261298"}' "$BASE/api/admin/users")
+check "12-4" "409|DUPLICATE_USER|400|BAD_ROLE|400|EMPTY_NAME" "$c_dup|$(jget "$WORK/adm_dup.json" "d.get('code','')")|$c_badrole|$(jget "$WORK/adm_badrole.json" "d.get('code','')")|$c_noname|$(jget "$WORK/adm_noname.json" "d.get('code','')")" "중복 사번 409 · 허용되지 않는 권한 400 · 이름 누락 400"
+
+# 12-5 본인 비밀번호 변경
+c_pw_bad=$(curl -s -o "$WORK/pw_bad.json" -w "%{http_code}" -b "$WORK/new.jar" -H "Content-Type: application/json" -d '{"currentPassword":"wrongpw","newPassword":"newpass2026"}' "$BASE/api/me/password")
+c_pw_short=$(curl -s -o "$WORK/pw_short.json" -w "%{http_code}" -b "$WORK/new.jar" -H "Content-Type: application/json" -d '{"currentPassword":"20261234","newPassword":"123"}' "$BASE/api/me/password")
+c_pw_same=$(curl -s -o "$WORK/pw_same.json" -w "%{http_code}" -b "$WORK/new.jar" -H "Content-Type: application/json" -d '{"currentPassword":"20261234","newPassword":"20261234"}' "$BASE/api/me/password")
+check "12-5" "400|BAD_CURRENT_PASSWORD|400|WEAK_PASSWORD|400" "$c_pw_bad|$(jget "$WORK/pw_bad.json" "d.get('code','')")|$c_pw_short|$(jget "$WORK/pw_short.json" "d.get('code','')")|$c_pw_same" "현재 비번 불일치 400 · 짧은 새 비번 400 · 현재와 같은 비번 400"
+c_pw_ok=$(curl -s -o "$WORK/pw_ok.json" -w "%{http_code}" -b "$WORK/new.jar" -H "Content-Type: application/json" -d '{"currentPassword":"20261234","newPassword":"newpass2026"}' "$BASE/api/me/password")
+check "12-5b" "200|false" "$c_pw_ok|$(jget "$WORK/pw_ok.json" "d['user']['mustChangePassword']")" "본인 비밀번호 변경 200 · mustChangePassword 해제"
+c_old=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d '{"id":"20261234","pw":"20261234"}' "$BASE/api/login")
+c_newpw=$(curl -s -o "$WORK/pw_login.json" -w "%{http_code}" -c "$WORK/new2.jar" -H "Content-Type: application/json" -d '{"id":"20261234","pw":"newpass2026"}' "$BASE/api/login")
+check "12-5c" "401|200|false" "$c_old|$c_newpw|$(jget "$WORK/pw_login.json" "d['user']['mustChangePassword']")" "이전 비번 401 · 새 비번 로그인 200 · 초기비번 플래그 해제"
+c_pw_sabun=$(curl -s -o "$WORK/pw_sabun.json" -w "%{http_code}" -b "$WORK/new2.jar" -H "Content-Type: application/json" -d '{"currentPassword":"newpass2026","newPassword":"20261234"}' "$BASE/api/me/password")
+check "12-5d" "400|INITIAL_PASSWORD_FORBIDDEN" "$c_pw_sabun|$(jget "$WORK/pw_sabun.json" "d.get('code','')")" "사번(초기 비밀번호)으로 되돌리기 거부"
+
+# 12-6 관리자 수정 — 정보·권한 변경 및 필터 검색
+c_patch=$(curl -s -o "$WORK/adm_patch.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" \
+  -d '{"name":"검증직원수정","team":"기흥2팀","part":"B2","shift":"교대-B"}' "$BASE/api/admin/users/$NEWID")
+p_line=$(python3 - "$WORK/adm_patch.json" <<'PY'
+import json,sys
+u=json.load(open(sys.argv[1],encoding='utf-8')).get('user',{})
+print('|'.join([str(u.get('name')),str(u.get('team')),str(u.get('part')),str(u.get('shift'))]))
+PY
+)
+check "12-6" "200|검증직원수정|기흥2팀|B2|교대-B" "$c_patch|$p_line" "관리자 정보 수정 PATCH (이름·팀·파트·근무조)"
+c_role=$(curl -s -o "$WORK/adm_role.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"role":"admin"}' "$BASE/api/admin/users/$NEWID")
+check "12-6b" "200|admin" "$c_role|$(jget "$WORK/adm_role.json" "d['user']['role']")" "권한 일반→관리자 전환"
+curl -s -o /dev/null -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"role":"user"}' "$BASE/api/admin/users/$NEWID"
+q_found=$(curl -s -b "$A" --get --data-urlencode "q=20261234" "$BASE/api/admin/users" | python3 -c "import json,sys; d=json.load(sys.stdin); u=[x for x in d.get('users',[]) if x['sabun']=='20261234']; print((str(len(u))+'|'+str(d.get('filtered'))+'|'+str(u[0]['role']) if u else '0|0|none'))")
+check "12-6c" "1|1|user" "$q_found" "검색(q=20261234) 결과 1건 · 다시 일반 권한"
+
+# 12-7 본인 자신의 권한 해제·비활성화·비번 초기화 방지
+AID=$(jget "$WORK/login_a.json" "d['user']['id']")
+c_self_role=$(curl -s -o "$WORK/adm_self_role.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"role":"user"}' "$BASE/api/admin/users/$AID")
+c_self_off=$(curl -s -o "$WORK/adm_self_off.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"active":false}' "$BASE/api/admin/users/$AID")
+c_self_reset=$(curl -s -o "$WORK/adm_self_reset.json" -w "%{http_code}" -b "$A" -X POST "$BASE/api/admin/users/$AID/reset-password")
+check "12-7" "400|SELF_DEMOTION|400|SELF_DEACTIVATE|400|SELF_RESET" "$c_self_role|$(jget "$WORK/adm_self_role.json" "d.get('code','')")|$c_self_off|$(jget "$WORK/adm_self_off.json" "d.get('code','')")|$c_self_reset|$(jget "$WORK/adm_self_reset.json" "d.get('code','')")" "본인 관리자 권한 해제·비활성화·비번 초기화 모두 거부"
+
+# 12-8 비밀번호 초기화 → 사번으로 로그인 가능 + 기존 세션·초기비번 플래그
+curl -s -o /dev/null -H "Content-Type: application/json" -d '{"id":"20261234","pw":"newpass2026"}' -c "$WORK/rst_before.jar" "$BASE/api/login"
+c_reset=$(curl -s -o "$WORK/adm_reset.json" -w "%{http_code}" -b "$A" -X POST "$BASE/api/admin/users/$NEWID/reset-password")
+c_rst_me=$(curl -s -o /dev/null -w "%{http_code}" -b "$WORK/rst_before.jar" "$BASE/api/me")
+c_rst_login=$(curl -s -o "$WORK/rst_login.json" -w "%{http_code}" -c "$WORK/new.jar" -H "Content-Type: application/json" -d '{"id":"20261234","pw":"20261234"}' "$BASE/api/login")
+check "12-8" "200|20261234|true|401|200|true" "$c_reset|$(jget "$WORK/adm_reset.json" "d['tempPassword']")|$(jget "$WORK/adm_reset.json" "d['user']['mustChangePassword']")|$c_rst_me|$c_rst_login|$(jget "$WORK/rst_login.json" "d['user']['mustChangePassword']")" "비번 초기화 → 사번 로그인 200 · 기존 세션 401 · 초기비번 플래그 재설정"
+
+# 12-9 비활성화 → 로그인 403 + 기존 세션 거부 → 다시 활성화
+c_deact=$(curl -s -o "$WORK/adm_deact.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"active":false}' "$BASE/api/admin/users/$NEWID")
+c_deact_login=$(curl -s -o "$WORK/deact_login.json" -w "%{http_code}" -H "Content-Type: application/json" -d '{"id":"20261234","pw":"20261234"}' "$BASE/api/login")
+c_deact_me=$(curl -s -o /dev/null -w "%{http_code}" -b "$WORK/new.jar" "$BASE/api/me")
+deact_msg=$(jget "$WORK/deact_login.json" "d.get('error','')")
+deact_code=$(jget "$WORK/deact_login.json" "d.get('code','')")
+check "12-9" "200|false|403|ACCOUNT_DISABLED|401" "$c_deact|$(jget "$WORK/adm_deact.json" "d['user']['active']")|$c_deact_login|$deact_code|$c_deact_me" "비활성화 → 로그인 403(ACCOUNT_DISABLED) · 기존 세션 401 · ${deact_msg}"
+c_react=$(curl -s -o "$WORK/adm_react.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"active":true}' "$BASE/api/admin/users/$NEWID")
+c_react_login=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d '{"id":"20261234","pw":"20261234"}' "$BASE/api/login")
+check "12-9b" "200|true|200" "$c_react|$(jget "$WORK/adm_react.json" "d['user']['active']")|$c_react_login" "다시 활성화 → 로그인 200"
+
+# 12-10 CSV 일괄 등록 — 중복 건너뛰기 / 정보 업데이트
+cat > "$WORK/accounts.csv" <<'CSV'
+사번,성명,부서,파트,근무조,권한
+20269301,"일괄가",기흥1팀,A1,교대-A,일반
+20269302,일괄나,기흥2팀,B1,주간,관리자
+20261234,검증직원CSV,기흥3팀,C1,교대-C,일반
+CSV
+c_imp1=$(curl -s -o "$WORK/imp_csv1.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/accounts.csv;filename=직원명단.csv" -F "duplicate=skip" "$BASE/api/admin/users/import")
+imp1=$(python3 - "$WORK/imp_csv1.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+print('|'.join(str(d.get(k)) for k in ('created','updated','skipped','rows','unique')))
+PY
+)
+check "12-10" "200|2|0|1|3|3" "$c_imp1|$imp1" "CSV 일괄 등록(건너뛰기) — 신규 2 · 건너뜀 1(중복)"
+c_imp_login=$(curl -s -o "$WORK/imp_login.json" -w "%{http_code}" -H "Content-Type: application/json" -d '{"id":"20269301","pw":"20269301"}' "$BASE/api/login")
+check "12-10b" "200|true|일괄가" "$c_imp_login|$(jget "$WORK/imp_login.json" "d['user']['mustChangePassword']")|$(jget "$WORK/imp_login.json" "d['user']['name']")" "일괄 등록 계정은 아이디=사번·비번=사번으로 로그인 200"
+role_admin=$(curl -s -b "$A" --get --data-urlencode "q=20269302" "$BASE/api/admin/users" | python3 -c "import json,sys; d=json.load(sys.stdin); u=[x for x in d['users'] if x['sabun']=='20269302']; print(u[0]['role'] if u else 'none')")
+check "12-10c" "admin" "$role_admin" "CSV 권한 컬럼 '관리자' → role=admin 반영"
+c_imp2=$(curl -s -o "$WORK/imp_csv2.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/accounts.csv;filename=직원명단.csv" -F "duplicate=update" "$BASE/api/admin/users/import")
+imp2=$(python3 - "$WORK/imp_csv2.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+print('|'.join(str(d.get(k)) for k in ('created','updated','skipped')))
+PY
+)
+check "12-10d" "200|0|1|2" "$c_imp2|$imp2" "CSV 재등록(중복=정보 업데이트) — 기존 1명만 갱신 · 나머지 변경 없음"
+upd_team=$(curl -s -b "$A" --get --data-urlencode "q=20261234" "$BASE/api/admin/users" | python3 -c "import json,sys; d=json.load(sys.stdin); u=[x for x in d['users'] if x['sabun']=='20261234']; print('|'.join([u[0]['name'],u[0]['team'],u[0]['part'],u[0]['shift']]) if u else 'none')")
+check "12-10e" "검증직원CSV|기흥3팀|C1|교대-C" "$upd_team" "기존 계정 정보 업데이트 반영(이름·팀·파트·근무조)"
+
+# 12-11 엑셀(.xlsx) 일괄 등록 — 근태 엑셀처럼 사번이 반복돼도 한 명당 하나로 합침
+c_imp3=$(curl -s -o "$WORK/imp_xlsx1.json" -w "%{http_code}" -b "$A" -F "file=@$HERE/fixtures/accounts-attendance.xlsx;filename=근태샘플.xlsx" -F "duplicate=skip" "$BASE/api/admin/users/import")
+imp3=$(python3 - "$WORK/imp_xlsx1.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+print('|'.join(str(d.get(k)) for k in ('created','updated','skipped','rows','unique','invalid')))
+PY
+)
+check "12-11" "200|3|0|0|5|3|0" "$c_imp3|$imp3" "근태형 .xlsx(반복 5행 + 총계 1행) → 신규 3명 · 총계/중복행 정리"
+xlsx_acc=$(curl -s -b "$A" --get --data-urlencode "q=20269101" "$BASE/api/admin/users" | python3 -c "import json,sys; d=json.load(sys.stdin); u=[x for x in d['users'] if x['sabun']=='20269101']; print('|'.join([u[0]['name'],u[0]['team'],u[0]['part'],u[0]['shift']]) if u else 'none')")
+check "12-11b" "테스트가|기흥2|D1|교대-B" "$xlsx_acc" "부서 '기흥2_D1' → 팀 기흥2 · 파트 D1 자동 분리"
+c_imp4=$(curl -s -o "$WORK/imp_xlsx2.json" -w "%{http_code}" -b "$A" -F "file=@$HERE/fixtures/accounts-general.xlsx;filename=일반양식.xlsx" -F "duplicate=skip" "$BASE/api/admin/users/import")
+check "12-11c" "200|3" "$c_imp4|$(jget "$WORK/imp_xlsx2.json" "d['created']")" "일반 양식 .xlsx(사번·성명·부서·파트·근무조·권한) 신규 3명"
+
+# 12-12 잘못된 파일·권한 거부 · 샘플 양식 CSV 다운로드
+printf 'MZ fake exe' > "$WORK/bad.exe"
+printf 'not an excel file' > "$WORK/bad.xlsx"
+printf '사번,성명\n' > "$WORK/empty.csv"
+c_bad_ext=$(curl -s -o "$WORK/imp_badext.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/bad.exe" "$BASE/api/admin/users/import")
+c_bad_xlsx=$(curl -s -o "$WORK/imp_badxlsx.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/bad.xlsx" "$BASE/api/admin/users/import")
+c_empty_csv=$(curl -s -o "$WORK/imp_empty.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/empty.csv" "$BASE/api/admin/users/import")
+c_nonadmin_imp=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -F "file=@$WORK/accounts.csv" "$BASE/api/admin/users/import")
+check "12-12" "400|EXT_NOT_ALLOWED|400|BAD_IMPORT_FILE|400|BAD_IMPORT_FILE|403" "$c_bad_ext|$(jget "$WORK/imp_badext.json" "d.get('code','')")|$c_bad_xlsx|$(jget "$WORK/imp_badxlsx.json" "d.get('code','')")|$c_empty_csv|$(jget "$WORK/imp_empty.json" "d.get('code','')")|$c_nonadmin_imp" "허용 외 확장자 400 · 깨진 엑셀 400 · 빈 CSV 400 · 일반 계정 403"
+c_tpl=$(curl -s -D "$WORK/tpl.headers" -o "$WORK/tpl.csv" -w "%{http_code}" -b "$A" "$BASE/api/admin/users/import-template.csv")
+tpl_ct=$(grep -i '^content-type:' "$WORK/tpl.headers" | tr -d '\r' | grep -c 'text/csv')
+tpl_head=$(grep -c '사번,성명,부서,파트,근무조,권한' "$WORK/tpl.csv")
+c_tpl_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" "$BASE/api/admin/users/import-template.csv")
+check "12-12b" "200|1|1|403" "$c_tpl|$tpl_ct|$tpl_head|$c_tpl_user" "샘플 양식 CSV 다운로드(관리자 200 · text/csv · 머리글 포함 · 일반 계정 403)"
+
+# 12-13 감사로그 기록 확인
+curl -s -b "$A" "$BASE/api/audit?limit=500" -o "$WORK/audit_accounts.json"
+acc_audit=$(python3 - "$WORK/audit_accounts.json" <<'PY'
+import json,sys,collections
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+c=collections.Counter(x['action'] for x in d.get('logs',[]))
+need=['user.create','user.update','user.reset_password','user.import','user.password.change']
+missing=[a for a in need if c.get(a,0)==0]
+print(('OK' if not missing else 'MISSING:'+','.join(missing))+' '+' '.join(f"{k}={c[k]}" for k in need))
+PY
+)
+check "12-13" "OK" "$(echo "$acc_audit" | awk '{print $1}')" "감사로그 user.create/update/reset_password/import/password.change — $(echo "$acc_audit" | cut -d' ' -f2-)"
 
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"

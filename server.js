@@ -17,6 +17,7 @@ const multer = require('multer');
 const bcrypt = require('bcrypt');
 const db = require('./db');
 const mailer = require('./mailer');
+const { parseImportFile } = require('./user-import');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 
 /* ------------------------------------------------------------------ .env */
@@ -288,10 +289,37 @@ function parseCookies(req) {
   return out;
 }
 function publicUser(u) {
+  const must = u.mustChangePassword !== undefined ? !!u.mustChangePassword : !!Number(u.must_change_password);
   return {
-    id: u.id, loginId: u.login_id, sabun: u.sabun, name: u.name, team: u.team,
-    position: u.position, role: u.role, memberId: u.member_id
+    id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name, team: u.team || '',
+    part: u.part || '', shift: u.shift || '', position: u.position || '', role: u.role, memberId: u.member_id,
+    mustChangePassword: must
   };
+}
+// 관리자 화면용 계정 표현 — 비밀번호 해시는 절대 넣지 않는다.
+function adminUserView(r) {
+  const now = nowIso();
+  const locked = !!(r.locked_until && r.locked_until > now);
+  return {
+    id: Number(r.id), loginId: r.login_id, sabun: r.sabun, name: r.name,
+    team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '',
+    role: r.role, active: r.status !== 'disabled' && Number(r.active) !== 0,
+    mustChangePassword: Number(r.must_change_password) === 1,
+    locked, failedAttempts: Number(r.failed_attempts || 0),
+    lastLoginAt: r.last_login_at || null, lastLoginLabel: r.last_login_at ? kstShort(r.last_login_at) : null,
+    createdAt: r.created_at || null, updatedAt: r.updated_at || null
+  };
+}
+function cleanUserField(v, max = 60) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+const VALID_LOGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/;
+const MIN_PASSWORD_LEN = 4;
+const MAX_PASSWORD_BYTES = 72; // bcrypt 는 72바이트까지만 사용한다
+function parseBoolFlag(v) {
+  if (v === true || v === 1 || v === '1' || v === 'true' || v === 'on') return true;
+  if (v === false || v === 0 || v === '0' || v === 'false' || v === 'off') return false;
+  return null;
 }
 const ROLE_LABEL = { user: '일반', admin: '관리자', superadmin: '최고관리자' };
 const isAdmin = u => !!u && (u.role === 'admin' || u.role === 'superadmin');
@@ -327,11 +355,13 @@ app.use(async (req, res, next) => {
     const token = parseCookies(req).gp_sid;
     if (token) {
       const s = await db.findSession(token);
-      if (s && s.expires_at > nowIso() && s.status === 'active') {
+      // 비활성(active=0)으로 바뀐 계정의 기존 세션도 즉시 거부한다.
+      if (s && s.expires_at > nowIso() && s.status === 'active' && Number(s.active) !== 0) {
         req.sid = token;
         req.user = {
           id: s.user_id, login_id: s.login_id, sabun: s.sabun, name: s.name,
-          team: s.team, position: s.position, role: s.role, member_id: s.member_id
+          team: s.team, part: s.part || '', shift: s.shift || '', position: s.position, role: s.role,
+          member_id: s.member_id, must_change_password: s.must_change_password
         };
       }
     }
@@ -375,9 +405,9 @@ app.post('/api/login', async (req, res) => {
     await audit(req, 'auth.login_failed', loginId, '없는 계정', null);
     return err(res, 401, '아이디 또는 비밀번호가 올바르지 않습니다.', 'BAD_CREDENTIALS');
   }
-  if (u.status === 'disabled') {
+  if (u.status === 'disabled' || Number(u.active) === 0) {
     await audit(req, 'auth.login_failed', loginId, '비활성 계정', { id: u.id, login_id: u.login_id });
-    return err(res, 403, '사용이 중지된 계정입니다. 관리자에게 문의해 주세요.', 'ACCOUNT_DISABLED');
+    return err(res, 403, '비활성화된 계정입니다. 관리자에게 문의하세요.', 'ACCOUNT_DISABLED');
   }
   const now = new Date();
   let attempts = u.failed_attempts || 0;
@@ -642,6 +672,20 @@ const uploadPhotoMemory = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
   fileFilter: photoFilter
+});
+// 직원 계정 일괄 등록(엑셀·CSV): 어느 DB 모드에서도 메모리로 받아 바로 파싱한다.
+const uploadImportMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(decodeName(file.originalname)).toLowerCase();
+    if (!['.xlsx', '.xls', '.csv'].includes(ext)) {
+      const e = new Error('엑셀(.xlsx/.xls) 또는 CSV(.csv) 파일만 올릴 수 있습니다.');
+      e.code = 'EXT_NOT_ALLOWED';
+      return cb(e);
+    }
+    cb(null, true);
+  }
 });
 function uploadFilter(req, file, cb) {
   const ext = path.extname(decodeName(file.originalname)).toLowerCase();
@@ -1017,6 +1061,278 @@ app.post('/api/mail/test', requireAuth, async (req, res) => {
     message: result.status === mailer.STATUS.SENT
       ? `${result.to} 로 테스트 메일을 보냈습니다. 받은편지함(스팸함 포함)을 확인해 주세요.`
       : (result.error || '테스트 메일을 보내지 못했습니다.')
+  });
+});
+
+/* ============================================================================
+   계정 관리 — 본인 비밀번호 변경 · 관리자 개별/일괄 계정 관리
+   - 아이디=사번, 초기 비밀번호=사번, must_change_password=1 로 계정을 만들고
+     첫 로그인 때 본인이 새 비밀번호로 바꾸게 한다.
+   - 관리자 기능은 requireAdmin, 모든 변경은 audit_logs 에 남긴다.
+   ========================================================================== */
+
+// 본인 비밀번호 변경 (로그인한 누구나)
+app.post('/api/me/password', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const currentPassword = body.currentPassword !== undefined ? String(body.currentPassword)
+    : (body.current !== undefined ? String(body.current) : (body.oldPassword !== undefined ? String(body.oldPassword) : ''));
+  const rawNew = body.newPassword !== undefined ? body.newPassword : (body.new !== undefined ? body.new : body.password);
+  const newPassword = rawNew === undefined || rawNew === null ? '' : String(rawNew);
+  if (!currentPassword || !newPassword) return err(res, 400, '현재 비밀번호와 새 비밀번호를 모두 입력해 주세요.', 'EMPTY_PASSWORD');
+  const u = await db.findUserById(req.user.id);
+  if (!u) return err(res, 401, '로그인이 필요합니다. 다시 로그인해 주세요.', 'UNAUTHENTICATED');
+  if (!bcrypt.compareSync(currentPassword, u.password_hash || '')) {
+    await audit(req, 'user.password.change_failed', u.login_id, { reason: '현재 비밀번호 불일치' });
+    return err(res, 400, '현재 비밀번호가 올바르지 않습니다.', 'BAD_CURRENT_PASSWORD');
+  }
+  if (newPassword.length < MIN_PASSWORD_LEN) return err(res, 400, `새 비밀번호는 ${MIN_PASSWORD_LEN}자 이상이어야 합니다.`, 'WEAK_PASSWORD');
+  if (Buffer.byteLength(newPassword, 'utf8') > MAX_PASSWORD_BYTES) return err(res, 400, '새 비밀번호는 72바이트 이하로 입력해 주세요.', 'TOO_LONG_PASSWORD');
+  if (newPassword === currentPassword) return err(res, 400, '현재 비밀번호와 다른 비밀번호를 입력해 주세요.', 'SAME_PASSWORD');
+  if (newPassword === String(u.sabun) || newPassword === String(u.login_id)) {
+    return err(res, 400, '사번(초기 비밀번호)은 새 비밀번호로 사용할 수 없습니다.', 'INITIAL_PASSWORD_FORBIDDEN');
+  }
+  const now = nowIso();
+  await db.setUserPassword(u.id, bcrypt.hashSync(newPassword, 10), 0, now);
+  if (req.sid) await db.deleteOtherUserSessions(u.id, req.sid); // 다른 기기에 남은 세션은 끊는다
+  await audit(req, 'user.password.change', u.login_id, { by: 'self', otherSessionsRevoked: true });
+  res.json({
+    ok: true, user: publicUser({ ...u, must_change_password: 0 }),
+    message: '비밀번호를 변경했습니다. 다음 로그인부터 새 비밀번호를 사용하세요.'
+  });
+});
+
+// 전체 계정 목록 + 요약(팀 필터·상태 필터용)
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const team = String(req.query.team || '').trim();
+  const activeRaw = req.query.active;
+  let active;
+  if (activeRaw === '1' || activeRaw === 'true') active = true;
+  else if (activeRaw === '0' || activeRaw === 'false') active = false;
+  const mustChange = req.query.mustChange === '1' || req.query.mustChange === 'true' || req.query.mustChange === 'must';
+  const role = req.query.role === 'admin' ? 'admin' : undefined;
+  const rows = await db.listUsers({ q, team, active, mustChange, role });
+  const summary = await db.usersSummary();
+  res.json({ ok: true, users: rows.map(adminUserView), filtered: rows.length, total: summary.total, summary });
+});
+
+// 샘플 양식 CSV 다운로드
+app.get('/api/admin/users/import-template.csv', requireAdmin, (req, res) => {
+  const csv = '\uFEFF사번,성명,부서,파트,근무조,권한\r\n20260001,홍길동,기흥1팀,A1,교대-A,일반\r\n20260002,김영희,기흥2팀,C1,주간,관리자\r\n';
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="employees-sample.csv"; filename*=UTF-8''${encodeURIComponent('직원_일괄등록_샘플.csv')}`);
+  res.send(csv);
+});
+
+// 개별 직원 추가 — 사번·이름만 넣으면 아이디=사번, 초기 비번=사번, must_change_password=1
+app.post('/api/admin/users', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const empNo = cleanUserField(body.empNo !== undefined ? body.empNo : (body.sabun !== undefined ? body.sabun : (body.username !== undefined ? body.username : body.loginId)), 30);
+  const username = cleanUserField(body.username !== undefined ? body.username : (body.loginId !== undefined ? body.loginId : empNo), 30);
+  const name = cleanUserField(body.name, 40);
+  if (!empNo) return err(res, 400, '사번을 입력해 주세요.', 'EMPTY_SABUN');
+  if (!VALID_LOGIN_ID.test(empNo)) return err(res, 400, '사번은 영문·숫자·. _ - 조합 30자 이하로 입력해 주세요.', 'BAD_SABUN');
+  if (!VALID_LOGIN_ID.test(username)) return err(res, 400, '아이디는 영문·숫자·. _ - 조합 30자 이하로 입력해 주세요.', 'BAD_USERNAME');
+  if (!name) return err(res, 400, '이름을 입력해 주세요.', 'EMPTY_NAME');
+  const role = cleanUserField(body.role || 'user', 20) || 'user';
+  if (!['user', 'admin'].includes(role)) return err(res, 400, '권한은 user(일반) 또는 admin(관리자)만 지정할 수 있습니다.', 'BAD_ROLE');
+  const team = cleanUserField(body.team, 60), part = cleanUserField(body.part, 60), shift = cleanUserField(body.shift, 60), position = cleanUserField(body.position, 60);
+
+  const dup = (await db.findUserByLoginId(empNo)) || (username.toLowerCase() !== empNo.toLowerCase() ? await db.findUserByLoginId(username) : null);
+  if (dup) return err(res, 409, '이미 같은 사번 또는 아이디의 계정이 있습니다.', 'DUPLICATE_USER');
+
+  const providedRaw = body.initialPassword !== undefined ? body.initialPassword : (body.password !== undefined ? body.password : body.pw);
+  let initial = providedRaw === undefined || providedRaw === null ? '' : String(providedRaw);
+  let autoPassword = false;
+  if (!initial) { initial = empNo; autoPassword = true; }
+  else {
+    if (initial.length < MIN_PASSWORD_LEN) return err(res, 400, `초기 비밀번호는 ${MIN_PASSWORD_LEN}자 이상이어야 합니다.`, 'WEAK_PASSWORD');
+    if (Buffer.byteLength(initial, 'utf8') > MAX_PASSWORD_BYTES) return err(res, 400, '초기 비밀번호는 72바이트 이하로 입력해 주세요.', 'TOO_LONG_PASSWORD');
+  }
+  const mc = parseBoolFlag(body.mustChangePassword);
+  const mustChange = mc === null ? 1 : (mc ? 1 : 0);
+  const now = nowIso();
+  const id = await db.insertUser({
+    login_id: username, sabun: empNo, name, team, part, shift, position, role,
+    status: 'active', active: 1, password_hash: bcrypt.hashSync(initial, 10),
+    must_change_password: mustChange, member_id: null, created_at: now, updated_at: now
+  });
+  await audit(req, 'user.create', username, { targetId: id, sabun: empNo, name, team, part, shift, role, autoPassword });
+  const created = await db.findUserById(id);
+  res.status(201).json({
+    ok: true, user: adminUserView(created), autoPassword,
+    tempPassword: autoPassword ? initial : undefined,
+    message: autoPassword ? `${name} 계정을 추가했습니다. 초기 비밀번호는 사번(${empNo})입니다.` : `${name} 계정을 추가했습니다.`
+  });
+});
+
+// 엑셀(.xlsx/.xls)·CSV 일괄 등록
+app.post('/api/admin/users/import', requireAdmin, (req, res, next) => {
+  uploadImportMemory.single('file')(req, res, (e) => {
+    if (e) {
+      if (e.code === 'LIMIT_FILE_SIZE') return err(res, 413, `파일은 ${MAX_UPLOAD_MB}MB 이하만 올릴 수 있습니다.`, 'FILE_TOO_LARGE');
+      if (e.code === 'EXT_NOT_ALLOWED') return err(res, 400, e.message || '엑셀(.xlsx/.xls) 또는 CSV(.csv) 파일만 올릴 수 있습니다.', 'EXT_NOT_ALLOWED');
+      return err(res, 400, '파일 업로드에 실패했습니다. 다시 시도해 주세요.', 'UPLOAD_ERROR');
+    }
+    if (!req.file || !req.file.buffer || !req.file.buffer.length) return err(res, 400, '등록할 파일이 없습니다.', 'NO_FILE');
+    (async () => {
+      const filename = decodeName(req.file.originalname || 'employees.xlsx');
+      const body = req.body || {};
+      const dupRaw = String(body.duplicate !== undefined ? body.duplicate : (body.onDuplicate !== undefined ? body.onDuplicate : body.mode || 'skip')).toLowerCase();
+      const dupMode = dupRaw === 'update' ? 'update' : 'skip';
+
+      let parsed;
+      try { parsed = parseImportFile(req.file.buffer, filename); }
+      catch (pe) { return err(res, 400, pe.message || '파일을 읽지 못했습니다.', 'BAD_IMPORT_FILE'); }
+
+      const existing = await db.listUsers({});
+      const bySabun = new Map();
+      const byLogin = new Map();
+      for (const u of existing) {
+        bySabun.set(String(u.sabun || '').toUpperCase(), u);
+        byLogin.set(String(u.login_id || '').toLowerCase(), u);
+      }
+      const now = nowIso();
+      const toCreate = [];
+      const toUpdate = [];
+      const skipped = [];
+      for (const p of parsed.people) {
+        const key = String(p.sabun).toUpperCase();
+        const ex = bySabun.get(key);
+        if (ex) {
+          if (dupMode !== 'update') { skipped.push({ sabun: p.sabun, name: p.name, reason: '이미 등록된 사번' }); continue; }
+          if (ex.role === 'superadmin') { skipped.push({ sabun: p.sabun, name: p.name, reason: '최고관리자 계정은 변경하지 않음' }); continue; }
+          const cur = { name: ex.name || '', team: ex.team || '', part: ex.part || '', shift: ex.shift || '', position: ex.position || '' };
+          const nxt = {
+            name: p.name || cur.name, team: p.team || cur.team, part: p.part || cur.part,
+            shift: p.shift || cur.shift, position: p.position || cur.position
+          };
+          const changed = Object.keys(nxt).some(k => String(nxt[k] || '') !== String(cur[k] || ''));
+          if (!changed) { skipped.push({ sabun: p.sabun, name: p.name, reason: '이미 등록됨 · 변경 내용 없음' }); continue; }
+          toUpdate.push({ id: Number(ex.id), ...nxt });
+          continue;
+        }
+        const login = p.loginId || p.sabun;
+        if (byLogin.has(login.toLowerCase()) || bySabun.has(login.toUpperCase())) {
+          skipped.push({ sabun: p.sabun, name: p.name, reason: `아이디 중복(${login})` });
+          continue;
+        }
+        byLogin.set(login.toLowerCase(), { login_id: login, sabun: p.sabun });
+        bySabun.set(key, { login_id: login, sabun: p.sabun });
+        toCreate.push({
+          login_id: login, sabun: p.sabun, name: p.name, team: p.team || '', part: p.part || '', shift: p.shift || '',
+          position: p.position || '', role: p.role === 'admin' ? 'admin' : 'user', status: 'active', active: 1,
+          must_change_password: 1, member_id: null, created_at: now, updated_at: now
+        });
+      }
+
+      // 750명 규모를 고려해 해시는 비동기로 묶음 처리한다. 초기 비밀번호(사번)는 첫 로그인 후 변경되므로
+      // 일괄 등록 시에는 cost 8 로 빠르게 해시하고, 본인이 바꾼 비밀번호는 cost 10 으로 저장한다.
+      const HASH_ROUNDS = 8;
+      const BATCH = 100;
+      for (let i = 0; i < toCreate.length; i += BATCH) {
+        const part = toCreate.slice(i, i + BATCH);
+        const hashes = await Promise.all(part.map(u => bcrypt.hash(u.sabun, HASH_ROUNDS)));
+        part.forEach((u, j) => { u.password_hash = hashes[j]; });
+      }
+
+      if (toCreate.length || toUpdate.length) {
+        await db.tx(async () => {
+          if (toCreate.length) await db.insertUsersBulk(toCreate);
+          for (const u of toUpdate) await db.updateUserProfile(u.id, u, now);
+        });
+      }
+
+      await audit(req, 'user.import', filename, {
+        filename, duplicateMode: dupMode, sheets: parsed.stats.sheets, dataRows: parsed.stats.dataRows,
+        unique: parsed.stats.unique, created: toCreate.length, updated: toUpdate.length,
+        skipped: skipped.length, invalid: parsed.stats.invalidCount
+      });
+
+      res.json({
+        ok: true, filename, duplicateMode: dupMode,
+        sheets: parsed.stats.sheets, rows: parsed.stats.dataRows, unique: parsed.stats.unique,
+        created: toCreate.length, updated: toUpdate.length, skipped: skipped.length,
+        invalid: parsed.stats.invalidCount,
+        skippedList: skipped.slice(0, 30), invalidList: parsed.stats.invalid,
+        createdSample: toCreate.slice(0, 5).map(u => ({ sabun: u.sabun, name: u.name, team: u.team, part: u.part, shift: u.shift })),
+        message: `신규 ${toCreate.length}명 · 업데이트 ${toUpdate.length}명 · 건너뜀 ${skipped.length}명`
+      });
+    })().catch(next);
+  });
+});
+
+// 계정 정보·권한·활성 상태 변경
+app.patch('/api/admin/users/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '계정 번호가 올바르지 않습니다.', 'VALIDATION');
+  const target = await db.findUserById(id);
+  if (!target) return err(res, 404, '계정을 찾을 수 없습니다.', 'NOT_FOUND');
+  if (target.role === 'superadmin' && !isSuper(req.user)) return err(res, 403, '최고관리자 계정은 최고관리자만 변경할 수 있습니다.', 'FORBIDDEN');
+  const body = req.body || {};
+  const isSelf = Number(target.id) === Number(req.user.id);
+
+  const updates = {};
+  const detail = {};
+  for (const f of ['name', 'team', 'part', 'shift', 'position']) {
+    if (body[f] === undefined) continue;
+    const v = cleanUserField(body[f], f === 'name' ? 40 : 60);
+    if (f === 'name' && !v) return err(res, 400, '이름은 비울 수 없습니다.', 'EMPTY_NAME');
+    if (v !== String(target[f] || '')) { updates[f] = v; detail[f] = { from: target[f] || '', to: v }; }
+  }
+  if (body.role !== undefined) {
+    const role = String(body.role).trim();
+    if (!['user', 'admin'].includes(role)) return err(res, 400, '권한은 user(일반) 또는 admin(관리자)만 지정할 수 있습니다.', 'BAD_ROLE');
+    if (isSelf && role !== 'admin') return err(res, 400, '본인 계정의 관리자 권한은 해제할 수 없습니다.', 'SELF_DEMOTION');
+    if (target.role === 'superadmin') return err(res, 400, '최고관리자 권한은 변경할 수 없습니다.', 'PROTECTED_SUPERADMIN');
+    if (role !== target.role) { updates.role = role; detail.role = { from: target.role, to: role }; }
+  }
+  let deactivate = false;
+  if (body.active !== undefined) {
+    const on = parseBoolFlag(body.active);
+    if (on === null) return err(res, 400, 'active 값은 true 또는 false 여야 합니다.', 'BAD_ACTIVE');
+    const currentlyActive = target.status !== 'disabled' && Number(target.active) !== 0;
+    if (!on && isSelf) return err(res, 400, '본인 계정은 비활성화할 수 없습니다.', 'SELF_DEACTIVATE');
+    if (on !== currentlyActive) {
+      if (!on) deactivate = true;
+      updates.active = on ? 1 : 0;
+      updates.status = on ? 'active' : 'disabled';
+      detail.active = { from: currentlyActive, to: on };
+    }
+  }
+  const unlock = parseBoolFlag(body.unlock) === true;
+  const willUnlock = unlock && (!!target.locked_until || Number(target.failed_attempts || 0) > 0);
+  if (willUnlock) detail.unlock = true;
+  if (!Object.keys(updates).length && !willUnlock) return res.json({ ok: true, user: adminUserView(target), unchanged: true });
+
+  const now = nowIso();
+  if (Object.keys(updates).length) { updates.updated_at = now; await db.updateUserFields(id, updates); }
+  if (willUnlock) await db.unlockUser(id, now);
+  // 비활성화·관리자 권한 해제는 기존 세션도 즉시 끊는다.
+  if (deactivate || updates.role === 'user') await db.deleteUserSessions(id);
+  await audit(req, 'user.update', target.login_id, { targetId: id, by: req.user.login_id, changes: detail });
+  const updated = await db.findUserById(id);
+  res.json({ ok: true, user: adminUserView(updated) });
+});
+
+// 비밀번호를 사번으로 초기화(첫 로그인 후 변경하도록 must_change_password=1)
+app.post('/api/admin/users/:id/reset-password', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '계정 번호가 올바르지 않습니다.', 'VALIDATION');
+  const target = await db.findUserById(id);
+  if (!target) return err(res, 404, '계정을 찾을 수 없습니다.', 'NOT_FOUND');
+  if (target.role === 'superadmin' && !isSuper(req.user)) return err(res, 403, '최고관리자 계정은 최고관리자만 초기화할 수 있습니다.', 'FORBIDDEN');
+  if (Number(target.id) === Number(req.user.id)) return err(res, 400, '본인 비밀번호는 [내 계정·설정] 화면에서 변경해 주세요.', 'SELF_RESET');
+  const temp = String(target.sabun || target.login_id || '').trim();
+  if (!temp) return err(res, 400, '이 계정에는 사번이 없어 초기화할 비밀번호를 정할 수 없습니다.', 'NO_SABUN');
+  const now = nowIso();
+  await db.setUserPassword(id, bcrypt.hashSync(temp, 10), 1, now);
+  await db.deleteUserSessions(id);
+  await audit(req, 'user.reset_password', target.login_id, { targetId: id, by: req.user.login_id, tempPasswordIsSabun: true });
+  const updated = await db.findUserById(id);
+  res.json({
+    ok: true, user: adminUserView(updated), tempPassword: temp,
+    message: `비밀번호를 사번(${temp})으로 초기화했습니다.`
   });
 });
 

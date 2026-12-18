@@ -164,8 +164,10 @@ function startServer(env, logFile) {
   await db2.waitReady;
   const pc = await db2.query('select count(*) n from posts');
   const uc = await db2.query('select count(*) n from users');
-  if (Number(pc.rows[0].n) >= 53 && Number(uc.rows[0].n) === 7) ok('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
-  else bad('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
+  // verify-curl.sh 의 계정 관리 검증(사번 일괄등록 등)으로 계정이 더 늘어날 수 있다. 시드 7개 이상이면 통과.
+  const seedUsers = await db2.query("select count(*) n from users where login_id in ('kim.dh','park.sy','ms.song','lee.jh','test.phone','test.pc','test.wife')");
+  if (Number(pc.rows[0].n) >= 53 && Number(uc.rows[0].n) >= 7 && Number(seedUsers.rows[0].n) === 7) ok('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n} (시드 7 포함)`);
+  else bad('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n} · 시드 계정 ${seedUsers.rows[0].n}`);
   const sc = await db2.query("select value from app_settings where key = 'report_email'");
   if (sc.rows[0] && sc.rows[0].value === 'pg-report@example.com') ok('5-2', '다시 연 DB 의 app_settings.report_email 유지');
   else bad('5-2', 'app_settings 값 없음/다름: ' + JSON.stringify(sc.rows));
@@ -179,7 +181,12 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS patrol_inspections');
   await dbLegacy.query('DROP TABLE IF EXISTS issues');
   await dbLegacy.query('DROP TABLE IF EXISTS app_settings');
-  await dbLegacy.query("DELETE FROM users WHERE login_id IN ('test.phone','test.pc','test.wife')");
+  // 구버전 스키마 모사: 계정 관리용 새 컬럼이 없던 배포 당시 users 테이블로 되돌린다.
+  for (const col of ['part', 'shift', 'active', 'must_change_password', 'updated_at']) {
+    await dbLegacy.query(`ALTER TABLE users DROP COLUMN IF EXISTS ${col}`);
+  }
+  // 시드 4개(최초 데모 계정)만 남기고 테스트 계정·검증용 계정을 모두 지워 배포 당시 상태를 만든다.
+  await dbLegacy.query("DELETE FROM users WHERE login_id NOT IN ('kim.dh','park.sy','ms.song','lee.jh')");
   const beforePosts = Number((await dbLegacy.query('select count(*) n from posts')).rows[0].n);
   const beforeUsers = Number((await dbLegacy.query('select count(*) n from users')).rows[0].n);
   const PG_PORT2 = 6000 + Math.floor(Math.random() * 300);
@@ -195,6 +202,10 @@ function startServer(env, logFile) {
     const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st");
     if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
+    const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','updated_at')");
+    const colNames = colsRes.rows.map(r => r.column_name).sort().join(',');
+    if (colNames === 'active,must_change_password,part,shift,updated_at') ok('6-1b', '구버전 users 테이블에 계정 관리 컬럼 5개 무중단 자동 추가(part·shift·active·must_change_password·updated_at)');
+    else bad('6-1b', 'users 새 컬럼 마이그레이션 실패: ' + colNames);
     const u2 = await dbLegacy.query('select count(*) n from users');
     const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");
     if (Number(u2.rows[0].n) === 7 && ids2.rows.length === 3 && beforeUsers === 4)
@@ -210,6 +221,17 @@ function startServer(env, logFile) {
     const ck = (lg.headers.getSetCookie ? lg.headers.getSetCookie() : [lg.headers.get('set-cookie')]).filter(Boolean).map(c => c.split(';')[0]).join('; ');
     if (lg.status === 200 && ck) ok('6-4', '보충된 테스트 계정(test.phone)으로 로그인 200');
     else bad('6-4', '보충된 테스트 계정 로그인 실패 ' + lg.status);
+    // 구버전에서 올라온 DB에서도 계정 관리 API 가 동작하는지(마이그레이션 후 목록·필터) — 관리자 계정으로 확인
+    const lgAdm = await fetch(BASE2 + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'kim.dh', pw: 'Tss-admin-2026!', keep: false })
+    });
+    const ckAdm = (lgAdm.headers.getSetCookie ? lgAdm.headers.getSetCookie() : [lgAdm.headers.get('set-cookie')]).filter(Boolean).map(c => c.split(';')[0]).join('; ');
+    const admLegacy = await fetch(BASE2 + '/api/admin/users', { headers: { Cookie: ckAdm } });
+    const admLegacyJ = await admLegacy.json().catch(() => ({}));
+    if (lgAdm.status === 200 && admLegacy.status === 200 && Array.isArray(admLegacyJ.users) && admLegacyJ.users.length === 7 && admLegacyJ.users.every(u => !('password_hash' in u) && typeof u.mustChangePassword === 'boolean' && typeof u.active === 'boolean'))
+      ok('6-1c', `마이그레이션된 레거시 DB에서 GET /api/admin/users 200 (${admLegacyJ.users.length}명 · 해시 미노출 · 신규 필드 포함)`);
+    else bad('6-1c', `레거시 DB 계정 목록 실패 login=${lgAdm.status} status=${admLegacy.status} ${JSON.stringify(admLegacyJ).slice(0, 200)}`);
     const lc = await fetch(BASE2 + '/api/live-comments', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ck },
       body: JSON.stringify({ content: '[PG검증] 레거시 DB 보충 후 첫 실시간 메시지', deviceLabel: '모바일 · Android' })

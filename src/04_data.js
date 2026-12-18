@@ -23,6 +23,11 @@ let LIVE = { items: [], lastId: 0, fullAt: 0, loading: false, sending: false, ti
 let ISSUES = [];          // 이슈·조치 (미조치 open / 조치중 doing / 조치완료 done)
 let INSPECTIONS = [];     // 순회점검·조치사진 피드
 let ISSUE_FILTER = "all"; // 이슈 상태 필터
+let ADMIN_USERS = {       // 관리자 계정·직원 관리 화면 상태
+  items: [], summary: { total: 0, active: 0, inactive: 0, mustChange: 0, admins: 0, teams: [] },
+  total: 0, filtered: 0, loaded: false, loading: false, err: "",
+  q: "", team: "", filter: "all", limit: 80, importRes: null
+};
 
 const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };
 const ROLE_TONE = { user: "neutral", admin: "info", superadmin: "warn" };

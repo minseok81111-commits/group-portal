@@ -81,6 +81,20 @@ function paintUser() {
   const up = $("#userProfile"); if (up) up.setAttribute("data-to", "#/me");
 }
 
+/* 초기 비밀번호(사번)로 로그인한 계정에 상단 배너를 띄운다. 본인이 새 비밀번호로 바꾸면 사라진다. */
+function updatePwBanner() {
+  const el = $("#pwBanner");
+  if (!el) return;
+  const u = AUTH.user;
+  const show = !!(u && u.mustChangePassword && state.authed);
+  el.hidden = !show;
+  if (!show) { el.innerHTML = ""; return; }
+  const onMe = (parseHash().segs[0] || "") === "me";
+  el.innerHTML = `<span class="pw-ic">${icon("lock", "sm")}</span>
+    <span class="pw-txt">초기 비밀번호(사번)로 로그인하셨습니다. 보안을 위해 새 비밀번호로 변경해 주세요.</span>
+    ${onMe ? "" : `<a class="btn solid sm" href="#/me">새 비밀번호로 변경</a>`}`;
+}
+
 const KIND = {
   notice: { label: "공지사항", icon: "megaphone", sub: "운영·인사·시설 공지", route: "notice",
             desc: "현장 운영 변경, 인사·복무, 시설 점검 안내를 게시합니다." },
@@ -363,10 +377,11 @@ function render() {
   const { segs, q } = parseHash();
   const first = segs[0] || "";
 
-  if (first === "login" || !state.authed) { showLogin(); return; }
+  if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
   $("#login").hidden = true; $("#app").hidden = false;
 
   paintUser();
+  updatePwBanner();
   renderNav();
   const view = $("#view");
 
@@ -379,6 +394,7 @@ function render() {
   else if (first === "gates") view.innerHTML = pageGates();
   else if (first === "me") view.innerHTML = pageMe();
   else if (first === "tbm") view.innerHTML = pageTbm();
+  else if (first === "admin") view.innerHTML = (segs[1] === "users" && isAdmin()) ? pageAdminUsers() : page404("관리자만 볼 수 있는 화면입니다.");
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
   else if (first === "about") {
@@ -411,7 +427,7 @@ function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
   const openIssues = ISSUES.filter(i => i.status === "open").length;
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin"].includes(cur);
   const items = [
     { key: "home", to: "#/", icon: "grid", label: "홈", active: !cur },
     { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
@@ -439,6 +455,7 @@ function renderCrumb(segs) {
   else if (first === "gates") parts.push({ t: "게이트 현황" });
   else if (first === "me") parts.push({ t: "내 계정·설정" });
   else if (first === "tbm") parts.push({ t: "TBM·교육" });
+  else if (first === "admin") parts.push({ t: "계정·직원 관리" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about") {

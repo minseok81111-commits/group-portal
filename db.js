@@ -37,15 +37,20 @@ CREATE TABLE IF NOT EXISTS users (
   login_id        TEXT NOT NULL UNIQUE,              -- 로그인 아이디 (예: ms.song)
   sabun           TEXT NOT NULL UNIQUE,              -- 사번
   name            TEXT NOT NULL,
-  team            TEXT NOT NULL DEFAULT '',          -- 소속
+  team            TEXT NOT NULL DEFAULT '',          -- 소속(부서/팀)
+  part            TEXT NOT NULL DEFAULT '',          -- 파트 (예: A1)
+  shift           TEXT NOT NULL DEFAULT '',          -- 근무조 (예: 주간 / 교대-A)
   position        TEXT NOT NULL DEFAULT '',          -- 직책
   role            TEXT NOT NULL CHECK (role IN ('user','admin','superadmin')), -- 권한
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')), -- 상태
+  active          INTEGER NOT NULL DEFAULT 1,        -- 1=사용, 0=비활성(퇴사자·사용 중지)
   password_hash   TEXT NOT NULL,                     -- bcrypt 해시만 저장 (평문 저장 금지)
+  must_change_password INTEGER NOT NULL DEFAULT 0,   -- 1=초기 비밀번호(사번) 사용 중 → 첫 로그인 후 변경 유도
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until    TEXT,                              -- 비밀번호 5회 오류 시 잠금 해제 시각(ISO)
   member_id       TEXT,                              -- members.id 연결(작성자 표시용)
   created_at      TEXT NOT NULL,
+  updated_at      TEXT,
   last_login_at   TEXT
 );
 
@@ -250,6 +255,7 @@ async function init(opts = {}) {
     });
     state = { kind: 'pg', pool, txClient: null };
     await pool.query(schemaFor('pg'));
+    await migrateUserColumns(state);
     return state;
   }
   const Database = (() => {
@@ -266,7 +272,39 @@ async function init(opts = {}) {
   sqlite.pragma('foreign_keys = ON');
   sqlite.exec(schemaFor('sqlite'));
   state = { kind: 'sqlite', sqlite, file };
+  await migrateUserColumns(state);
   return state;
+}
+
+/* ------------------------------------------------- users 테이블 무중단 마이그레이션
+   이미 운영 중인 DB(로컬 SQLite · 클라우드 PostgreSQL)에 계정 관리용 컬럼을 추가한다.
+   - must_change_password : 초기 비밀번호(사번)로 만든 계정 → 첫 로그인 후 변경 유도
+   - active               : 0=비활성(퇴사자·사용 중지). 기존 status('disabled')와 함께 판정
+   - part / shift         : 부서·파트·근무조
+   - updated_at           : 마지막 수정 시각
+   이미 있는 컬럼은 건드리지 않는다. */
+async function migrateUserColumns(s) {
+  const addCols = [
+    ["part", "TEXT NOT NULL DEFAULT ''"],
+    ["shift", "TEXT NOT NULL DEFAULT ''"],
+    ["active", 'INTEGER NOT NULL DEFAULT 1'],
+    ["must_change_password", 'INTEGER NOT NULL DEFAULT 0'],
+    ["updated_at", 'TEXT']
+  ];
+  if (s.kind === 'sqlite') {
+    const have = new Set(s.sqlite.prepare('PRAGMA table_info(users)').all().map(c => c.name));
+    for (const [name, def] of addCols) {
+      if (!have.has(name)) s.sqlite.exec(`ALTER TABLE users ADD COLUMN ${name} ${def}`);
+    }
+    s.sqlite.prepare("UPDATE users SET active = 0 WHERE status = 'disabled' AND active = 1").run();
+    s.sqlite.prepare('UPDATE users SET updated_at = created_at WHERE updated_at IS NULL').run();
+    return;
+  }
+  for (const [name, def] of addCols) {
+    await s.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${name} ${def}`);
+  }
+  await s.pool.query("UPDATE users SET active = 0 WHERE status = 'disabled' AND active = 1");
+  await s.pool.query('UPDATE users SET updated_at = created_at WHERE updated_at IS NULL');
 }
 
 function kind() {
@@ -381,17 +419,41 @@ async function findUserByLoginId(loginId) {
 async function findUserById(id) {
   return get('SELECT * FROM users WHERE id = ?', [id]);
 }
+function userInsertParams(u) {
+  const active = u.active !== undefined ? (u.active ? 1 : 0) : (u.status === 'disabled' ? 0 : 1);
+  return [
+    u.login_id, u.sabun, u.name, u.team || '', u.part || '', u.shift || '', u.position || '',
+    u.role, u.status || 'active', active, u.password_hash,
+    u.must_change_password !== undefined ? (u.must_change_password ? 1 : 0) : (u.mustChangePassword ? 1 : 0),
+    u.member_id ?? null, u.created_at, u.updated_at || u.created_at
+  ];
+}
+const USER_INSERT_COLS = 'login_id, sabun, name, team, part, shift, position, role, status, active, password_hash, must_change_password, member_id, created_at, updated_at';
+const USER_INSERT_MARKS = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+
 async function insertUser(u) {
-  return insert(`INSERT INTO users (login_id, sabun, name, team, position, role, status, password_hash, member_id, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [u.login_id, u.sabun, u.name, u.team, u.position, u.role, u.status, u.password_hash, u.member_id, u.created_at]);
+  return insert(`INSERT INTO users (${USER_INSERT_COLS}) VALUES ${USER_INSERT_MARKS}`, userInsertParams(u));
+}
+// 일괄 등록: 여러 계정을 한 번에 넣어 DB 왕복을 줄인다 (SQLite/PostgreSQL 공통).
+async function insertUsersBulk(users) {
+  if (!users || !users.length) return 0;
+  const CHUNK = 50;
+  let n = 0;
+  for (let i = 0; i < users.length; i += CHUNK) {
+    const part = users.slice(i, i + CHUNK);
+    const marks = part.map(() => USER_INSERT_MARKS).join(', ');
+    const params = [];
+    for (const u of part) params.push(...userInsertParams(u));
+    const r = await run(`INSERT INTO users (${USER_INSERT_COLS}) VALUES ${marks}`, params);
+    n += Number(r.changes || part.length);
+  }
+  return n;
 }
 // 이미 배포된 DB에 없는 계정만 안전하게 보충한다 (SQLite/PostgreSQL 공통).
 async function insertUserIfAbsent(u) {
-  return run(`INSERT INTO users (login_id, sabun, name, team, position, role, status, password_hash, member_id, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT DO NOTHING`,
-    [u.login_id, u.sabun, u.name, u.team, u.position, u.role, u.status, u.password_hash, u.member_id, u.created_at]);
+  return run(`INSERT INTO users (${USER_INSERT_COLS})
+              VALUES ${USER_INSERT_MARKS}
+              ON CONFLICT DO NOTHING`, userInsertParams(u));
 }
 async function recordLoginFailure(id, attempts, lockedUntil) {
   return run('UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?', [attempts, lockedUntil, id]);
@@ -400,11 +462,75 @@ async function recordLoginSuccess(id, nowIso) {
   return run('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?', [nowIso, id]);
 }
 async function setUserStatus(id, status) {
-  return run('UPDATE users SET status = ? WHERE id = ?', [status, id]);
+  return run('UPDATE users SET status = ?, active = ? WHERE id = ?', [status, status === 'disabled' ? 0 : 1, id]);
 }
 async function countUsers() {
   const r = await get('SELECT COUNT(*) AS n FROM users');
   return Number(r ? r.n : 0);
+}
+
+/* 계정 관리(관리자 화면)용: 비밀번호 해시는 절대 내보내지 않는다. */
+const USER_ADMIN_COLS = 'id, login_id, sabun, name, team, part, shift, position, role, status, active, must_change_password, failed_attempts, locked_until, member_id, created_at, updated_at, last_login_at';
+
+async function listUsers(opts = {}) {
+  const where = [];
+  const params = [];
+  if (opts.q) {
+    const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
+    where.push("(LOWER(login_id) LIKE ? ESCAPE '\\' OR LOWER(sabun) LIKE ? ESCAPE '\\' OR LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(team,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(part,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(shift,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(position,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like, like, like);
+  }
+  if (opts.team) { where.push('team = ?'); params.push(String(opts.team)); }
+  if (opts.active === true) where.push("active = 1 AND status <> 'disabled'");
+  else if (opts.active === false) where.push("(active = 0 OR status = 'disabled')");
+  if (opts.mustChange === true) where.push('must_change_password = 1');
+  if (opts.role === 'admin') where.push("role IN ('admin','superadmin')");
+  const sql = `SELECT ${USER_ADMIN_COLS} FROM users ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY CASE role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, team, name, id`;
+  return all(sql, params);
+}
+async function usersSummary() {
+  const r = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN active = 1 AND status <> 'disabled' THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN active = 0 OR status = 'disabled' THEN 1 ELSE 0 END) AS inactive,
+      SUM(CASE WHEN must_change_password = 1 THEN 1 ELSE 0 END) AS must_change
+    FROM users`);
+  const teams = await all("SELECT team, COUNT(*) AS n FROM users WHERE team <> '' GROUP BY team ORDER BY team");
+  const admins = await get("SELECT COUNT(*) AS n FROM users WHERE role IN ('admin','superadmin')");
+  return {
+    total: Number(r && r.total || 0), active: Number(r && r.active || 0), inactive: Number(r && r.inactive || 0),
+    mustChange: Number(r && r.must_change || 0), admins: Number(admins && admins.n || 0),
+    teams: teams.map(t => ({ name: t.team, count: Number(t.n) }))
+  };
+}
+async function updateUserFields(id, fields) {
+  const allowed = ['name', 'team', 'part', 'shift', 'position', 'role', 'status', 'active', 'must_change_password', 'password_hash', 'failed_attempts', 'locked_until', 'updated_at'];
+  const keys = Object.keys(fields || {}).filter(k => allowed.includes(k));
+  if (!keys.length) return 0;
+  const sets = keys.map(k => `${k} = ?`).join(', ');
+  return (await run(`UPDATE users SET ${sets} WHERE id = ?`, [...keys.map(k => fields[k]), id])).changes;
+}
+async function updateUserProfile(id, u, nowIso) {
+  return (await run('UPDATE users SET name = ?, team = ?, part = ?, shift = ?, position = ?, updated_at = ? WHERE id = ?',
+    [u.name, u.team || '', u.part || '', u.shift || '', u.position || '', nowIso, id])).changes;
+}
+async function setUserPassword(id, passwordHash, mustChange, nowIso) {
+  return run('UPDATE users SET password_hash = ?, must_change_password = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?',
+    [passwordHash, mustChange ? 1 : 0, nowIso, id]);
+}
+async function setUserActive(id, active, nowIso) {
+  const on = active ? 1 : 0;
+  if (on) return run("UPDATE users SET active = 1, status = 'active', failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?", [nowIso, id]);
+  return run("UPDATE users SET active = 0, status = 'disabled', updated_at = ? WHERE id = ?", [nowIso, id]);
+}
+async function unlockUser(id, nowIso) {
+  return run('UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [nowIso, id]);
+}
+async function deleteUserSessions(userId) {
+  return (await run('DELETE FROM sessions WHERE user_id = ?', [userId])).changes;
+}
+async function deleteOtherUserSessions(userId, keepToken) {
+  return (await run('DELETE FROM sessions WHERE user_id = ? AND token <> ?', [userId, keepToken || ''])).changes;
 }
 
 /* ----------------------------------------------------------------- sessions */
@@ -415,7 +541,7 @@ async function insertSession(s) {
 }
 async function findSession(token) {
   return get(`
-    SELECT s.token, s.user_id, s.expires_at, u.login_id, u.sabun, u.name, u.team, u.position, u.role, u.status, u.member_id
+    SELECT s.token, s.user_id, s.expires_at, u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role, u.status, u.active, u.must_change_password, u.member_id
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ?
   `, [token]);
@@ -827,7 +953,8 @@ async function countAuditByAction(action) {
 module.exports = {
   init, close, kind, isPostgres, reset, tx,
   all, get, run,
-  findUserByLoginId, findUserById, insertUser, insertUserIfAbsent, recordLoginFailure, recordLoginSuccess, setUserStatus, countUsers,
+  findUserByLoginId, findUserById, insertUser, insertUsersBulk, insertUserIfAbsent, recordLoginFailure, recordLoginSuccess, setUserStatus, countUsers,
+  listUsers, usersSummary, updateUserFields, updateUserProfile, setUserPassword, setUserActive, unlockUser, deleteUserSessions, deleteOtherUserSessions,
   insertSession, findSession, deleteSession, deleteExpiredSessions,
   listMembers, insertMember,
   listGates, insertGate,

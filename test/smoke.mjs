@@ -135,7 +135,7 @@ const routes = [
   "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
   "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
   "#/write?kind=notice", "#/write?edit=n01",
-  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm",
+  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users",
   "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
 ];
 
@@ -259,6 +259,30 @@ check("patrol form", view.innerHTML.includes('id="inspForm"') && view.innerHTML.
 check("patrol mail toggle shows recipient", view.innerHTML.includes('class="mt-to"') && view.innerHTML.includes("받는 곳: minseok1004.song@humantss.com"));
 location.hash = "#/me"; sandbox.render();
 check("me mail recipient form", view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes('id="mailToInput"') && view.innerHTML.includes('id="mailToBtn"') && view.innerHTML.includes('data-act="mailTest"'));
+check("me password change card", view.innerHTML.includes('id="pwChangeForm"') && view.innerHTML.includes('id="pwCur"') && view.innerHTML.includes('id="pwNew"') && view.innerHTML.includes('id="pwNew2"'));
+check("me admin users link (admin only)", view.innerHTML.includes('#/admin/users'));
+
+// 초기 비밀번호(사번) 로그인 배너 — mustChangePassword 가 켜지면 상단 배너 + #/me 버튼
+vm.runInContext('AUTH.user.mustChangePassword = true; location.hash = "#/"; render();', sandbox);
+const bannerHtml = sandbox.document.querySelector("#pwBanner").innerHTML;
+check("initial password banner shown", bannerHtml.includes("초기 비밀번호(사번)로 로그인하셨습니다") && bannerHtml.includes('href="#/me"') && sandbox.document.querySelector("#pwBanner").hidden === false);
+vm.runInContext('location.hash = "#/me"; render();', sandbox);
+check("initial password banner on #/me has no duplicate link", sandbox.document.querySelector("#pwBanner").innerHTML.includes("초기 비밀번호(사번)") && !sandbox.document.querySelector("#pwBanner").innerHTML.includes('href="#/me"'));
+vm.runInContext('AUTH.user.mustChangePassword = false; render();', sandbox);
+check("initial password banner hidden after change", sandbox.document.querySelector("#pwBanner").hidden === true);
+
+// 관리자 계정·직원 관리 화면
+location.hash = "#/admin/users"; sandbox.render();
+check("admin users page renders", view.innerHTML.includes('id="adminSearchForm"') && view.innerHTML.includes('id="adminImportForm"') && view.innerHTML.includes('id="adminAddForm"') && view.innerHTML.includes('id="adminList"') && view.innerHTML.includes('/api/admin/users/import-template.csv'));
+const auCard = vm.runInContext('adminUserCardHtml({id:9,loginId:"20261234",sabun:"20261234",name:"홍길동",team:"기흥1팀",part:"A1",shift:"주간",role:"user",active:true,mustChangePassword:true,locked:false,lastLoginLabel:null})', sandbox);
+check("admin user card actions", auCard.includes('data-act="adminResetPw"') && auCard.includes('data-act="adminRole"') && auCard.includes('data-act="adminActive"') && auCard.includes("초기비번 미변경"));
+const auCardLocked = vm.runInContext('adminUserCardHtml({id:10,loginId:"20261235",sabun:"20261235",name:"김잠김",role:"user",active:true,mustChangePassword:false,locked:true})', sandbox);
+check("admin locked user card unlock action", auCardLocked.includes('data-act="adminUnlock"') && auCardLocked.includes("잠김"));
+const auCardSelf = vm.runInContext('adminUserCardHtml({id:1,loginId:"kim.dh",sabun:"TSS-2016-0301",name:"김도현",role:"superadmin",active:true,mustChangePassword:false,locked:false})', sandbox);
+check("admin self/superadmin protections in UI", !auCardSelf.includes('data-act="adminActive"') && !auCardSelf.includes('data-act="adminRole"'));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/users"; render();', sandbox);
+check("non-admin blocked from admin users page", view.innerHTML.includes("관리자만 볼 수 있는 화면입니다"));
+vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
 check("mail toggle reflects changed recipient", vm.runInContext('MAIL.loaded = true; MAIL.to = "soft8111@naver.com"; MAIL.toSource = "db"; mailToggleHtml("issueMail")', sandbox).includes("받는 곳: soft8111@naver.com"));
 vm.runInContext('MAIL.loaded = false; MAIL.to = ""; MAIL.toSource = "";', sandbox);
 location.hash = "#/issues"; sandbox.render();
@@ -299,7 +323,7 @@ const usedVars = new Set();
 const hrefs = new Set();
 let dupIds = 0;
 
-const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports"]);
+const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin"]);
 
 for (const h of routes) {
   location.hash = h;
