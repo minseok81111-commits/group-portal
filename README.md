@@ -37,7 +37,7 @@ npm install            # 최초 1회
 
 - 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
 - **모바일 우선 현장 실무 앱**: 첫 화면(`#/`)은 3×3 타일 메뉴(실시간 톡 · 순회점검·사진 · 이슈·미조치 · 공지·인수인계 · 게이트 현황 · 근무·당직표 · 위험성평가/자료 · TBM·교육 · 내 계정/설정)와
-  하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 이미지(`images/hero-3d-team.png`)와 안전점검 현장 이미지(`images/safety-inspect.png`)를 사용합니다.
+  하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 팀 이미지(`images/hero-3d-team.webp`)를 풀블리드 히어로로 사용합니다.
 - **실시간 현장 톡**: 홈 미니 입력창 또는 `#/live`에서 누구나 메시지를 남길 수 있습니다.
   2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
   - 메시지는 DB `live_comments` 테이블에 저장되고, 100건까지 표시, 본인 또는 관리자만 삭제할 수 있습니다.
@@ -95,7 +95,7 @@ projects/group-portal/
 │  ├─ sw.js           Service Worker (화면 오프라인 폴백, /api/* 는 절대 캐시 안 함)
 │  ├─ favicon.png
 │  ├─ icons/          icon-192.png · icon-512.png · apple-touch-icon.png
-│  ├─ images/hero-3d-team.png   대시보드 히어로 팀 이미지
+│  ├─ images/hero-3d-team.webp   대시보드 히어로 팀 이미지
 │  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
 ├─ src/               화면 소스 조각
 │  └─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
@@ -169,7 +169,7 @@ projects/group-portal/
 | POST | `/api/issues` | 로그인 | `{title, description?, location?, photoAttachmentId?}` — 초기 상태 `open`(미조치) |
 | PATCH | `/api/issues/:id/status` | 로그인 | `{status: open|doing|done}` — 원탭 상태 변경, 완료 시 `resolved_at` 기록 |
 | GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, toSource, fallbackTo, transport:'https-api'}` — **키 값은 내려주지 않음**. `toSource`: `db`(포털에서 바꾼 주소) / `env`(`DEFAULT_REPORT_EMAIL`) / `default` |
-| PUT | `/api/mail/recipient` | 로그인 | `{email}` — 받는 이메일 주소를 바꿔 `app_settings.report_email` 에 저장(형식 검증, 잘못되면 400 `BAD_EMAIL`/`EMPTY_EMAIL`). 감사로그 `mail.recipient.update` 기록. 저장 즉시 테스트 메일·순회점검·이슈 메일 대상이 바뀜 |
+| PUT | `/api/mail/recipient` | 관리자 | `{email}` — 받는 이메일 주소를 바꿔 `app_settings.report_email` 에 저장(형식 검증, 잘못되면 400 `BAD_EMAIL`/`EMPTY_EMAIL`). 감사로그 `mail.recipient.update` 기록. 저장 즉시 테스트 메일·순회점검·이슈 메일 대상이 바뀜 |
 | POST | `/api/mail/test` | 로그인 | 테스트 메일 발송. 미설정이어도 **200 + `mailStatus:'skipped_not_configured'`** 와 설정 방법 안내 |
 | POST | `/api/me/password` | 로그인 | 본인 비밀번호 변경 `{currentPassword, newPassword}` — 현재 비번 확인, 새 비번 4자 이상·현재/사번과 다름, 다른 기기 세션 종료, 감사로그 `user.password.change` |
 | GET | `/api/admin/users?q=&team=&active=1|0&mustChange=1&role=admin` | 관리자·최고관리자 | 전체 계정 목록(비밀번호 해시 제외) + 요약(전체/활성/비활성/초기비번 미변경/관리자/팀별 인원) |
@@ -237,7 +237,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **앱 셸**: 상단 앱바(아바타 · `휴먼TSS 시설·안전 포털` · 오늘 날짜 · 테마 · 계정 · 로그아웃) + 하단 고정 탭바(`홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴`). 데스크톱(760px 이상)에서는 `max-width 880px` 본문 + 중앙 플로팅 탭바로 반응형 표시.
 - **홈 `#/`**: 근무자 히어로 이미지 → 요약 뱃지(미조치/조치중/조치완료/오늘 점검) → 안전점검 현장 이미지 배너 → 3×3 타일 그리드 → 실시간 날씨 위젯 → 실시간 톡 미니 입력창.
 - **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정. 기존 공지·근무·출입·안전자료·보고서·조직·검색·글쓰기 라우트는 그대로 동작합니다.
-- **이미지**: `public/images/hero-3d-team.png`(기존 근무자 3D 이미지), `public/images/safety-inspect.png`(신규 안전점검 현장 이미지).
+- **이미지**: `public/images/hero-3d-team.webp`(기존 근무자 3D 이미지), `public/images/hero-3d-team.webp`(히어로, WebP 59KB — 원본 PNG 1.36MB를 대체).
 - **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
 ## 7.6 홈 화면(바탕화면) 앱 설치 — 정식 PWA (2026-12-18)
@@ -300,7 +300,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 
 ## 8. 화면(UI) — 이번 리프레시 요점과 사진 교체
 
-- 대시보드 최상단은 **풀와이드 히어로 배너**입니다. 배경 이미지는 `public/images/hero-3d-team.png`
+- 대시보드 최상단은 **풀와이드 히어로 배너**입니다. 배경 이미지는 `public/images/hero-3d-team.webp`
   (다크 네이비 정장·흰 셔츠·네이비 넥타이·왼쪽 가슴 명찰, 스피드게이트/검색대 로비 배경의 가상 3D 근무자 3명)이며,
   하단으로 부드럽게 페이지 배경에 녹아드는 그라데이션 오버레이 + 그룹 타이틀(`휴먼TSS 시설보안그룹`) + 인사말 +
   가슴 위 빠른 버튼 2개(`오늘 근무·공지 보기` → #/notice, `순찰·출입 기록` → #/access/list?cat=순찰)가 올라갑니다.
@@ -309,7 +309,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - 그 아래 **그룹 핵심 현황**(구성원 9명 · 운영 게이트 6곳 · 오늘 순찰 완료율 83% · 미종결 위험요인) →
   **최근 공지 + 다가오는 일정**(2열) → 이번 주 운영 지표 → 오늘 근무·순찰 · 게이트 · 출입/위험요인 순으로 자연스럽게 이어집니다.
 - **사진 교체 방법**: `public/images/` 에 새 이미지(가로 1600px 이상 권장)를 넣고
-  `src/07_app1.js` 의 `pageDashboard()` 안 `id="heroPhoto"` 의 `src="images/hero-3d-team.png"` 를 새 파일명으로 바꾼 뒤
+  `src/07_app1.js` 의 `pageDashboard()` 안 `id="heroPhoto"` 의 `src="images/hero-3d-team.webp"` 를 새 파일명으로 바꾼 뒤
   `npm run build` (또는 `node build.mjs`). HTML 의 `<img class="hero-img">` 슬롯 구조 그대로이며, 로드 실패 시 `assets/hero-team.svg` 로 자동 대체됩니다.
 - 카드 모서리·그림자·여백을 키우고(KPI·요약 박스 밀도 완화), 상단바는 미니멀하게 정리했습니다:
   - 데스크톱: 메뉴 버튼 · 현재 위치 · 검색 · 관제 7110 · 사용자(이름+권한 배지) · 로그아웃(아이콘) · 테마 · 알림
@@ -359,6 +359,16 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **디자인 시스템 v2 · 라이트/다크 테마 · 모바일 고도화** —
+  `src/01_head.html` 에 디자인 토큰(색 3단·텍스트 3단·브랜드 블루 `#1667B4`/#6FB8F5·상태색·4px 간격·반지름·그림자 3단·타이포 8단)을 `:root`(라이트 기본) / `@media (prefers-color-scheme: dark)` / `:root[data-theme="dark"|"light"]` 구조로 정의하고,
+  `src/02_appcss.html` 끝에 v2 레이어(모바일 우선 셸·탭바·카드·타일·관리자 화면·44px 터치 영역)를 덧붙였다. Pretendard 가변 폰트를 KS X 1001 서브셋(`public/fonts/PretendardVariable.subset.woff2`, 425KB)으로 자체 호스팅.
+  테마는 `localStorage['htss-theme']`(system/light/dark, 기본 system·기기 설정 추종)로 저장하고 `#/me` 에 3단 선택 컨트롤을 추가. 홈은 풀블리드 히어로 + 접히는 '오늘 한눈에' 요약 + 바로가기 타일의 브랜드형 랜딩으로 정리.
+  아이콘은 24px 격자 SVG 스프라이트(`i-home`·`i-camera`·`i-hardhat`·날씨 8종 등)로 통일하고 이모지를 제거.
+  `index.html` 은 gzip(약 100KB 전송)·히어로 이미지는 WebP(59KB)로 줄여 Slow 3G 첫 화면(FCP) 6.0s→2.2s.
+  SW 캐시 `htss-portal-v6`, 매니페스트 `theme_color #1667B4`.
+- 2026-12-18: **버그 수정(전수 점검 GP-01~05·07)** — 메일 상태 레이스(`loadMailStatus` 진행 중 Promise 반환), 카카오톡·네이버·인스타·페이스북 인앱 UA 설치 안내 분기(`isInAppBrowser`), `.view:focus-visible` 아웃라인 제거, 목록/통합 검색 `aria-label`, `100vh→100dvh` 폴백, 다크/라이트 `--ink-3`/`--ink-4` 저대비 해소.
+- 2026-12-18: **아이폰 HEIC/HEIF 사진 지원 · 받는 이메일 변경 관리자 전용** — 사진 `<input accept="image/*,.heic,.heif">`, 클라이언트 `heicToJpeg()`(createImageBitmap→Canvas→JPEG, 디코딩 불가 기기는 원본 그대로 업로드하고 미리보기 자리에 안내), 서버 `PHOTO_EXT`/`ALLOWED_EXT` 에 `.heic`/`.heif`(`image/heic`, `image/heif`). `PUT /api/mail/recipient` 는 `requireAdmin`(일반 계정 403), `#/me` 변경 폼은 관리자만, 순회점검·이슈의 '받는 곳'은 일반 직원에게 `min***@humantss.com` 마스킹.
 
 - 2026-12-18: **사번 일괄등록 · 계정 관리** — `users` 컬럼 추가(`part`, `shift`, `active`, `must_change_password`, `updated_at`, 기존 DB 무중단 자동 마이그레이션),
   `POST /api/me/password`, `GET/POST /api/admin/users`, `POST /api/admin/users/import`, `PATCH /api/admin/users/:id`, `POST /api/admin/users/:id/reset-password`, `GET /api/admin/users/import-template.csv`,

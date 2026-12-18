@@ -150,7 +150,7 @@ function pageSearch() {
     </div>
     <div class="card" style="padding:14px 16px;margin-bottom:14px">
       <form class="row" id="searchPageForm" style="gap:8px">
-        <div class="finput" style="flex:1">${icon("search", "sm")}<input id="searchPageInput" type="search" value="${esc(term)}" placeholder="예: 검색대, 결빙, 인수인계, 김도현" style="width:100%"></div>
+        <div class="finput" style="flex:1">${icon("search", "sm")}<input id="searchPageInput" type="search" value="${esc(term)}" placeholder="예: 검색대, 결빙, 인수인계, 김도현" aria-label="통합 검색어" style="width:100%"></div>
         <button class="btn solid" type="submit">검색</button>
       </form>
       <div class="chips" style="margin-top:10px">

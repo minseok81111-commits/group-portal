@@ -109,9 +109,23 @@ const KIND = {
 };
 const KIND_ORDER = ["notice", "shift", "access", "safety", "report"];
 
+/* ---------- 화면 테마 (htss-theme: system | light | dark) ---------- */
+const THEME_KEY = "htss-theme";
+function themePrefInit() {
+  const v = lsGet(THEME_KEY, "");
+  if (v === "light" || v === "dark" || v === "system") return v;
+  const old = lsGet("gs.theme", "");           // 이전 버전의 다크/라이트 토글 값을 이어받는다.
+  return (old === "light" || old === "dark") ? old : "system";
+}
+function systemDark() {
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { return false; }
+}
+function resolveTheme(pref) { return pref === "system" ? (systemDark() ? "dark" : "light") : pref; }
+
 const state = {
   authed: false,
-  theme: lsGet("gs.theme", "dark"),
+  themePref: themePrefInit(),
+  theme: resolveTheme(themePrefInit()),
   openGroup: null,
   timers: []
 };
@@ -165,8 +179,13 @@ function isStandalone() {
   } catch (e) {}
   return false;
 }
+function isInAppBrowser(ua) {
+  // 카카오톡·네이버·인스타그램·페이스북·라인·다음앱 등 인앱 웹뷰는 UA 에 Chrome/ 을 포함하므로 먼저 걸러낸다.
+  return /KAKAOTALK|NAVER\(in-app\)|Instagram|FB_IAB|FBAN|FBAV|Line\/|DaumApps|EverytimeApp|Snapchat|TikTok/i.test(ua);
+}
 function pwaPlatform() {
   const ua = String((window.navigator && window.navigator.userAgent) || "");
+  if (isInAppBrowser(ua)) return "inapp";
   if (/iPhone|iPad|iPod/i.test(ua)) {
     return /CriOS|FxiOS|EdgiOS|Whale/i.test(ua) ? "ios-other" : "ios-safari";
   }
@@ -179,14 +198,14 @@ function pwaPlatform() {
 function installCtaHtml() {
   if (isStandalone()) {
     return `<div class="install-cta installed">
-      <span class="icta-ic" aria-hidden="true">✅</span>
+      <span class="icta-ic" aria-hidden="true">${icon("checkc")}</span>
       <div class="icta-b"><span class="icta-t">앱으로 실행 중입니다</span><span class="icta-s">홈 화면 아이콘으로 열린 상태입니다. 주소창 없이 전체 화면으로 동작합니다.</span></div>
     </div>`;
   }
   return `<div class="install-cta">
-    <span class="icta-ic" aria-hidden="true">📲</span>
-    <div class="icta-b"><span class="icta-t">바탕화면(홈 화면)에 앱 추가</span><span class="icta-s">${PWA.deferred ? "버튼 한 번이면 설치됩니다." : "브라우저 메뉴에서 10초면 추가됩니다."}</span></div>
-    <button class="btn solid sm" type="button" data-act="install">${icon("plus", "sm")}앱 추가</button>
+    <span class="icta-ic" aria-hidden="true">${icon("download")}</span>
+    <div class="icta-b"><span class="icta-t">홈 화면에 앱 추가</span><span class="icta-s">${PWA.deferred ? "버튼 한 번이면 설치됩니다." : "브라우저 메뉴에서 10초면 끝납니다."}</span></div>
+    <button class="btn solid sm" type="button" data-act="install">${icon("plus", "sm")}추가</button>
   </div>`;
 }
 function installGuideBodyHtml() {
@@ -195,7 +214,13 @@ function installGuideBodyHtml() {
   let title = "브라우저 메뉴에서 홈 화면에 추가";
   let steps = "";
   let tip = "";
-  if (p === "ios-safari") {
+  if (p === "inapp") {
+    title = "인앱 브라우저에서는 바로 설치할 수 없습니다";
+    steps = step(1, "오른쪽 위 <b>메뉴(⋮ 또는 ⋯)</b>를 누릅니다.")
+      + step(2, "<b>다른 브라우저로 열기</b> 또는 <b>브라우저에서 열기</b>를 누릅니다.")
+      + step(3, "크롬(갤럭시) 또는 사파리(아이폰)에서 열린 화면에서 다시 <b>앱 추가</b>를 누릅니다.");
+    tip = "카카오톡·네이버·인스타그램 같은 앱 안에서는 홈 화면 추가가 제한됩니다. 크롬·삼성 인터넷·사파리로 열어 설치해 주세요.";
+  } else if (p === "ios-safari") {
     title = "아이폰 · 사파리";
     steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
       + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
@@ -234,7 +259,7 @@ function installGuideBodyHtml() {
   return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
     <div class="guide-steps">${steps}</div>
     <p class="guide-tip">${esc(tip)}</p>
-    ${PWA.deferred ? `<p class="guide-tip">지금 쓰는 브라우저는 자동 설치를 지원합니다. 이 창을 닫고 <b>📲 앱 추가</b> 버튼을 다시 누르면 설치 창이 뜹니다.</p>` : ""}`;
+    ${PWA.deferred ? `<p class="guide-tip">지금 쓰는 브라우저는 자동 설치를 지원합니다. 이 창을 닫고 <b>앱 추가</b> 버튼을 다시 누르면 설치 창이 뜹니다.</p>` : ""}`;
 }
 function openInstallGuide() {
   const body = $("#installBody");
@@ -297,65 +322,131 @@ if (typeof window !== "undefined" && window.addEventListener) {
 /* ==========================================================
    메일 자동 발송 설정 상태 (GET /api/mail/status)
    ========================================================== */
-const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", toSource: "", fallbackTo: "", defaultReportEmail: "minseok1004.song@humantss.com", loading: false };
-async function loadMailStatus(force) {
-  if (MAIL.loaded && !force) return MAIL;
-  if (MAIL.loading) return MAIL;
+const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", toSource: "", fallbackTo: "", defaultReportEmail: "minseok1004.song@humantss.com", loading: false, pending: null };
+function loadMailStatus(force) {
+  if (MAIL.loaded && !force) return Promise.resolve(MAIL);
+  // 이미 요청이 진행 중이면 새 요청을 만들지 않고 "그 요청"을 돌려준다.
+  // (예전에는 진행 중일 때 MAIL 을 즉시 반환해서, #/me 를 바로 열면 데이터가 오기 전에 다시 그려지고
+  //  영원히 "확인 중…" 으로 남았다.)
+  if (MAIL.loading && MAIL.pending) return MAIL.pending;
   MAIL.loading = true;
-  try {
-    const d = await api("/api/mail/status");
-    MAIL.loaded = true;
-    MAIL.configured = !!d.configured;
-    MAIL.provider = d.provider || null;
-    MAIL.providerLabel = d.providerLabel || "";
-    MAIL.from = d.from || "";
-    MAIL.to = d.to || "";
-    MAIL.toSource = d.toSource || "";
-    MAIL.defaultReportEmail = d.defaultReportEmail || "minseok1004.song@humantss.com";
-    MAIL.fallbackTo = d.fallbackTo || d.defaultReportEmail || "minseok1004.song@humantss.com";
-    MAIL.envKeys = d.envKeys || {};
-  } catch (e) {
-    MAIL.loaded = false;
-  } finally {
-    MAIL.loading = false;
-  }
-  return MAIL;
+  MAIL.pending = (async () => {
+    try {
+      const d = await api("/api/mail/status");
+      MAIL.loaded = true;
+      MAIL.configured = !!d.configured;
+      MAIL.provider = d.provider || null;
+      MAIL.providerLabel = d.providerLabel || "";
+      MAIL.from = d.from || "";
+      MAIL.to = d.to || "";
+      MAIL.toSource = d.toSource || "";
+      MAIL.defaultReportEmail = d.defaultReportEmail || "minseok1004.song@humantss.com";
+      MAIL.fallbackTo = d.fallbackTo || d.defaultReportEmail || "minseok1004.song@humantss.com";
+      MAIL.envKeys = d.envKeys || {};
+    } catch (e) {
+      MAIL.loaded = false;
+    } finally {
+      MAIL.loading = false;
+      MAIL.pending = null;
+    }
+    return MAIL;
+  })();
+  return MAIL.pending;
 }
 function mailCurrentTo() {
   return MAIL.to || MAIL.fallbackTo || MAIL.defaultReportEmail || "minseok1004.song@humantss.com";
 }
+function maskEmail(addr) {
+  const s = String(addr || "");
+  const at = s.indexOf("@");
+  if (at < 1) return s;
+  const local = s.slice(0, at), dom = s.slice(at + 1);
+  return (local.length <= 3 ? local.slice(0, 1) + "**" : local.slice(0, 3) + "***") + "@" + dom;
+}
+/* 받는 주소는 관리자에게만 전체를 보여 주고, 일반 직원에게는 가려서 보여 준다. */
+function mailRecipientDisplay() { return isAdmin() ? mailCurrentTo() : maskEmail(mailCurrentTo()); }
 function mailToggleHtml(inputId = "inspMail") {
   return `<label class="mail-toggle">
-      <span class="check"><input type="checkbox" id="${esc(inputId)}" checked><span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3" fill="none"/></svg></span><span class="mt-ic">📧</span> 메일로도 전송</span>
-      <span class="mt-to" title="현재 받는 이메일 주소">받는 곳: ${esc(mailCurrentTo())}</span>
+      <span class="check"><input type="checkbox" id="${esc(inputId)}" checked><span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3" fill="none"/></svg></span><span class="mt-ic">${icon("mail", "sm")}</span> 메일로도 전송</span>
+      <span class="mt-to" title="현재 받는 이메일 주소">받는 곳: ${esc(mailRecipientDisplay())}</span>
     </label>`;
+}
+
+/* ---------- 아이폰 HEIC/HEIF 사진 → JPEG 변환 시도 (디코딩 가능한 기기에서만) ---------- */
+const HEIC_RE = /\.(heic|heif)$/i;
+function isHeicFile(f) {
+  try { return !!f && (HEIC_RE.test(f.name || "") || /^image\/hei[cf]/i.test(f.type || "")); } catch (e) { return false; }
+}
+async function heicToJpeg(file) {
+  if (!isHeicFile(file)) return file;
+  try {
+    let bmp = null;
+    if (typeof createImageBitmap === "function") { try { bmp = await createImageBitmap(file); } catch (e) { bmp = null; } }
+    if (!bmp) return file; // 이 브라우저는 HEIC 디코딩 불가 → 서버에 원본 그대로 저장
+    const maxSide = 2560;
+    const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const ctx = cv.getContext && cv.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (typeof bmp.close === "function") bmp.close();
+    const blob = await new Promise(res => cv.toBlob(res, "image/jpeg", 0.86));
+    if (!blob) return file;
+    const name = String(file.name || "photo").replace(HEIC_RE, "") + ".jpg";
+    try { return new File([blob], name, { type: "image/jpeg", lastModified: Date.now() }); }
+    catch (e) { try { blob.name = name; } catch (e2) {} return blob; }
+  } catch (e) { return file; }
 }
 function mailResultToast(res, savedMsg) {
   const st = res && res.mailStatus;
-  if (st === "sent") return toast(`${savedMsg} · 📧 메일 발송 완료`, "check");
-  if (st === "skipped_not_configured") return toast(`${savedMsg} · 메일은 아직 미설정(설정에서 켜기)`, "info");
-  if (st === "failed") return toast(`${savedMsg} · 메일 발송 실패 (기록은 저장됨)`, "alert");
+  if (st === "sent") return toast(`${savedMsg} · 메일 발송 완료`, "check");
+  if (st === "skipped_not_configured") return toast(`${savedMsg} · 메일 미설정, 기록만 저장됨`, "info");
+  if (st === "failed") return toast(`${savedMsg} · 메일 발송 실패, 기록은 저장됨`, "alert");
   return toast(savedMsg, "check");
 }
 
 /* ---------- 테마 ---------- */
 function applyTheme() {
-  document.documentElement.setAttribute("data-theme", state.theme);
-  const other = state.theme === "dark" ? "라이트" : "다크";
-  const ic = state.theme === "dark" ? "sun" : "moon";
+  const eff = state.theme;
+  document.documentElement.setAttribute("data-theme", eff);
+  const other = eff === "dark" ? "라이트" : "다크";
+  const ic = eff === "dark" ? "sun" : "moon";
   ["#themeIcon", "#themeIcon2"].forEach(sel => { const el = $(sel); if (el) el.innerHTML = `<use href="#i-${ic}"/>`; });
   const t2 = $("#themeTxt2"); if (t2) t2.textContent = other;
   const b = $("#themeBtn"); if (b) b.setAttribute("aria-label", `${other} 모드로 전환`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", state.theme === "dark" ? "#05080f" : "#eef1f7");
+  if (meta) meta.setAttribute("content", eff === "dark" ? "#070B13" : "#F2F5FA");
+  const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (sb) sb.setAttribute("content", eff === "dark" ? "black-translucent" : "default");
   const liq = window.__liquid; if (liq) liq.recolor();
 }
-function toggleTheme() {
-  state.theme = state.theme === "dark" ? "light" : "dark";
-  lsSet("gs.theme", state.theme);
+function setThemePref(pref) {
+  state.themePref = (pref === "light" || pref === "dark") ? pref : "system";
+  lsSet(THEME_KEY, state.themePref);
+  state.theme = resolveTheme(state.themePref);
   applyTheme();
-  toast(state.theme === "dark" ? "다크 모드로 전환했습니다" : "라이트 모드로 전환했습니다", state.theme === "dark" ? "moon" : "sun");
+  paintThemeCard();
+  toast(state.themePref === "system" ? "기기 설정에 맞춰 자동으로 전환합니다" : state.theme === "dark" ? "다크 모드로 전환했습니다" : "라이트 모드로 전환했습니다", state.theme === "dark" ? "moon" : "sun");
 }
+function toggleTheme() {
+  setThemePref(state.theme === "dark" ? "light" : "dark");
+}
+function paintThemeCard() {
+  const card = $("#themeCard"); if (!card) return;
+  const { segs } = parseHash();
+  if (segs[0] !== "me") return;
+  const v = $("#view"); if (v) v.innerHTML = pageMe();
+}
+try {
+  const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+  if (mq && mq.addEventListener) mq.addEventListener("change", () => {
+    if (state.themePref !== "system") return;
+    state.theme = resolveTheme("system");
+    applyTheme();
+    paintThemeCard();
+  });
+} catch (e) {}
 
 /* ---------- 라우팅 ---------- */
 function parseHash() {
@@ -429,9 +520,9 @@ function renderNav() {
   const openIssues = ISSUES.filter(i => i.status === "open").length;
   const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin"].includes(cur);
   const items = [
-    { key: "home", to: "#/", icon: "grid", label: "홈", active: !cur },
+    { key: "home", to: "#/", icon: "home", label: "홈", active: !cur },
     { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
-    { key: "patrol", to: "#/patrol", icon: "scan", label: "순회사진", active: cur === "patrol", badge: INSPECTIONS.length, badgeId: "tabPatrolBadge", tone: "info" },
+    { key: "patrol", to: "#/patrol", icon: "camera", label: "순회사진", active: cur === "patrol", badge: INSPECTIONS.length, badgeId: "tabPatrolBadge", tone: "info" },
     { key: "issues", to: "#/issues", icon: "alert", label: "이슈", active: cur === "issues", badge: openIssues, badgeId: "tabIssueBadge", tone: openIssues ? "bad" : "ok" },
     { key: "menu", to: "#/menu", icon: "list", label: "전체메뉴", active: menuActive }
   ];
@@ -533,7 +624,7 @@ function pageDashboard() {
       <div class="hero-media">
         <!-- [사진 교체 슬롯] 실제 팀·현장 사진으로 바꾸려면 이 img 의 src 만 바꾸면 됩니다.
              예: public/images/hero-3d-team.jpg (또는 png) 를 넣고 src="images/hero-3d-team.jpg" -->
-        <img class="hero-img" id="heroPhoto" src="images/hero-3d-team.png" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+        <img class="hero-img" id="heroPhoto" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
           alt="다크 네이비 정장과 흰 셔츠, 명찰을 착용한 시설보안 근무자 3명이 스피드게이트와 검색대가 있는 로비에 서 있는 모습"
           loading="eager" decoding="async">
         <div class="hero-scrim"></div>
@@ -567,7 +658,7 @@ function pageDashboard() {
     </section>
 
     <div class="sec-head">
-      <div><h3>실시간 현장 톡</h3><p>휴대폰·PC 어디서 입력해도 다른 기기에 2.5초 안에 나타납니다.</p></div>
+      <div><h3>실시간 톡</h3><p>어느 기기에서 입력해도 2.5초 안에 다른 기기에 나타납니다.</p></div>
       <a class="sec-more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>
     </div>
     ${liveCardHtml({ compact: true })}

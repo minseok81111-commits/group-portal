@@ -131,7 +131,7 @@ function pageList(kind) {
           <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
         </div>
         <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록 내 검색" autocomplete="off"></div>
+          <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록 내 검색" aria-label="목록 내 검색" autocomplete="off"></div>
           <select class="select" id="listSort" aria-label="정렬">
             <option value="latest">최신순</option>
             <option value="views">조회순</option>
@@ -287,7 +287,7 @@ function inline(s) {
 
 /* 첨부 파일 배열 [파일명, 확장자, 크기표시, 첨부id, 실제파일여부] 중
    실제 파일이 저장된 사진(jpg/jpeg/png/gif/webp)은 상세 화면에서 바로 크게 보여 준다. */
-const PHOTO_FILE_EXT = ["jpg", "jpeg", "png", "gif", "webp"];
+const PHOTO_FILE_EXT = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif"];
 function isImageAttachment(f) {
   if (!Array.isArray(f) || !f[3] || !Number(f[4])) return false;
   const ext = String(f[1] || "").toLowerCase().replace(/^\./, "");
@@ -365,7 +365,8 @@ function pageDetail(kind, id) {
             ${photoFiles.map(f => {
               const url = attachmentViewUrl(f);
               return `<figure class="post-photo">
-                <a href="${url}" target="_blank" rel="noopener" aria-label="${esc(f[0])} 원본 사진 새 탭에서 보기"><img src="${url}" alt="${esc(f[0])}" loading="lazy" decoding="async"></a>
+                <a href="${url}" target="_blank" rel="noopener" aria-label="${esc(f[0])} 원본 사진 새 탭에서 보기"><img src="${url}" alt="${esc(f[0])}" loading="lazy" decoding="async" onerror="this.closest('figure').classList.add('ph-fail');this.remove()"></a>
+                <div class="post-photo-fail">${icon("camera", "sm")}<span>HEIC 사진 · 이 브라우저에서는 미리보기를 지원하지 않습니다.</span><a class="btn ghost sm" href="/api/attachments/${encodeURIComponent(f[3])}/download">내려받기</a></div>
                 <figcaption class="post-photo-cap">
                   <span class="post-photo-nm">${esc(f[0])}</span>
                   <span class="post-photo-sz">${esc(f[2] || "")}</span>
@@ -534,7 +535,7 @@ function pageAbout() {
       return `<div class="spread" style="margin:20px 0 10px">
         <h3 style="font-size:14px;font-weight:720;display:flex;align-items:center;gap:8px">${icon("users", "sm")}${t}
           <span style="font-size:11px;color:var(--ink-4);font-weight:500">${list.length}명</span></h3>
-        <a href="#/about/org" style="font-size:11.5px;color:var(--ink-3)">교대 체계 ${icon("chev", "sm")}</a>
+        <a class="sec-link" href="#/about/org">교대 체계 ${icon("chev", "sm")}</a>
       </div>
       <div class="grid g-4 keep2">
         ${list.map(m => `<a class="card hoverable mem" href="#/about/member/${m.id}">
@@ -670,7 +671,7 @@ function pageCompose(segs, q) {
         </div>
         <div class="field">
           <label for="compFiles">첨부 파일</label>
-          <input id="compFiles" type="file" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp" style="padding:9px 0;font-size:12.5px;color:var(--ink-2)">
+          <input id="compFiles" type="file" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif" style="padding:9px 0;font-size:12.5px;color:var(--ink-2)">
           <div class="hint">파일당 ${typeof MAX_UPLOAD_MB !== "undefined" ? MAX_UPLOAD_MB : 10}MB 이하 · pdf, hwp, docx, xlsx, jpg, png, zip 등</div>
         </div>
       </div>

@@ -273,6 +273,14 @@ check "9-4" "200|image/png|identical" "$c_view|$ctype|$same" "다른 계정(집 
 c_view_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/attachments/$P1/view")
 check "9-4b" "401" "$c_view_unauth" "비로그인 사진 미리보기 거부"
 
+# 아이폰 HEIC/HEIF 사진: 클라이언트가 JPEG 로 바꿔 올리지 못한 환경에서도 원본 저장·조회가 깨지지 않아야 한다
+printf 'ftypheic-heic-sample' > "$WORK/iphone.heic"
+c_heic=$(curl -s -o "$WORK/photo_heic.json" -w "%{http_code}" -b "$NA" -F "file=@$WORK/iphone.heic;type=image/heic;filename=IMG_0001.HEIC" "$BASE/api/photos")
+PH=$(jget "$WORK/photo_heic.json" "d['attachment']['id']")
+c_heic_view=$(curl -s -D "$WORK/heic.headers" -o /dev/null -w "%{http_code}" -b "$NB" "$BASE/api/attachments/$PH/view")
+heic_ct=$(grep -i '^content-type:' "$WORK/heic.headers" | tr -d '\r' | awk '{print $2}')
+check "9-5" "201|200|image/heic" "$c_heic|$c_heic_view|$heic_ct" "HEIC 사진 업로드 201 · 인라인 조회 image/heic (id=$PH)"
+
 c_insp=$(curl -s -o "$WORK/insp.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
   -d "{\"zone\":\"G1 검색대\",\"content\":\"[검증] 소화기 압력 정상, 표지판 재부착 조치\",\"beforeAttachmentId\":$P1,\"afterAttachmentId\":$P2,\"deviceLabel\":\"모바일 · Android\"}" \
   "$BASE/api/patrol-inspections")
@@ -349,7 +357,7 @@ print('|'.join([d.get('name',''),d.get('short_name',''),d.get('start_url',''),d.
 PY
 )
 check "10-1" "200|application/manifest+json" "$c_man|$ctype_man" "manifest.webmanifest 200 · 올바른 Content-Type"
-check "10-2" "휴먼TSS 시설·안전 포털|HS2 포털|/|/|standalone|#05080f" "$man" "manifest 내용(name/short_name/start_url/scope/display/theme_color)"
+check "10-2" "휴먼TSS 시설·안전 포털|HS2 포털|/|/|standalone|#1667B4" "$man" "manifest 내용(name/short_name/start_url/scope/display/theme_color — 브랜드 블루)"
 man_icons=$(python3 - "$WORK/manifest.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1],encoding='utf-8'))
@@ -449,23 +457,29 @@ else
   bad "11-8" "메일 감사로그 부족 ($mail_audit)"
 fi
 
-echo "=== [11B] 받는 이메일 주소 직접 변경(PUT /api/mail/recipient) ==="
+echo "=== [11B] 받는 이메일 주소 직접 변경(PUT /api/mail/recipient) — 관리자 전용 ==="
 c_mput_unauth=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: application/json" \
   -d '{"email":"x@example.com"}' "$BASE/api/mail/recipient")
 check "11-9" "401" "$c_mput_unauth" "비로그인 수신 주소 변경 → 401"
 
-c_mput_bad=$(curl -s -o "$WORK/mail_put_bad.json" -w "%{http_code}" -b "$NA" -X PUT -H "Content-Type: application/json" \
-  -d '{"email":"not-an-email"}' "$BASE/api/mail/recipient")
-check "11-10" "400|BAD_EMAIL" "$c_mput_bad|$(jget "$WORK/mail_put_bad.json" "d.get('code','')")" "잘못된 이메일 형식은 400 BAD_EMAIL"
+c_mput_user=$(curl -s -o "$WORK/mail_put_user.json" -w "%{http_code}" -b "$NA" -X PUT -H "Content-Type: application/json" \
+  -d '{"email":"hacked@example.com"}' "$BASE/api/mail/recipient")
+if [ "$c_mput_user" = "403" ]; then ok "11-9b" "일반 계정 수신 주소 변경 → 403"; else bad "11-9b" "일반 계정 수신 주소 변경이 403 이 아님 ($c_mput_user)"; fi
+c_mstat_user=$(curl -s -b "$NA" "$BASE/api/mail/status" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('toSource',''))")
+if [ "$c_mstat_user" != "db" ]; then ok "11-9c" "일반 계정의 변경 시도는 저장되지 않음 (toSource=$c_mstat_user)"; else bad "11-9c" "일반 계정 변경 시도가 저장됨"; fi
 
-c_mput=$(curl -s -o "$WORK/mail_put.json" -w "%{http_code}" -b "$NA" -X PUT -H "Content-Type: application/json" \
+c_mput_bad=$(curl -s -o "$WORK/mail_put_bad.json" -w "%{http_code}" -b "$A" -X PUT -H "Content-Type: application/json" \
+  -d '{"email":"not-an-email"}' "$BASE/api/mail/recipient")
+check "11-10" "400|BAD_EMAIL" "$c_mput_bad|$(jget "$WORK/mail_put_bad.json" "d.get('code','')")" "관리자 · 잘못된 이메일 형식은 400 BAD_EMAIL"
+
+c_mput=$(curl -s -o "$WORK/mail_put.json" -w "%{http_code}" -b "$A" -X PUT -H "Content-Type: application/json" \
   -d '{"email":"soft8111@naver.com"}' "$BASE/api/mail/recipient")
 c_mstat2=$(curl -s -o "$WORK/mail_status2.json" -w "%{http_code}" -b "$NB" "$BASE/api/mail/status")
 check "11-11" "200|soft8111@naver.com|db|200|soft8111@naver.com|db" \
   "$c_mput|$(jget "$WORK/mail_put.json" "d.get('to','')")|$(jget "$WORK/mail_put.json" "d.get('toSource','')")|$c_mstat2|$(jget "$WORK/mail_status2.json" "d.get('to','')")|$(jget "$WORK/mail_status2.json" "d.get('toSource','')")" \
-  "수신 주소 저장 → 다른 세션의 상태 API 에도 새 주소 반영"
+  "관리자 수신 주소 저장 200 → 다른 세션의 상태 API 에도 새 주소 반영"
 
-c_mtest2=$(curl -s -o "$WORK/mail_test2.json" -w "%{http_code}" -b "$NA" -X POST "$BASE/api/mail/test")
+c_mtest2=$(curl -s -o "$WORK/mail_test2.json" -w "%{http_code}" -b "$A" -X POST "$BASE/api/mail/test")
 check "11-12" "200|skipped_not_configured|soft8111@naver.com" \
   "$c_mtest2|$(jget "$WORK/mail_test2.json" "d['mailStatus']")|$(jget "$WORK/mail_test2.json" "d['mailTo']")" \
   "테스트 메일 대상도 저장된 새 주소로"
@@ -484,10 +498,10 @@ mail_put_audit=$(python3 - "$WORK/audit_mail_put.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1],encoding='utf-8'))
 rows=[x for x in d.get('logs',[]) if x.get('action')=='mail.recipient.update']
-print('yes' if rows and rows[0].get('target')=='soft8111@naver.com' and rows[0].get('login_id')=='test.phone' else 'no')
+print('yes' if rows and rows[0].get('target')=='soft8111@naver.com' and rows[0].get('login_id')=='kim.dh' else 'no')
 PY
 )
-check "11-15" "yes" "$mail_put_audit" "감사로그 mail.recipient.update 기록(변경자·새 주소)"
+check "11-15" "yes" "$mail_put_audit" "감사로그 mail.recipient.update 기록(관리자 변경자·새 주소)"
 
 echo "=== [12] 계정 관리 — 사번 일괄등록 · 개별 추가 · 권한/비활성 · 비번 초기화 · 본인 비번 변경 ==="
 # 12-1 관리자 전용 접근 제어

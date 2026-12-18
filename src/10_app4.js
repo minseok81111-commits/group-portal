@@ -16,13 +16,28 @@ function stamp() { const n = nowParts(); return `${n.mo}/${n.d} ${n.hh}:${n.mm}`
 /* ---------- 액체 배경 ---------- */
 window.__liquid = (function () {
   let cv = null, ctx = null, W = 0, H = 0, t = 0, raf = null, started = false, last = 0;
-  const blobs = [
-    { c: "rgba(255,146,26,.85)",  ax: .34, ay: .26, sx: .00042, sy: .00031, r: .52 },
-    { c: "rgba(196,52,96,.72)",   ax: .30, ay: .34, sx: .00033, sy: .00047, r: .46 },
-    { c: "rgba(28,110,132,.78)",  ax: .38, ay: .22, sx: .00051, sy: .00036, r: .50 },
-    { c: "rgba(112,60,168,.68)",  ax: .26, ay: .30, sx: .00029, sy: .00055, r: .42 },
-    { c: "rgba(255,190,70,.45)",  ax: .22, ay: .18, sx: .00061, sy: .00043, r: .30 }
-  ];
+  const themes = {
+    dark: {
+      base: ["#070b13", "#08101e", "#07101a"],
+      mode: "lighter",
+      blobs: [
+        { c: "rgba(42,120,200,.62)", ax: .34, ay: .26, sx: .00042, sy: .00031, r: .56 },
+        { c: "rgba(105,201,232,.34)", ax: .30, ay: .34, sx: .00033, sy: .00047, r: .46 },
+        { c: "rgba(26,80,160,.58)", ax: .38, ay: .22, sx: .00051, sy: .00036, r: .52 },
+        { c: "rgba(96,84,200,.30)", ax: .26, ay: .30, sx: .00029, sy: .00055, r: .42 }
+      ]
+    },
+    light: {
+      base: ["#eef3fa", "#e8eff8", "#e9f1f9"],
+      mode: "source-over",
+      blobs: [
+        { c: "rgba(31,131,186,.22)", ax: .34, ay: .26, sx: .00042, sy: .00031, r: .56 },
+        { c: "rgba(105,201,232,.20)", ax: .30, ay: .34, sx: .00033, sy: .00047, r: .46 },
+        { c: "rgba(22,103,180,.14)", ax: .38, ay: .22, sx: .00051, sy: .00036, r: .52 },
+        { c: "rgba(96,84,200,.10)", ax: .26, ay: .30, sx: .00029, sy: .00055, r: .42 }
+      ]
+    }
+  };
   function resize() {
     cv = document.getElementById("liquid");
     if (!cv) return;
@@ -36,19 +51,21 @@ window.__liquid = (function () {
   }
   function paint() {
     if (!ctx) return;
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const th = isDark ? themes.dark : themes.light;
     const g0 = ctx.createLinearGradient(0, 0, W, H);
-    g0.addColorStop(0, "#05090f"); g0.addColorStop(.5, "#070d18"); g0.addColorStop(1, "#0b0713");
+    g0.addColorStop(0, th.base[0]); g0.addColorStop(.5, th.base[1]); g0.addColorStop(1, th.base[2]);
     ctx.globalCompositeOperation = "source-over";
     ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = th.mode;
     const base = Math.min(W, H);
-    blobs.forEach((b, i) => {
+    th.blobs.forEach((b, i) => {
       const cx = (0.5 + Math.sin(t * b.sx + i * 1.7) * b.ax) * W;
       const cy = (0.5 + Math.cos(t * b.sy + i * 2.3) * b.ay) * H;
       const rad = b.r * base;
       const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
       grd.addColorStop(0, b.c);
-      grd.addColorStop(.55, b.c.replace(/[\d.]+\)$/, "0.18)"));
+      grd.addColorStop(.55, b.c.replace(/[\d.]+\)$/, "0.10)"));
       grd.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = grd;
       ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
@@ -116,6 +133,8 @@ document.addEventListener("click", function (e) {
     case "back": e.preventDefault(); back(); break;
 
     case "theme": toggleTheme(); break;
+
+    case "themeSet": setThemePref(el.value); break;
 
     case "notif": {
       const d = $("#notifDrop");
@@ -443,7 +462,7 @@ document.addEventListener("keydown", function (e) {
       if (window.__liquid) window.__liquid.stop();
       if (location.hash && location.hash !== "#/login" && location.hash !== "#/") render();
       else { location.hash = "#/"; render(); }
-      toast(`환영합니다, ${AUTH.user.name} 님 — ${CFG.site} 시설보안 포털`, "shieldc");
+      toast(`환영합니다, ${AUTH.user.name} 님`, "shieldc");
     } catch (ex) {
       err.textContent = ex.message || "로그인하지 못했습니다. 다시 시도해 주세요.";
       err.classList.add("on");
@@ -485,8 +504,9 @@ async function onComposeSubmit(e) {
     const fileInput = $("#compFiles");
     const files = fileInput && fileInput.files ? Array.from(fileInput.files) : [];
     const attachmentIds = [];
-    for (const file of files) {
-      const fd = new FormData(); fd.append("file", file);
+    for (const raw of files) {
+      const file = await heicToJpeg(raw);
+      const fd = new FormData(); fd.append("file", file, file.name || raw.name);
       const up = await api("/api/uploads", { method: "POST", body: fd });
       attachmentIds.push(up.attachment.id);
     }
@@ -534,7 +554,7 @@ function liveCardHtml(opts) {
   const me = AUTH.user ? AUTH.user.name : "";
   return `<section class="card livechat ${compact ? "compact" : "full"}${opts && opts.home ? " mini" : ""}" aria-label="실시간 현장 톡">
     <div class="card-h">
-      ${icon("chat", "sm")}<h3>실시간 현장 톡</h3>
+      ${icon("chat", "sm")}<h3>실시간 톡</h3>
       <span class="live"><i></i>실시간</span>
       <span class="lc-count" id="liveCount">불러오는 중…</span>
       ${compact ? `<a class="more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>` : ""}
@@ -544,7 +564,7 @@ function liveCardHtml(opts) {
     </div>
     <form class="lc-form" id="liveForm" autocomplete="off">
       <span class="lc-me">${badge(myDeviceLabel(), "info", true)}</span>
-      <input class="lc-input" id="liveInput" type="text" maxlength="500" placeholder="${esc(me)} 님, 현장 상황을 입력하세요 (Enter 전송)" aria-label="메시지 입력">
+      <input class="lc-input" id="liveInput" type="text" maxlength="500" placeholder="메시지를 입력하세요" aria-label="메시지 입력">
       <button class="btn solid lc-send" id="liveSend" type="submit">${icon("arrow-r", "sm")}전송</button>
     </form>
   </section>`;
@@ -554,9 +574,9 @@ function pageLive() {
   return `<div class="page">
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon("chat", "sm")}실시간 현장 톡</div>
-        <h2 class="ptitle">실시간 현장 톡</h2>
-        <p class="desc">로그인한 누구나 메시지를 남길 수 있습니다. 2.5초마다 자동으로 새 메시지를 불러오며, 기기 뱃지로 어느 기기에서 보냈는지 구분합니다.</p>
+        <div class="eyebrow">${icon("chat", "sm")}실시간 톡</div>
+        <h2 class="ptitle">실시간 톡</h2>
+        <p class="desc">2.5초마다 새 메시지를 자동으로 불러옵니다.</p>
       </div>
       <div class="tools">
         ${badge("자동 동기화 2.5초", "ok")}
@@ -692,18 +712,18 @@ const ISSUE_NEXT_LABEL = { open: "조치중으로", doing: "조치완료", done:
 function weatherCityInfo(key) { return WEATHER_CITIES.find(c => c.key === key) || WEATHER_CITIES[0]; }
 function weatherInfo(code) {
   const c = Number(code);
-  if (c === 0) return { t: "맑음", ic: "☀️" };
-  if (c === 1) return { t: "구름 조금", ic: "🌤️" };
-  if (c === 2) return { t: "구름 많음", ic: "⛅" };
-  if (c === 3) return { t: "흐림", ic: "☁️" };
-  if (c === 45 || c === 48) return { t: "안개", ic: "🌫️" };
-  if (c >= 51 && c <= 57) return { t: "이슬비", ic: "🌦️" };
-  if (c >= 61 && c <= 67) return { t: "비", ic: "🌧️" };
-  if (c >= 71 && c <= 77) return { t: "눈", ic: "🌨️" };
-  if (c >= 80 && c <= 82) return { t: "소나기", ic: "🌦️" };
-  if (c === 85 || c === 86) return { t: "소낙눈", ic: "🌨️" };
-  if (c >= 95) return { t: "뇌우", ic: "⛈️" };
-  return { t: "날씨", ic: "🌡️" };
+  if (c === 0) return { t: "맑음", ic: "wx-sun" };
+  if (c === 1) return { t: "구름 조금", ic: "wx-partly" };
+  if (c === 2) return { t: "구름 많음", ic: "wx-partly" };
+  if (c === 3) return { t: "흐림", ic: "wx-cloud" };
+  if (c === 45 || c === 48) return { t: "안개", ic: "wx-fog" };
+  if (c >= 51 && c <= 57) return { t: "이슬비", ic: "wx-drizzle" };
+  if (c >= 61 && c <= 67) return { t: "비", ic: "wx-rain" };
+  if (c >= 71 && c <= 77) return { t: "눈", ic: "wx-snow" };
+  if (c >= 80 && c <= 82) return { t: "소나기", ic: "wx-rain" };
+  if (c === 85 || c === 86) return { t: "소낙눈", ic: "wx-snow" };
+  if (c >= 95) return { t: "뇌우", ic: "wx-storm" };
+  return { t: "날씨", ic: "wx-cloud" };
 }
 function wxCacheGet(key) { try { const raw = localStorage.getItem("gs.weather.cache." + key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 function wxCacheSet(key, data) { try { localStorage.setItem("gs.weather.cache." + key, JSON.stringify(data)); } catch (e) {} }
@@ -715,11 +735,11 @@ function weatherBodyHtml() {
   if (d) {
     const wi = weatherInfo(d.code);
     body = `<div class="wx-main">
-        <div class="wx-now"><span class="wx-emoji" aria-hidden="true">${wi.ic}</span><div class="wx-temp">${Math.round(Number(d.temp) || 0)}<small>°C</small></div></div>
+        <div class="wx-now"><span class="wx-emoji" aria-hidden="true">${icon(wi.ic, "lg")}</span><div class="wx-temp">${Math.round(Number(d.temp) || 0)}<small>°C</small></div></div>
         <div class="wx-cond"><b>${esc(wi.t)}</b><span>체감 ${Math.round(Number(d.feels) || 0)}° · 습도 ${Math.round(Number(d.hum) || 0)}% · 바람 ${Math.round(Number(d.wind) || 0)}km/h</span></div>
       </div>
       <div class="wx-hours">
-        ${(d.hourly || []).slice(0, 8).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${weatherInfo(h.code).ic}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">💧${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
+        ${(d.hourly || []).slice(0, 8).map(h => `<div class="wx-hour"><span class="wx-h-time">${esc(String(h.time || "").slice(11, 16))}</span><span class="wx-h-ic" aria-hidden="true">${icon(weatherInfo(h.code).ic, "sm")}</span><span class="wx-h-temp">${Math.round(Number(h.temp) || 0)}°</span>${Number(h.pop) > 0 ? `<span class="wx-h-pop">${Math.round(Number(h.pop))}%</span>` : `<span class="wx-h-pop wx-dim">–</span>`}</div>`).join("")}
       </div>
       <div class="wx-note">${esc(city.name)} · Open-Meteo${d.fetchedLabel ? " · " + esc(d.fetchedLabel) : ""}${WEATHER.err ? " · " + esc(WEATHER.err) : ""}</div>`;
   } else if (WEATHER.err) {
@@ -783,17 +803,16 @@ function startWeather() {
 function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
 function homeTiles() {
   const openIssues = ISSUES.filter(i => i.status === "open").length;
-  const u = AUTH.user || {};
   return [
-    { to: "#/live", emoji: "💬", label: "실시간 톡", sub: "2.5초 자동 동기화", badge: LIVE.items.length ? LIVE.items.length : "ON", tone: "ok", cls: "t-amber" },
-    { to: "#/patrol", emoji: "📸", label: "순회점검·사진", sub: "점검 전·조치 후", badge: INSPECTIONS.length ? INSPECTIONS.length : "", tone: "info", cls: "t-cyan" },
-    { to: "#/issues", emoji: "🚨", label: "이슈·미조치", sub: "원탭 조치 변경", badge: openIssues, tone: openIssues ? "bad" : "ok", cls: openIssues ? "t-rose hot" : "t-rose" },
-    { to: "#/board", emoji: "📢", label: "공지·인수인계", sub: "공지·근무·인계", badge: counts("notice"), tone: "neutral", cls: "t-violet" },
-    { to: "#/gates", emoji: "🚪", label: "게이트 현황", sub: "상태·출입 인원", badge: GATES.length + "곳", tone: "neutral", cls: "t-mint" },
-    { to: "#/shift/table", emoji: "🗓️", label: "근무·당직표", sub: "주간 편성표", badge: MEMBERS.length + "명", tone: "neutral", cls: "t-blue" },
-    { to: "#/safety", emoji: "📚", label: "위험성평가/자료", sub: "매뉴얼·서식·법령", badge: counts("safety") + "건", tone: "neutral", cls: "t-amber" },
-    { to: "#/tbm", emoji: "🦺", label: "TBM·교육", sub: "5분 안전 브리핑", badge: safetyTbmDocs().length + "건", tone: "info", cls: "t-cyan" },
-    { to: "#/me", emoji: "⚙️", label: "내 계정/설정", sub: (u.position || "내 정보") + " · 테마", badge: "", tone: "neutral", cls: "t-slate" }
+    { to: "#/live", ic: "chat", feat: true, label: "실시간 톡", sub: "실시간 동기화", badge: LIVE.items.length ? LIVE.items.length : "ON", tone: "ok", cls: "t-amber" },
+    { to: "#/patrol", ic: "camera", feat: true, label: "순회점검·사진", sub: "점검 전·후 사진", badge: INSPECTIONS.length ? INSPECTIONS.length : "", tone: "info", cls: "t-cyan" },
+    { to: "#/issues", ic: "alert", feat: true, label: "이슈·조치", sub: "원탭 상태 변경", badge: openIssues, tone: openIssues ? "bad" : "ok", cls: openIssues ? "t-rose hot" : "t-rose" },
+    { to: "#/gates", ic: "door", label: "게이트", sub: "상태·출입 인원", badge: GATES.length + "곳", tone: "neutral", cls: "t-mint" },
+    { to: "#/board", ic: "clip", label: "공지·인수인계", sub: "공지·근무·인계", badge: counts("notice"), tone: "neutral", cls: "t-violet" },
+    { to: "#/shift/table", ic: "cal", label: "주간 근무표", sub: "조별 편성표", badge: MEMBERS.length + "명", tone: "neutral", cls: "t-blue" },
+    { to: "#/safety", ic: "book", label: "안전자료실", sub: "매뉴얼·서식·법령", badge: counts("safety") + "건", tone: "neutral", cls: "t-amber" },
+    { to: "#/tbm", ic: "hardhat", label: "TBM·교육", sub: "5분 안전 브리핑", badge: safetyTbmDocs().length + "건", tone: "info", cls: "t-cyan" },
+    { to: "#/me", ic: "cog", label: "내 계정·설정", sub: "계정·테마·설치", badge: "", tone: "neutral", cls: "t-slate" }
   ];
 }
 function pageHome() {
@@ -807,39 +826,50 @@ function pageHome() {
   const todayKey = `${n.mo}/${n.d}`;
   const todayInsp = INSPECTIONS.filter(x => String(liveTimeLabel(x.createdAt)).slice(0, 5) === todayKey).length;
   return `<div class="page home">
-    <section class="home-hero" aria-label="휴먼TSS 시설·안전 포털">
-      <img class="home-hero-img" src="images/hero-3d-team.png" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
-        alt="휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" decoding="async">
+    <section class="home-hero bleed" aria-label="휴먼TSS 시설·안전 포털">
+      <img class="home-hero-img" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+        alt="휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" decoding="async" fetchpriority="high">
       <div class="home-hero-scrim"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · 현장 시설·안전 포털</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
-        <p>현장 상황은 바로 공유하고, 점검과 조치는 사진으로 남기세요.</p>
+        <p class="hh-meta">${n.mo}월 ${n.d}일 ${n.w}요일 · ${esc(CFG.site)}</p>
       </div>
     </section>
-    <div class="sumstrip">
-      <span class="sum-pill ${openIssues ? "bad" : "ok"}">${icon("alert", "sm")}미조치 <b>${openIssues}</b></span>
-      <span class="sum-pill ${doing ? "warn" : "neutral"}">${icon("refresh", "sm")}조치중 <b>${doing}</b></span>
-      <span class="sum-pill ok">${icon("checkc", "sm")}조치완료 <b>${done}</b></span>
-      <span class="sum-pill info">${icon("scan", "sm")}오늘 점검 <b>${todayInsp}</b></span>
+    <div class="home-body">
+      <details class="home-today">
+        <summary>
+          ${icon("chart", "sm")}<b>오늘 한눈에</b>
+          <span class="td-dots">
+            <span class="td-dot ${openIssues ? "bad" : "ok"}"><i></i>미조치 ${openIssues}</span>
+            <span class="td-dot ${doing ? "warn" : ""}"><i></i>조치중 ${doing}</span>
+            <span class="td-dot info"><i></i>오늘 점검 ${todayInsp}</span>
+          </span>${icon("chev", "sm")}
+        </summary>
+        <div class="home-today-b">
+          <div class="sumstrip" aria-label="오늘 현장 현황">
+            <span class="sum-pill ${openIssues ? "bad" : "ok"}"><b>${openIssues}</b><span class="sp-lb">${icon("alert", "sm")}미조치</span></span>
+            <span class="sum-pill ${doing ? "warn" : "neutral"}"><b>${doing}</b><span class="sp-lb">${icon("refresh", "sm")}조치중</span></span>
+            <span class="sum-pill ok"><b>${done}</b><span class="sp-lb">${icon("checkc", "sm")}조치완료</span></span>
+            <span class="sum-pill info"><b>${todayInsp}</b><span class="sp-lb">${icon("camera", "sm")}오늘 점검</span></span>
+          </div>
+          ${weatherCardHtml()}
+        </div>
+      </details>
+      <div>
+        <div class="home-sec" style="margin-bottom:10px"><h3>바로가기</h3></div>
+        <div class="tile-grid">
+          ${homeTiles().map(t => `<a class="tile3${t.feat ? " feat" : ""} ${t.cls}" href="${t.to}">
+            <span class="t3-ic" aria-hidden="true">${icon(t.ic)}</span>
+            <span class="t3-t">${esc(t.label)}</span>
+            <span class="t3-s">${esc(t.sub)}</span>
+            ${t.badge !== "" && t.badge != null ? `<span class="t3-badge ${t.tone || "neutral"}">${esc(String(t.badge))}</span>` : ""}
+          </a>`).join("")}
+        </div>
+      </div>
+      ${installCtaHtml()}
+      <a class="home-more" href="#/menu">전체메뉴 보기 ${icon("chev", "sm")}</a>
     </div>
-    ${installCtaHtml()}
-    <a class="safety-feature" href="#/patrol">
-      <img src="images/safety-inspect.png" alt="소화기와 안전설비를 점검하는 휴먼TSS 안전점검 근무자" loading="lazy" decoding="async">
-      <div class="sf-scrim"></div>
-      <div class="sf-txt"><span class="hh-kicker">${icon("scan", "sm")}안전점검 현장</span><b>순회점검 · 점검 전 / 조치 후 사진</b><span>사진으로 남기면 다른 기기에서도 바로 확인됩니다 ${icon("chev", "sm")}</span></div>
-    </a>
-    <div class="home-sec"><h3>현장 메뉴</h3><span>${n.mo}월 ${n.d}일 (${n.w}) 기준</span></div>
-    <div class="tile-grid">
-      ${homeTiles().map(t => `<a class="tile3 ${t.cls}" href="${t.to}">
-        <span class="t3-ic" aria-hidden="true">${t.emoji}</span>
-        <span class="t3-t">${esc(t.label)}</span>
-        <span class="t3-s">${esc(t.sub)}</span>
-        ${t.badge !== "" && t.badge != null ? `<span class="t3-badge ${t.tone || "neutral"}">${esc(String(t.badge))}</span>` : ""}
-      </a>`).join("")}
-    </div>
-    ${weatherCardHtml()}
-    ${liveCardHtml({ compact: true, home: true })}
   </div>`;
 }
 
@@ -853,11 +883,18 @@ function bindPhotoPreview(inputId, prevId) {
   const inp = $("#" + inputId), prev = $("#" + prevId);
   if (!inp || !prev || inp._previewBound) return;
   inp._previewBound = true;
-  inp.addEventListener("change", () => {
+  inp.addEventListener("change", async () => {
     const f = inp.files && inp.files[0];
     if (!f) { prev.innerHTML = `${icon("plus", "sm")}사진 촬영/선택`; return; }
     let url = "";
-    try { url = (typeof URL !== "undefined" && URL.createObjectURL) ? URL.createObjectURL(f) : ""; } catch (e) {}
+    if (isHeicFile(f)) {
+      prev.innerHTML = `<span class="ps-msg">${icon("refresh", "sm")}사진 변환 중…</span>`;
+      const conv = await heicToJpeg(f);
+      try { url = (conv !== f && typeof URL !== "undefined" && URL.createObjectURL) ? URL.createObjectURL(conv) : ""; } catch (e) {}
+      if (!url) { prev.innerHTML = `<span class="ps-msg ps-heic">${icon("camera", "sm")}HEIC 사진 · 미리보기는 지원되지 않지만 그대로 저장됩니다</span>`; return; }
+    } else {
+      try { url = (typeof URL !== "undefined" && URL.createObjectURL) ? URL.createObjectURL(f) : ""; } catch (e) {}
+    }
     prev.innerHTML = url ? `<img src="${url}" alt="선택한 사진 미리보기">` : `${icon("check", "sm")}${esc(f.name)}`;
   });
 }
@@ -867,8 +904,9 @@ function hydratePatrol() {
 }
 function inspectionCardHtml(ins) {
   const photos = [];
-  if (ins.beforeUrl) photos.push(`<figure class="fi-photo"><img src="${ins.beforeUrl}" alt="점검 전 사진" loading="lazy"><figcaption>점검 전</figcaption></figure>`);
-  if (ins.afterUrl) photos.push(`<figure class="fi-photo"><img src="${ins.afterUrl}" alt="조치 후 사진" loading="lazy"><figcaption>조치 후</figcaption></figure>`);
+  const photoFig = (url, cap) => `<figure class="fi-photo"><img src="${url}" alt="${cap} 사진" loading="lazy" onerror="this.closest('figure').classList.add('ph-fail');this.remove()"><figcaption>${cap}</figcaption><a class="ph-dl" href="${String(url).replace(/\/view$/, "/download")}" target="_blank" rel="noopener">${icon("download", "sm")}사진 내려받기</a></figure>`;
+  if (ins.beforeUrl) photos.push(photoFig(ins.beforeUrl, "점검 전"));
+  if (ins.afterUrl) photos.push(photoFig(ins.afterUrl, "조치 후"));
   const dev = ins.deviceLabel || "기기";
   return `<article class="card feed-item">
     <div class="fi-head">
@@ -886,9 +924,9 @@ function pagePatrol() {
   return `<div class="page">
     <div class="pagehead compact">
       <div class="grow">
-        <div class="eyebrow">${icon("scan", "sm")}순회점검 · 조치사진</div>
-        <h2 class="ptitle">순회점검 · 조치사진</h2>
-        <p class="desc">구역을 고르고 점검 내용과 점검 전 / 조치 후 사진을 남기세요. 사진은 다른 기기에서도 바로 보입니다.</p>
+        <div class="eyebrow">${icon("camera", "sm")}순회점검·사진</div>
+        <h2 class="ptitle">순회점검·사진</h2>
+        <p class="desc">구역을 고르고 점검 내용과 점검 전·후 사진을 남겨 주세요.</p>
       </div>
     </div>
     <form class="card form-card" id="inspForm" autocomplete="off" novalidate>
@@ -898,18 +936,18 @@ function pagePatrol() {
       </div>
       <div class="fld">
         <label for="inspContent">점검 내용</label>
-        <textarea class="input" id="inspContent" rows="3" maxlength="1000" placeholder="예: G1 검색대 하단 소화기 압력 정상, 비상벨 점등 확인"></textarea>
+        <textarea class="input" id="inspContent" rows="3" maxlength="1000" placeholder="예: G1 검색대 소화기 압력 정상"></textarea>
       </div>
       <div class="photo-slots">
         <label class="photo-slot" for="inspBefore">
           <span class="ps-label">점검 전 사진</span>
           <span class="ps-drop" id="inspBeforePrev">${icon("plus", "sm")}사진 촬영/선택</span>
-          <input class="ps-file" id="inspBefore" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+          <input class="ps-file" id="inspBefore" type="file" accept="image/*,.heic,.heif">
         </label>
         <label class="photo-slot" for="inspAfter">
           <span class="ps-label">조치 후 사진</span>
           <span class="ps-drop" id="inspAfterPrev">${icon("plus", "sm")}사진 촬영/선택</span>
-          <input class="ps-file" id="inspAfter" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+          <input class="ps-file" id="inspAfter" type="file" accept="image/*,.heic,.heif">
         </label>
       </div>
       ${mailToggleHtml("inspMail")}
@@ -925,9 +963,11 @@ function pagePatrol() {
     </div>
   </div>`;
 }
-async function uploadPhotoFile(file) {
+async function uploadPhotoFile(rawFile) {
+  // 아이폰 HEIC/HEIF 는 디코딩 가능한 기기(iOS Safari 등)에서 JPEG 로 바꿔 올린다.
+  const file = await heicToJpeg(rawFile);
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", file, file.name || "photo.jpg");
   const res = await api("/api/photos", { method: "POST", body: fd });
   return res.attachment && res.attachment.id;
 }
@@ -981,7 +1021,7 @@ function issueCardHtml(it) {
     </div>
     <h3 class="iss-title">${esc(it.title)}</h3>
     ${it.description ? `<p class="iss-desc">${esc(it.description)}</p>` : ""}
-    ${it.photoUrl ? `<a class="iss-photo" href="${it.photoUrl}" target="_blank" rel="noopener"><img src="${it.photoUrl}" alt="${esc(it.title)} 사진" loading="lazy"></a>` : ""}
+    ${it.photoUrl ? `<a class="iss-photo" href="${it.photoUrl}" target="_blank" rel="noopener"><img src="${it.photoUrl}" alt="${esc(it.title)} 사진" loading="lazy" onerror="this.closest('.iss-photo').classList.add('ph-fail');this.remove()"><span class="ph-fail-t">${icon("camera", "sm")}HEIC 사진 · 이 브라우저에서는 미리보기를 지원하지 않습니다</span></a>` : ""}
     <div class="iss-foot">
       <span class="iss-meta">${esc(it.authorName || "운영")} · ${esc(it.updatedLabel || it.timeLabel || "")}${it.status === "done" && it.resolvedByName ? ` · ${esc(it.resolvedByName)} 조치완료` : ""}</span>
       <button type="button" class="btn sm ${next === "done" ? "solid" : "ghost"} iss-next" data-act="issueNext" data-id="${it.id}" data-next="${next}">${icon(nextIcon, "sm")}${esc(nextLabel)}</button>
@@ -1008,9 +1048,9 @@ function pageIssues() {
   return `<div class="page">
     <div class="pagehead compact">
       <div class="grow">
-        <div class="eyebrow">${icon("alert", "sm")}이슈 · 조치</div>
-        <h2 class="ptitle">이슈 · 조치</h2>
-        <p class="desc">현재 현장 이슈를 한눈에 보고, 카드 버튼 한 번으로 미조치 → 조치중 → 조치완료 상태를 바꿉니다.</p>
+        <div class="eyebrow">${icon("alert", "sm")}이슈·조치</div>
+        <h2 class="ptitle">이슈·조치</h2>
+        <p class="desc">카드 버튼 한 번으로 미조치 → 조치중 → 조치완료 상태를 바꿉니다.</p>
       </div>
     </div>
     <form class="card form-card" id="issueForm" autocomplete="off" novalidate>
@@ -1018,7 +1058,7 @@ function pageIssues() {
       <div class="fld"><label for="issueTitle">제목</label><input class="input" id="issueTitle" type="text" maxlength="160" placeholder="예: 4구역 순찰 단말기 충전 불량"></div>
       <div class="fld-row">
         <div class="fld"><label for="issueLocation">위치 / 구역</label><select class="select" id="issueLocation">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
-        <div class="fld"><label for="issuePhoto">사진 (선택)</label><input class="ps-file-input" id="issuePhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></div>
+        <div class="fld fld-photo"><label for="issuePhoto">사진 (선택)</label><input class="ps-file-input" id="issuePhoto" type="file" accept="image/*,.heic,.heif"></div>
       </div>
       <div class="fld"><label for="issueDesc">설명 (선택)</label><textarea class="input" id="issueDesc" rows="2" maxlength="1000" placeholder="상황과 필요한 조치를 적어 주세요"></textarea></div>
       ${mailToggleHtml("issueMail")}
@@ -1060,36 +1100,37 @@ async function onIssueSubmit(e) {
 function pageMenu() {
   const groups = [
     { h: "현장 실무", items: [
-      { to: "#/live", emoji: "💬", t: "실시간 톡", s: "2.5초 자동 동기화" },
-      { to: "#/patrol", emoji: "📸", t: "순회점검·사진", s: "점검 전 / 조치 후 사진" },
-      { to: "#/issues", emoji: "🚨", t: "이슈·조치", s: "미조치 / 조치중 / 조치완료" },
-      { to: "#/gates", emoji: "🚪", t: "게이트 현황", s: "게이트별 상태·출입" }
+      { to: "#/live", ic: "chat", t: "실시간 톡", s: "2.5초 자동 동기화" },
+      { to: "#/patrol", ic: "camera", t: "순회점검·사진", s: "점검 전·후 사진" },
+      { to: "#/issues", ic: "alert", t: "이슈·조치", s: "미조치·조치중·완료" },
+      { to: "#/gates", ic: "door", t: "게이트 현황", s: "상태·출입 인원" }
     ] },
     { h: "공지·근무", items: [
-      { to: "#/board", emoji: "📋", t: "공지·인수인계", s: "공지·근무·게시판" },
-      { to: "#/notice/list", emoji: "📢", t: "공지사항 전체", s: "운영·인사·시설" },
-      { to: "#/shift/table", emoji: "🗓️", t: "주간 근무표", s: "조별 편성표" },
-      { to: "#/shift/list", emoji: "🕒", t: "근무·교대 문서", s: "인수인계 기준" }
+      { to: "#/board", ic: "clip", t: "공지·인수인계", s: "공지·근무·게시판" },
+      { to: "#/notice/list", ic: "megaphone", t: "공지사항", s: "운영·인사·시설" },
+      { to: "#/shift/table", ic: "cal", t: "주간 근무표", s: "조별 편성표" },
+      { to: "#/shift/list", ic: "clock", t: "근무·교대 문서", s: "인수인계 기준" }
     ] },
     { h: "안전·자료", items: [
-      { to: "#/safety", emoji: "📚", t: "안전자료실", s: "매뉴얼·서식·법령" },
-      { to: "#/tbm", emoji: "🦺", t: "TBM·교육", s: "5분 안전 브리핑" },
-      { to: "#/access", emoji: "🛡️", t: "출입·순찰 기록", s: "접근 통제·순찰" },
-      { to: "#/reports", emoji: "📊", t: "보고서", s: "주간·월간 보고" }
+      { to: "#/safety", ic: "book", t: "안전자료실", s: "매뉴얼·서식·법령" },
+      { to: "#/tbm", ic: "hardhat", t: "TBM·교육", s: "5분 안전 브리핑" },
+      { to: "#/access", ic: "shieldc", t: "출입·순찰 기록", s: "접근 통제·순찰" },
+      { to: "#/reports", ic: "chart", t: "보고서", s: "주간·월간 보고" }
     ] },
     { h: "조직·계정", items: [
-      ...(isAdmin() ? [{ to: "#/admin/users", emoji: "👥", t: "계정·직원 관리", s: "일괄 등록·권한·비밀번호" }] : []),
-      { to: "#/about", emoji: "👥", t: "그룹소개·구성원", s: `${MEMBERS.length}명 구성원` },
-      { to: "#/about/org", emoji: "🏢", t: "조직·교대 체계", s: "2교대 운영" },
-      { to: "#/search", emoji: "🔎", t: "통합 검색", s: "문서·구성원" },
-      { to: "#/me", emoji: "⚙️", t: "내 계정/설정", s: "테마·계정·로그아웃" }
+      ...(isAdmin() ? [{ to: "#/admin/users", ic: "users", t: "계정·직원 관리", s: "일괄 등록·권한·비밀번호" }] : []),
+      { to: "#/about", ic: "user", t: "그룹소개·구성원", s: `${MEMBERS.length}명 구성원` },
+      { to: "#/about/org", ic: "building", t: "조직·교대 체계", s: "2교대 운영" },
+      { to: "#/search", ic: "search", t: "통합 검색", s: "문서·구성원" },
+      { to: "#/me", ic: "cog", t: "내 계정·설정", s: "테마·계정·설치" }
     ] }
   ];
   return `<div class="page">
     <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("list", "sm")}전체메뉴</div>
-      <h2 class="ptitle">전체메뉴</h2><p class="desc">현장 실무부터 공지·근무·안전자료·조직까지 모든 메뉴를 모았습니다.</p></div></div>
+      <h2 class="ptitle">전체메뉴</h2></div>
+      <a class="btn ghost sm head-act" href="#/search">${icon("search", "sm")}검색</a></div>
     ${groups.map(g => `<div class="home-sec"><h3>${esc(g.h)}</h3></div><div class="menu-grid">
-      ${g.items.map(it => `<a class="menu-item" href="${it.to}"><span class="mi-ic" aria-hidden="true">${it.emoji}</span><span class="mi-b"><b>${esc(it.t)}</b><span>${esc(it.s)}</span></span>${icon("chev", "sm")}</a>`).join("")}
+      ${g.items.map(it => `<a class="menu-item" href="${it.to}"><span class="mi-ic" aria-hidden="true">${icon(it.ic)}</span><span class="mi-b"><b>${esc(it.t)}</b><span>${esc(it.s)}</span></span>${icon("chev", "sm")}</a>`).join("")}
     </div>`).join("")}
   </div>`;
 }
@@ -1103,10 +1144,10 @@ function pageBoard() {
       <div class="tools">${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}글쓰기</a>` : ""}</div>
     </div>
     <div class="menu-grid quick4">
-      <a class="menu-item" href="#/notice/list"><span class="mi-ic">📢</span><span class="mi-b"><b>공지사항</b><span>${counts("notice")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/list"><span class="mi-ic">🕒</span><span class="mi-b"><b>근무·교대</b><span>${counts("shift")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/access/list"><span class="mi-ic">🛡️</span><span class="mi-b"><b>출입·순찰</b><span>${counts("access")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/table"><span class="mi-ic">🗓️</span><span class="mi-b"><b>주간 근무표</b><span>편성표</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/notice/list"><span class="mi-ic" aria-hidden="true">${icon("megaphone")}</span><span class="mi-b"><b>공지사항</b><span>${counts("notice")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/shift/list"><span class="mi-ic" aria-hidden="true">${icon("clock")}</span><span class="mi-b"><b>근무·교대</b><span>${counts("shift")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/access/list"><span class="mi-ic" aria-hidden="true">${icon("shieldc")}</span><span class="mi-b"><b>출입·순찰</b><span>${counts("access")}건</span></span>${icon("chev", "sm")}</a>
+      <a class="menu-item" href="#/shift/table"><span class="mi-ic" aria-hidden="true">${icon("cal")}</span><span class="mi-b"><b>주간 근무표</b><span>편성표</span></span>${icon("chev", "sm")}</a>
     </div>
     <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice/list">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
     <div class="card"><div class="list">
@@ -1165,30 +1206,32 @@ function mailCardHtml() {
   const stateTxt = !MAIL.loaded ? "확인 중…" : configured ? "연결됨" : "미설정";
   const stateCls = !MAIL.loaded ? "neutral" : configured ? "ok" : "warn";
   const currentTo = mailCurrentTo();
+  const canEdit = isAdmin();
+  const shownTo = canEdit ? currentTo : (MAIL.loaded ? maskEmail(currentTo) : "확인 중…");
   const hint = !MAIL.loaded ? "받는 주소를 불러오는 중…"
-    : MAIL.toSource === "db" ? "포털에서 직접 바꾼 주소로 발송합니다. 비우면 안 되고, 받을 수 있는 이메일 주소여야 합니다."
-      : `아직 포털에서 바꾸지 않아 기본 주소(${MAIL.fallbackTo || MAIL.defaultReportEmail})로 발송합니다.`;
-  return `<div class="card me-card" style="margin-top:12px">
+    : MAIL.toSource === "db" ? "이 주소로 사진과 내용을 발송합니다."
+      : `기본 주소(${MAIL.fallbackTo || MAIL.defaultReportEmail})로 발송합니다.`;
+  return `<div class="card me-card">
     <div class="card-h">${icon("mail", "sm")}<h3>사진·내용 자동 메일 발송</h3><span class="more">${badge(stateTxt, stateCls, true)}</span></div>
     <div class="card-b me-rows">
       <div class="me-row"><span>발송 상태</span><b>${esc(!MAIL.loaded ? "확인 중…" : configured ? "연결됨 · 바로 발송됩니다" : "미설정 · 기록만 저장됩니다")}</b></div>
-      <div class="me-row"><span>발송 방식</span><b>${esc("HTTPS 메일 API" + (MAIL.providerLabel ? " · " + MAIL.providerLabel : ""))}</b></div>
+      <div class="me-row"><span>발송 방식</span><b>${esc(MAIL.providerLabel || "HTTPS 메일 API")}</b></div>
       <div class="me-row"><span>보내는 주소</span><b>${esc(MAIL.from || "-")}</b></div>
-      <div class="me-row"><span>받는 주소</span><b id="mailToNow">${esc(currentTo)}</b></div>
+      <div class="me-row"><span>받는 주소</span><b id="mailToNow">${esc(shownTo)}</b></div>
     </div>
-    <div class="card-b mail-edit">
+    ${canEdit ? `<div class="card-b mail-edit">
       <form id="mailToForm" class="mail-to-form" autocomplete="off" novalidate>
         <label for="mailToInput">받는 이메일 주소 변경</label>
         <div class="mail-to-row">
-          <input class="input" id="mailToInput" type="email" inputmode="email" maxlength="254" placeholder="예: soft8111@naver.com" value="${esc(MAIL.loaded ? currentTo : "")}">
+          <input class="input" id="mailToInput" type="email" inputmode="email" maxlength="254" placeholder="이메일 주소 (예: name@company.com)" value="${esc(MAIL.loaded ? currentTo : "")}">
           <button class="btn solid sm" id="mailToBtn" type="submit">저장</button>
         </div>
         <div class="mail-to-hint" id="mailToHint">${esc(hint)}</div>
         <div class="form-msg" id="mailToMsg"></div>
       </form>
-    </div>
+    </div>` : `<div class="card-b mail-edit"><div class="mail-to-hint mail-lock">${icon("lock", "sm")} 받는 이메일 주소는 관리자만 변경할 수 있습니다.</div></div>`}
     ${configured ? "" : `<div class="card-b" style="padding-top:0"><div class="mail-warn">
-      <b>아직 메일이 켜지지 않았습니다.</b> 점검·이슈 기록은 그대로 저장되고, 메일만 나가지 않습니다. Render 대시보드 → Environment 에서 <code>BREVO_API_KEY</code> 와 <code>MAIL_FROM</code> 을 넣으면 바로 켜집니다. (무료 하루 300통)
+      <b>아직 메일이 설정되지 않았습니다.</b> 기록은 저장되고 메일만 나가지 않습니다. <code>BREVO_API_KEY</code> 와 <code>MAIL_FROM</code> 을 넣으면 바로 켜집니다.
     </div></div>`}
     <div class="card-b" style="padding-top:0">
       <button class="btn ghost" type="button" data-act="mailTest" id="mailTestBtn">${icon("mail", "sm")}테스트 메일 보내기</button>
@@ -1208,7 +1251,7 @@ async function onMailRecipientSave() {
     MAIL.to = res.to || email;
     MAIL.toSource = res.toSource || "db";
     await loadMailStatus(true);
-    toast(res.message || `받는 이메일 주소를 ${email} 로 저장했습니다`, "check");
+    toast(res.message || `받는 이메일 주소를 ${email}로 저장했습니다`, "check");
     const { segs } = parseHash();
     if (segs[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
   } catch (err) {
@@ -1263,6 +1306,17 @@ async function onPasswordChange() {
     if (btn) { btn.disabled = false; btn.innerHTML = `${icon("lock", "sm")}비밀번호 변경`; }
   }
 }
+function themeCardHtml() {
+  const pref = state.themePref || "system";
+  const opt = (v, ic, lb) => `<label class="theme-opt${pref === v ? " on" : ""}"><input type="radio" name="themePref" value="${v}" data-act="themeSet"${pref === v ? " checked" : ""}><span class="theme-opt-ic" aria-hidden="true">${icon(ic, "lg")}</span><span class="theme-opt-lb">${lb}</span></label>`;
+  return `<div class="card me-card" id="themeCard">
+    <div class="card-h">${icon("moon", "sm")}<h3>화면 테마</h3><span class="more">${badge(pref === "system" ? "기기 설정" : pref === "dark" ? "다크" : "라이트", "neutral", true)}</span></div>
+    <div class="card-b">
+      <div class="theme-seg" role="radiogroup" aria-label="화면 테마">${opt("system", "auto", "시스템")}${opt("light", "sun", "라이트")}${opt("dark", "moon", "다크")}</div>
+      <p class="theme-note">${pref === "system" ? "기기의 다크 모드 설정에 따라 자동으로 바뀝니다." : (pref === "dark" ? "어두운 화면을 항상 사용합니다." : "밝은 화면을 항상 사용합니다.")}</p>
+    </div>
+  </div>`;
+}
 function pageMe() {
   const u = AUTH.user || {};
   const rows = [
@@ -1273,21 +1327,21 @@ function pageMe() {
   ];
   return `<div class="page">
     <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("cog", "sm")}내 계정 · 설정</div>
-      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면·설치·메일 발송 설정입니다.</p></div></div>
+      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">계정 정보와 화면 테마, 앱 설치, 메일 설정입니다.</p></div></div>
     <div class="card me-card">
       <div class="card-b me-top"><span class="me-av">${esc((u.name || "?").slice(0, 1))}</span><div><b>${esc(u.name || "-")}</b><span>${esc(ROLE_LABEL[u.role] || u.role || "")} · ${esc(CFG.site)}</span></div></div>
       <div class="card-b me-rows">${rows.map(([k, v]) => `<div class="me-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("")}</div>
     </div>
+    ${themeCardHtml()}
     ${pwChangeCardHtml()}
     ${installCtaHtml()}
     ${mailCardHtml()}
-    ${isAdmin() ? `<div class="card me-card" style="margin-top:12px"><div class="card-b"><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">👥</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
+    ${isAdmin() ? `<div class="card me-card"><div class="card-b"><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">${icon("users")}</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
     <div class="card me-actions">
-      <button class="btn ghost" type="button" data-act="theme">${icon(state.theme === "dark" ? "sun" : "moon", "sm")}${state.theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}</button>
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
     </div>
-    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.3.0-accounts</p>
+    <p class="me-ver">휴먼TSS 시설·안전 포털 · v4.4.0 · 모바일 우선</p>
   </div>`;
 }
 
@@ -1298,7 +1352,7 @@ function adminSummaryHtml() {
     badge(`전체 ${Number(sm.total || 0).toLocaleString()}명`, "neutral"),
     badge(`활성 ${Number(sm.active || 0).toLocaleString()}`, "ok"),
     badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}`, sm.inactive ? "bad" : "neutral"),
-    badge(`초기비번 미변경 ${Number(sm.mustChange || 0).toLocaleString()}`, sm.mustChange ? "warn" : "neutral"),
+    badge(`초기 비밀번호 미변경 ${Number(sm.mustChange || 0).toLocaleString()}`, sm.mustChange ? "warn" : "neutral"),
     badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}`, "info")
   ].join("");
 }
@@ -1308,7 +1362,7 @@ function adminTeamOptionsHtml() {
   return `<option value="">전체 팀</option>` + teams.map(t => `<option value="${esc(t.name)}"${t.name === cur ? " selected" : ""}>${esc(t.name)} (${Number(t.count || 0)}명)</option>`).join("");
 }
 function adminFilterOptionsHtml() {
-  const list = [["all", "전체 상태"], ["active", "활성만"], ["inactive", "비활성만"], ["mustChange", "초기비번 미변경"], ["admin", "관리자만"]];
+  const list = [["all", "전체 상태"], ["active", "활성만"], ["inactive", "비활성만"], ["mustChange", "초기 비밀번호 미변경"], ["admin", "관리자만"]];
   return list.map(([v, l]) => `<option value="${v}"${ADMIN_USERS.filter === v ? " selected" : ""}>${l}</option>`).join("");
 }
 function adminImportResHtml() {
@@ -1330,7 +1384,7 @@ function adminImportResHtml() {
     html += `<div class="ai-hint">오류 행 예시: ${r.invalidList.slice(0, 5).map(x => `${Number(x.row || 0)}행 ${esc(x.reason || "")}`).join(" / ")}</div>`;
   }
   if (r.created) {
-    html += `<div class="ai-hint">신규 계정은 모두 <b>아이디=사번, 초기 비밀번호=사번</b>으로 만들어졌습니다. 직원이 처음 로그인하면 새 비밀번호로 바꾸도록 안내됩니다.</div>`;
+    html += `<div class="ai-hint">신규 계정은 <b>아이디·초기 비밀번호 = 사번</b>으로 만들어집니다.</div>`;
   }
   return html;
 }
@@ -1342,13 +1396,13 @@ function adminUserCardHtml(u) {
   if (self) tags.push(badge("나", "neutral", true));
   if (!u.active) tags.push(badge("비활성", "bad"));
   if (u.locked) tags.push(badge("잠김", "warn"));
-  if (u.mustChangePassword) tags.push(badge("초기비번 미변경", "warn", true));
+  if (u.mustChangePassword) tags.push(badge("초기 비밀번호 미변경", "warn", true));
   const meta = [u.team, u.part, u.shift].filter(Boolean).join(" · ");
   const idLine = `${esc(u.sabun)}${u.loginId && u.loginId !== u.sabun ? ` · 아이디 ${esc(u.loginId)}` : ""}`;
   const loginLine = u.lastLoginLabel ? `최근 로그인 ${esc(u.lastLoginLabel)}` : "로그인 기록 없음";
   const acts = [];
   if (!self) {
-    acts.push(`<button type="button" class="btn ghost sm" data-act="adminResetPw" data-id="${u.id}" data-name="${esc(u.name)}">${icon("refresh", "sm")}비번 초기화</button>`);
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminResetPw" data-id="${u.id}" data-name="${esc(u.name)}">${icon("refresh", "sm")}비밀번호 초기화</button>`);
   }
   if (u.role !== "superadmin") {
     const nextRole = u.role === "admin" ? "user" : "admin";
@@ -1375,7 +1429,7 @@ function adminUserCardHtml(u) {
 function adminListHtml() {
   const s = ADMIN_USERS;
   if (s.err) return `<div class="card empty">${icon("alert")}<b>${esc(s.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="adminRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
-  if (!s.loaded) return `<div class="card empty">${icon("users")}<b>계정 목록을 불러오는 중…</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!s.loaded) return [0, 1, 2].map(() => `<div class="card auser" aria-hidden="true"><div class="sk-row"><div class="sk sk-av"></div><div style="flex:1;min-width:0"><div class="sk sk-line sk-t" style="margin:0 0 6px"></div><div class="sk sk-line sk-s" style="margin:0"></div></div></div><div class="sk-row" style="margin-top:10px"><div class="sk sk-line" style="width:84px;height:30px;margin:0"></div><div class="sk sk-line" style="width:72px;height:30px;margin:0"></div></div></div>`).join("");
   if (!s.items.length) return `<div class="card empty">${icon("users")}<b>조건에 맞는 계정이 없습니다</b><span>검색어나 필터를 바꿔 보세요.</span></div>`;
   const shown = s.items.slice(0, s.limit);
   const rest = s.items.length - shown.length;
@@ -1387,11 +1441,11 @@ function pageAdminUsers() {
     <div class="pagehead compact">
       <div class="grow"><div class="eyebrow">${icon("users", "sm")}계정 · 직원 관리</div>
         <h2 class="ptitle">계정 · 직원 관리</h2>
-        <p class="desc">직원 계정을 엑셀·CSV로 한 번에 등록하고, 권한·비밀번호·사용 여부를 관리합니다. 신규 계정은 <b>아이디=사번, 초기 비밀번호=사번</b>으로 만들어지며 첫 로그인 때 본인이 비밀번호를 바꿉니다.</p></div>
+        <p class="desc">엑셀·CSV로 계정을 한 번에 등록하고 권한·비밀번호·사용 여부를 관리합니다.</p></div>
     </div>
     <div class="admin-sum" id="adminSummary">${adminSummaryHtml()}</div>
     <form class="card form-card admin-search" id="adminSearchForm" autocomplete="off" novalidate>
-      <input class="input" id="adminQ" type="search" maxlength="40" placeholder="이름·사번·아이디·팀·파트 검색" value="${esc(s.q)}">
+      <input class="input" id="adminQ" type="search" maxlength="40" placeholder="이름·사번·아이디 검색" value="${esc(s.q)}">
       <select class="select" id="adminTeam" aria-label="팀 필터">${adminTeamOptionsHtml()}</select>
       <select class="select" id="adminFilter" aria-label="상태 필터">${adminFilterOptionsHtml()}</select>
       <button class="btn solid sm" type="submit">${icon("search", "sm")}검색</button>
@@ -1407,7 +1461,7 @@ function pageAdminUsers() {
           </select>
           <button class="btn solid sm" type="submit" id="adminImportBtn">${icon("up", "sm")}일괄 등록</button>
         </div>
-        <div class="ai-hint">사번(사원번호)·성명(이름)·부서(팀)·파트·근무조·권한 컬럼을 자동으로 찾습니다. 근태 엑셀처럼 사원번호가 여러 날 반복돼도 한 명당 계정 하나로 합칩니다. 중복 사번을 “정보 업데이트”로 고르면 이름·부서·파트·근무조만 갱신하고 권한·비밀번호는 그대로 둡니다. <a href="/api/admin/users/import-template.csv" download>샘플 양식 CSV 내려받기</a></div>
+        <div class="ai-hint">사번·이름·팀·파트·근무조·권한 컬럼을 자동으로 인식합니다. <a href="/api/admin/users/import-template.csv" download>샘플 CSV 내려받기</a></div>
         <div class="ai-res${s.importRes ? " on" : ""}" id="adminImportRes">${adminImportResHtml()}</div>
       </form>
     </div>
@@ -1418,7 +1472,7 @@ function pageAdminUsers() {
           <div class="fld"><label for="auEmpNo">사번 *</label><input class="input" id="auEmpNo" type="text" maxlength="30" placeholder="예: 20261234"></div>
           <div class="fld"><label for="auName">이름 *</label><input class="input" id="auName" type="text" maxlength="40" placeholder="예: 홍길동"></div>
           <div class="fld"><label for="auLogin">아이디 (선택)</label><input class="input" id="auLogin" type="text" maxlength="30" placeholder="비우면 사번"></div>
-          <div class="fld"><label for="auTeam">부서(팀)</label><input class="input" id="auTeam" type="text" maxlength="40" placeholder="예: 기흥1팀"></div>
+          <div class="fld"><label for="auTeam">팀</label><input class="input" id="auTeam" type="text" maxlength="40" placeholder="예: 기흥1팀"></div>
           <div class="fld"><label for="auPart">파트</label><input class="input" id="auPart" type="text" maxlength="40" placeholder="예: A1"></div>
           <div class="fld"><label for="auShift">근무조</label><input class="input" id="auShift" type="text" maxlength="40" placeholder="예: 주간 · 교대-A"></div>
           <div class="fld"><label for="auRole">권한</label><select class="select" id="auRole"><option value="user">일반</option><option value="admin">관리자</option></select></div>
@@ -1446,7 +1500,7 @@ async function loadAdminUsers() {
   if (!isAdmin()) return;
   s.loading = true; s.err = "";
   const list = $("#adminList");
-  if (list && !s.loaded) list.innerHTML = `<div class="card empty">${icon("users")}<b>계정 목록을 불러오는 중…</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (list && !s.loaded) list.innerHTML = adminListHtml();
   try {
     const p = new URLSearchParams();
     if (s.q) p.set("q", s.q);
@@ -1488,7 +1542,7 @@ async function onAdminImport() {
   fd.append("file", f);
   fd.append("duplicate", ($("#adminImportDup") && $("#adminImportDup").value) || "skip");
   if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
-  if (resEl) { resEl.className = "ai-res on"; resEl.textContent = "파일을 읽고 계정을 만드는 중입니다… (750명이면 몇 초 걸릴 수 있습니다)"; }
+  if (resEl) { resEl.className = "ai-res on"; resEl.textContent = "파일을 읽고 계정을 만드는 중입니다…"; }
   try {
     const res = await api("/api/admin/users/import", { method: "POST", body: fd });
     ADMIN_USERS.importRes = res;
@@ -1568,7 +1622,7 @@ function hydrate(segs) {
     loadMailStatus().then(() => {
       const { segs: s2 } = parseHash();
       if (s2[0] !== first) return;
-      document.querySelectorAll(".mail-toggle .mt-to").forEach(el => { el.textContent = "받는 곳: " + mailCurrentTo(); });
+      document.querySelectorAll(".mail-toggle .mt-to").forEach(el => { el.textContent = "받는 곳: " + mailRecipientDisplay(); });
     }).catch(() => {});
   }
   if (first === "me") loadMailStatus(true).then(() => {
@@ -1629,6 +1683,20 @@ async function boot() {
   }
 }
 window.addEventListener("hashchange", () => { closeNotif(); closePanel(); closeNav(); render(); });
+/* 스크롤 시 상단바를 얇게 (sticky 높이 최소화) */
+(function () {
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const ab = document.getElementById("appbar");
+      if (ab) ab.classList.toggle("is-compact", (window.scrollY || 0) > 24);
+    });
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+})();
 boot();
 </script>
 </body>

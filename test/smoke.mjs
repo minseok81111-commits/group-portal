@@ -221,13 +221,20 @@ check("ack off", vm.runInContext('ackHtml(byId("n01"))', sandbox).includes("확�
 vm.runInContext('READS["n01"]="12/18 07:10"', sandbox);
 check("ack on", vm.runInContext('ackHtml(byId("n01"))', sandbox).includes("확인 완료"));
 
-// 테마 전환
+// 테마 전환 (htss-theme: system | light | dark, 기본 system = 기기 설정)
 const before = sandbox.document.documentElement.attributes["data-theme"];
 sandbox.toggleTheme();
 const after = sandbox.document.documentElement.attributes["data-theme"];
 check("theme toggles", before !== after, `${before} → ${after}`);
-check("theme persisted", store.get("gs.theme") === after);
+check("theme persisted", store.get("htss-theme") === after, `htss-theme=${store.get("htss-theme")}`);
 sandbox.toggleTheme();
+vm.runInContext('setThemePref("system")', sandbox);
+check("theme system follows OS (shim = light)", sandbox.document.documentElement.attributes["data-theme"] === "light" && store.get("htss-theme") === "system");
+vm.runInContext('setThemePref("dark")', sandbox);
+check("theme dark override beats OS", sandbox.document.documentElement.attributes["data-theme"] === "dark" && store.get("htss-theme") === "dark");
+vm.runInContext('setThemePref("light")', sandbox);
+check("theme light override beats OS", sandbox.document.documentElement.attributes["data-theme"] === "light" && store.get("htss-theme") === "light");
+vm.runInContext('setThemePref("system")', sandbox);
 
 // 알림 / 검색 패널
 check("notif list", vm.runInContext('notifHtml()', sandbox).includes("위험요인 보고 접수"));
@@ -247,20 +254,28 @@ vm.runInContext('shiftWeek = 0', sandbox);
 // 모바일 홈(3×3 타일 · 날씨 · 미니 톡) · 실시간 현장 톡
 location.hash = "#/"; sandbox.render();
 check("home 3x3 tiles", (view.innerHTML.match(/class="tile3/g) || []).length === 9, (view.innerHTML.match(/class="tile3/g) || []).length);
-check("home hero images", view.innerHTML.includes("hero-3d-team.png") && view.innerHTML.includes("safety-inspect.png"));
+check("home hero image", view.innerHTML.includes("hero-3d-team.webp"));
 check("home weather widget", view.innerHTML.includes('id="wxCard"') && view.innerHTML.includes("실시간 현장 날씨"));
-check("home mini live card", view.innerHTML.includes('id="liveForm"') && view.innerHTML.includes("livechat compact mini"));
+check("home today summary (collapsible) + quick tiles", view.innerHTML.includes('class="home-today"') && view.innerHTML.includes("오늘 한눈에") && view.innerHTML.includes('class="tile-grid"') && view.innerHTML.includes("바로가기"));
 check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
 location.hash = "#/live"; sandbox.render();
 check("live page renders", view.innerHTML.includes('id="liveList"') && view.innerHTML.includes('id="liveInput"') && view.innerHTML.includes('type="submit"'));
 check("live item html", vm.runInContext('liveItemHtml({id:1,authorId:2,authorName:"테스트",authorRole:"user",authorRoleLabel:"일반",deviceLabel:"모바일 · Android",content:"현장 확인",createdAt:new Date().toISOString(),timeLabel:"12/18 13:30",canDelete:true})', sandbox).includes("lc-del"));
 location.hash = "#/patrol"; sandbox.render();
 check("patrol form", view.innerHTML.includes('id="inspForm"') && view.innerHTML.includes('id="inspBefore"') && view.innerHTML.includes('id="inspAfter"'));
-check("patrol mail toggle shows recipient", view.innerHTML.includes('class="mt-to"') && view.innerHTML.includes("받는 곳: minseok1004.song@humantss.com"));
+check("patrol mail toggle shows recipient (admin sees full address)", view.innerHTML.includes('class="mt-to"') && view.innerHTML.includes("받는 곳: minseok1004.song@humantss.com"));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/patrol"; render();', sandbox);
+check("patrol mail toggle masks recipient for staff", view.innerHTML.includes("받는 곳: min***@humantss.com") && !view.innerHTML.includes("minseok1004.song@humantss.com"));
+vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/patrol"; render();', sandbox);
 location.hash = "#/me"; sandbox.render();
 check("me mail recipient form", view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes('id="mailToInput"') && view.innerHTML.includes('id="mailToBtn"') && view.innerHTML.includes('data-act="mailTest"'));
 check("me password change card", view.innerHTML.includes('id="pwChangeForm"') && view.innerHTML.includes('id="pwCur"') && view.innerHTML.includes('id="pwNew"') && view.innerHTML.includes('id="pwNew2"'));
 check("me admin users link (admin only)", view.innerHTML.includes('#/admin/users'));
+check("me mail recipient edit is admin-only (shown for admin)", view.innerHTML.includes('id="mailToForm"'));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/me"; render();', sandbox);
+check("me mail recipient edit hidden for staff", !view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes("관리자만 변경할 수 있습니다"));
+vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/me"; render();', sandbox);
+check("me theme control (system/light/dark)", view.innerHTML.includes('id="themeCard"') && (view.innerHTML.match(/class="theme-opt(?: on)?"/g) || []).length === 3 && view.innerHTML.includes('data-act="themeSet"') && view.innerHTML.includes("시스템") && view.innerHTML.includes("라이트") && view.innerHTML.includes("다크"));
 
 // 초기 비밀번호(사번) 로그인 배너 — mustChangePassword 가 켜지면 상단 배너 + #/me 버튼
 vm.runInContext('AUTH.user.mustChangePassword = true; location.hash = "#/"; render();', sandbox);
@@ -275,7 +290,7 @@ check("initial password banner hidden after change", sandbox.document.querySelec
 location.hash = "#/admin/users"; sandbox.render();
 check("admin users page renders", view.innerHTML.includes('id="adminSearchForm"') && view.innerHTML.includes('id="adminImportForm"') && view.innerHTML.includes('id="adminAddForm"') && view.innerHTML.includes('id="adminList"') && view.innerHTML.includes('/api/admin/users/import-template.csv'));
 const auCard = vm.runInContext('adminUserCardHtml({id:9,loginId:"20261234",sabun:"20261234",name:"홍길동",team:"기흥1팀",part:"A1",shift:"주간",role:"user",active:true,mustChangePassword:true,locked:false,lastLoginLabel:null})', sandbox);
-check("admin user card actions", auCard.includes('data-act="adminResetPw"') && auCard.includes('data-act="adminRole"') && auCard.includes('data-act="adminActive"') && auCard.includes("초기비번 미변경"));
+check("admin user card actions", auCard.includes('data-act="adminResetPw"') && auCard.includes('data-act="adminRole"') && auCard.includes('data-act="adminActive"') && auCard.includes("초기 비밀번호 미변경"));
 const auCardLocked = vm.runInContext('adminUserCardHtml({id:10,loginId:"20261235",sabun:"20261235",name:"김잠김",role:"user",active:true,mustChangePassword:false,locked:true})', sandbox);
 check("admin locked user card unlock action", auCardLocked.includes('data-act="adminUnlock"') && auCardLocked.includes("잠김"));
 const auCardSelf = vm.runInContext('adminUserCardHtml({id:1,loginId:"kim.dh",sabun:"TSS-2016-0301",name:"김도현",role:"superadmin",active:true,mustChangePassword:false,locked:false})', sandbox);
