@@ -86,6 +86,38 @@ check "4-5" "413|FILE_TOO_LARGE" "$c|$e" "10MB 초과 파일 거부"
 static_code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/uploads/")
 check "4-6" "404" "$static_code" "uploads 폴더는 정적으로 제공되지 않음"
 
+# [4-7~] 게시글(공지)에 이미지 첨부 → 상세 화면 인라인 보기(GET /api/attachments/:id/view)
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$WORK/post-photo.png" 2>/dev/null || printf 'PNGDATA-post' > "$WORK/post-photo.png"
+code=$(curl -s -o "$WORK/up_photo.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/post-photo.png;type=image/png;filename=현장 사진.png" "$BASE/api/uploads")
+UPI=$(jget "$WORK/up_photo.json" "d['attachment']['id']")
+check "4-7" "201" "$code" "게시글 첨부용 사진 업로드(POST /api/uploads) → id=$UPI"
+
+code=$(curl -s -o "$WORK/up_photo2.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/post-photo.png;type=application/octet-stream;filename=현장사진2.png" "$BASE/api/uploads")
+UPI2=$(jget "$WORK/up_photo2.json" "d['attachment']['id']")
+
+code=$(curl -s -o "$WORK/post_photo.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" \
+  -d "{\"kind\":\"notice\",\"cat\":\"운영\",\"title\":\"[검증] 사진 첨부 공지\",\"body\":\"사진 첨부 인라인 보기 검증\",\"attachments\":[$UPI,$UPI2,$AID]}" \
+  "$BASE/api/posts")
+PIDP=$(jget "$WORK/post_photo.json" "d['post']['id']")
+pfiles=$(curl -s -b "$B" "$BASE/api/posts/$PIDP" | python3 -c "import json,sys; d=json.load(sys.stdin)['post']; f=[x for x in d['files'] if x[3]==int('$UPI')]; print(('yes' if f and f[0][1]=='png' and f[0][4]==1 else 'no') + '|' + str(len(d['files'])))")
+check "4-7b" "201|yes|3" "$code|$pfiles" "사진 2장+PDF 첨부 공지 작성 → 응답 files 에 첨부 id·real 플래그 포함 (id=$PIDP)"
+
+c_view=$(curl -s -D "$WORK/pview.headers" -o "$WORK/pview.png" -w "%{http_code}" -b "$B" "$BASE/api/attachments/$UPI/view")
+ctype=$(grep -i '^content-type:' "$WORK/pview.headers" | tr -d '\r' | awk '{print $2}')
+disp=$(grep -i '^content-disposition:' "$WORK/pview.headers" | tr -d '\r' | grep -c 'inline')
+nosniff=$(grep -i '^x-content-type-options:' "$WORK/pview.headers" | tr -d '\r' | grep -c 'nosniff')
+same=$(cmp -s "$WORK/post-photo.png" "$WORK/pview.png" && echo identical || echo different)
+check "4-8" "200|image/png|1|1|identical" "$c_view|$ctype|$disp|$nosniff|$same" "다른 세션(B)에서 공지 첨부 사진 인라인 조회(Content-Type·inline·nosniff·원본 동일)"
+
+c_view2=$(curl -s -D "$WORK/pview2.headers" -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/attachments/$UPI2/view")
+ctype2=$(grep -i '^content-type:' "$WORK/pview2.headers" | tr -d '\r' | awk '{print $2}')
+check "4-9" "200|image/png" "$c_view2|$ctype2" "octet-stream 으로 올라온 사진도 확장자 기준 image/png 로 인라인 조회"
+
+c_pdf=$(curl -s -o "$WORK/pview_pdf.json" -w "%{http_code}" -b "$B" "$BASE/api/attachments/$AID/view")
+check "4-10" "400|NOT_IMAGE" "$c_pdf|$(jget "$WORK/pview_pdf.json" "d.get('code','')")" "PDF 첨부는 미리보기 거부(사진 전용)"
+c_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/attachments/$UPI/view")
+check "4-11" "401" "$c_unauth" "로그인 없이 게시글 사진 미리보기 거부"
+
 echo "=== [5] 게시글 수정·삭제 + audit_logs 쓰기 기록 ==="
 code=$(curl -s -o "$WORK/update.json" -w "%{http_code}" -b "$A" -X PUT -H "Content-Type: application/json" \
   -d '{"title":"[검증] A세션이 작성한 공유 테스트 글 (수정)","body":"## 공유 확인\n수정된 본문입니다."}' "$BASE/api/posts/$PID")

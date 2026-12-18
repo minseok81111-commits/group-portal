@@ -285,6 +285,17 @@ function inline(s) {
   return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
 
+/* 첨부 파일 배열 [파일명, 확장자, 크기표시, 첨부id, 실제파일여부] 중
+   실제 파일이 저장된 사진(jpg/jpeg/png/gif/webp)은 상세 화면에서 바로 크게 보여 준다. */
+const PHOTO_FILE_EXT = ["jpg", "jpeg", "png", "gif", "webp"];
+function isImageAttachment(f) {
+  if (!Array.isArray(f) || !f[3] || !Number(f[4])) return false;
+  const ext = String(f[1] || "").toLowerCase().replace(/^\./, "");
+  const nameExt = String(f[0] || "").split(".").pop().toLowerCase();
+  return PHOTO_FILE_EXT.includes(ext) || PHOTO_FILE_EXT.includes(nameExt);
+}
+function attachmentViewUrl(f) { return `/api/attachments/${encodeURIComponent(f[3])}/view`; }
+
 function pageDetail(kind, id) {
   const p = byId(id);
   const kd = KIND[kind], route = kd.route;
@@ -296,6 +307,7 @@ function pageDetail(kind, id) {
   const related = (p.related || []).map(byId).filter(Boolean);
   const relMembers = (p.related || []).map(mem).filter(Boolean);
   const kindOf = x => x.kind === "report" ? "reports" : x.kind;
+  const photoFiles = (p.files || []).filter(isImageAttachment);
 
   const metaVals = [
     ["작성자", a ? `<a href="#/about/member/${a.id}" style="color:var(--amber)">${esc(a.name)}</a>` : "운영"],
@@ -346,6 +358,21 @@ function pageDetail(kind, id) {
                 </div></div>`).join("")}
               <div class="today-line" style="left:calc(148px + (100% - 148px) * 0.68)"></div>
             </div></div>
+          </div>` : ""}
+
+          ${photoFiles.length ? `<div class="post-photos">
+            <h5>${icon("eye", "sm")}첨부 사진 ${photoFiles.length}장 <span class="post-photos-hint">사진을 누르면 원본이 새 탭에서 열립니다</span></h5>
+            ${photoFiles.map(f => {
+              const url = attachmentViewUrl(f);
+              return `<figure class="post-photo">
+                <a href="${url}" target="_blank" rel="noopener" aria-label="${esc(f[0])} 원본 사진 새 탭에서 보기"><img src="${url}" alt="${esc(f[0])}" loading="lazy" decoding="async"></a>
+                <figcaption class="post-photo-cap">
+                  <span class="post-photo-nm">${esc(f[0])}</span>
+                  <span class="post-photo-sz">${esc(f[2] || "")}</span>
+                  <a class="post-photo-zoom" href="${url}" target="_blank" rel="noopener">${icon("up-r", "sm")}원본 보기</a>
+                </figcaption>
+              </figure>`;
+            }).join("")}
           </div>` : ""}
 
           ${p.files ? `<div class="files">

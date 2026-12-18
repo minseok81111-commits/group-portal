@@ -647,14 +647,19 @@ app.post('/api/photos', requireAuth, (req, res, next) => {
   });
 });
 
-// 사진 미리보기(인라인 표시). 이미지 첨부만 허용한다.
+// 사진 미리보기(인라인 표시). 게시글(공지 등)·순회점검·이슈에 붙은 이미지 첨부를
+// 인증된 사용자 누구나 브라우저 <img> 로 바로 볼 수 있게 내려준다. 이미지 첨부만 허용.
 app.get('/api/attachments/:id/view', requireAuth, async (req, res) => {
   const a = await db.getAttachment(Number(req.params.id));
   if (!a || a.is_demo) return err(res, 404, '사진을 찾을 수 없습니다.', 'NOT_FOUND');
   const ext = '.' + String(a.ext || '').toLowerCase().replace(/^\./, '');
   if (!PHOTO_EXT.has(ext)) return err(res, 400, '사진 첨부만 미리 볼 수 있습니다.', 'NOT_IMAGE');
-  res.setHeader('Content-Type', a.mime || PHOTO_MIME[ext] || 'application/octet-stream');
-  res.setHeader('Content-Disposition', 'inline');
+  // 업로드 당시 MIME 이 비어 있거나 application/octet-stream 이어도 <img> 가 인식하도록
+  // 허용 확장자에서 이미지 MIME 을 확정한다.
+  res.setHeader('Content-Type', PHOTO_MIME[ext] || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const ascii = a.filename.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
+  res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   if (db.kind() === 'pg') {
     const buf = await db.getAttachmentBlob(a.id);

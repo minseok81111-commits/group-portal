@@ -267,6 +267,19 @@ check("compose form renders", view.innerHTML.includes('id="composeForm"') && vie
 location.hash = "#/notice/p/n01"; sandbox.render();
 check("admin sees edit/delete", view.innerHTML.includes('data-act="del"') && view.innerHTML.includes("#/write?edit=n01"));
 
+// 공지 상세 — 이미지 첨부는 본문 아래 사진으로 바로 보이고, 파일 버튼·다운로드는 그대로 유지
+const photoDetail = vm.runInContext(`(function(){
+  const p = { id:"nphoto", kind:"notice", cat:"운영", title:"사진 첨부 테스트", summary:"사진 확인", body:"본문입니다.", author:"m1", date:"2026-12-18", views:0, status:"게시", state:"ok",
+    files:[["현장 사진.png","png","120 KB",9001,1],["안내문.pdf","pdf","50 KB",9002,1],["샘플.jpg","jpg","10 KB",9003,0],["대문자.JPG","JPG","20 KB",9004,1]] };
+  POSTS.push(p);
+  try { return pageDetail("notice", "nphoto"); } finally { POSTS.pop(); }
+})()`, sandbox);
+check("image attachment rendered inline", photoDetail.includes('<img src="/api/attachments/9001/view"') && photoDetail.includes('href="/api/attachments/9001/view" target="_blank"'));
+check("uppercase image ext rendered inline", photoDetail.includes('<img src="/api/attachments/9004/view"'));
+check("non-image attachment not inlined", !photoDetail.includes('/api/attachments/9002/view'));
+check("demo attachment not inlined", !photoDetail.includes('/api/attachments/9003/view'));
+check("download buttons kept for all files", (photoDetail.match(/data-act="file"/g) || []).length === 4);
+
 console.log("\n--- interaction ---");
 for (const [n, ok, extra] of ix) console.log(`${ok ? " ok " : "FAIL"} ${n}${extra ? "  (" + extra + ")" : ""}`);
 
