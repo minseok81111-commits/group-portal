@@ -45,9 +45,10 @@ npm install            # 최초 1회
 - **이슈·조치 (`#/issues`)**: 이슈 리스트업 + 상태 필터(전체/미조치/조치중/조치완료) + 카드에서 원탭으로 상태 변경(미조치 → 조치중 → 조치완료 → 다시 열기) + 사진 첨부 신규 이슈 등록.
 - **실시간 현장 날씨**: 홈 3×3 타일 바로 아래에 Open-Meteo 무료 API(키 불필요) 기반 날씨 위젯 — 화성 반월동/수원/오산/평택 선택, 현재 기온·상태·시간별 예보, 실패 시 저장값/재시도 폴백.
 - 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
-- 테스트: `npm test` — 임시 DB로 서버를 띄워 curl 검증(24개) + DOM 셰임 라우트 검증(33개 라우트)을 돌립니다.
+- 테스트: `npm test` — 임시 DB로 서버를 띄워 ① curl 검증(75개: 세션·권한·잠금·업로드·실시간톡·순회점검·이슈·PWA 파일·메일 응답)
+  ② DOM 셰임 라우트 검증(42개 라우트) ③ 메일 발송 검증(27개: Brevo·Resend 규격·첨부 base64)을 차례로 돌립니다.
   PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
-  (로컬에서 같은 PostgreSQL 엔진을 띄워 설치·재시작·영속성까지 검사).
+  (로컬에서 같은 PostgreSQL 엔진을 띄워 설치·재시작·영속성까지 검사). 메일만 보려면 `npm run test:mail`.
 - 클라우드(무료 호스팅)에 올리는 방법은 **`downloads/cloud-deploy-guide.md`** 를 보세요.
   클라우드에서는 `DATABASE_URL` 만 넣으면 PostgreSQL 모드로 동작합니다.
 
@@ -79,27 +80,35 @@ npm install            # 최초 1회
 ```
 projects/group-portal/
 ├─ server.js          Express API·인증·업로드·정적 서빙 (비즈니스 로직)
-├─ db.js              ★ 모든 SQL 이 한 파일에 모여 있음 (MySQL/PostgreSQL 이전 시 이 파일만 교체)
+├─ db.js              ★ 모든 SQL 이 한 파일에 모여 있음 (DB 교체 시 이 파일만 교체)
+├─ mailer.js          순회점검·이슈 사진/내용 자동 메일 발송 (Brevo → Resend, HTTPS API)
 ├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
 ├─ seed-data.json     기존 데모에서 추출한 원본 데이터 (scripts/extract-demo-data.mjs 로 재생성 가능)
-├─ build.mjs          src/ 조각 → public/index.html 합치기
+├─ build.mjs          src/ 조각 → public/index.html 빌드
 ├─ start.sh           설치 확인 + .env 생성 + 첫 시드 + 서버 실행 (macOS/Linux)
 ├─ start-windows.bat  Windows용 실행 파일 (Node.js 확인 → 설치 → 실행 → 브라우저 열기)
 ├─ .env.example       환경변수 예시 (.env 로 복사)
 ├─ public/
-│  ├─ index.html      빌드된 화면 (외부 의존 0)
-│  ├─ images/hero-3d-team.png   대시보드 히어로 팀 이미지 (다크 네이비 정장·스피드게이트/검색대 배경)
+│  ├─ index.html      빌드된 화면 (외부 의존 0 — 직접 수정하지 말 것)
+│  ├─ manifest.webmanifest  홈 화면 앱 설치(PWA) 매니페스트 — start_url·scope "/"
+│  ├─ sw.js           Service Worker (화면 오프라인 폴백, /api/* 는 절대 캐시 안 함)
+│  ├─ favicon.png
+│  ├─ icons/          icon-192.png · icon-512.png · apple-touch-icon.png
+│  ├─ images/hero-3d-team.png   대시보드 히어로 팀 이미지
 │  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
-├─ src/               화면 소스 조각 (기존 _src 구조 유지)
-│  ├─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
+├─ src/               화면 소스 조각
+│  └─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
+├─ scripts/
+│  ├─ make-icons.py   홈 화면 아이콘 생성(Pillow) — npm run icons
+│  ├─ backup.js       백업 스크립트
+│  └─ set-password.js 샘플 계정 비밀번호 변경(관리용)
 ├─ uploads/           첨부 저장소 (정적 공개 X, .gitignore)
 ├─ data/              SQLite 파일 (portal.db, .gitignore)
-├─ scripts/backup.js  백업 스크립트
-├─ scripts/set-password.js  샘플 계정 비밀번호 변경(관리용)
 └─ test/
    ├─ run-all.mjs     SQLite 모드 전체 검증 실행기 (npm test)
-   ├─ verify-curl.sh  curl + 쿠키 항아리 검증 (세션 공유·403·잠금·업로드·감사로그·쿠키 2개 동시)
+   ├─ verify-curl.sh  curl + 쿠키 항아리 검증 (세션 공유·403·잠금·업로드·감사로그·PWA 파일·메일 응답)
    ├─ smoke.mjs       기존 방식의 DOM 셰임 라우트 렌더 검증
+   ├─ mail.mjs        메일 발송 검증 (로컬 스텁으로 Brevo·Resend 규격·첨부 base64 확인)
    └─ pg-smoke.cjs    PostgreSQL 모드 검증 (npm run test:pg — 설치·재시작·영속성 포함)
 ```
 
@@ -117,6 +126,12 @@ projects/group-portal/
 | `COOKIE_SECURE` | false | HTTPS 운영 시 `true` (클라우드에서는 **true**) |
 | `TRUST_PROXY` | false | Nginx·클라우드 호스팅 뒤에 둘 때 `true` (클라우드에서는 **true**) |
 | `AUTO_SEED` | true | 빈 DB일 때 자동 시드. 운영에서는 `false` 권장 |
+| `BREVO_API_KEY` | (없음) | **있으면 메일 발송이 켜집니다(1순위).** Brevo > SMTP & API > API Keys 에서 발급 |
+| `RESEND_API_KEY` | (없음) | Brevo 키가 없을 때 쓰는 대안(2순위). Resend API Keys |
+| `MAIL_FROM` | 인증/기본 주소 | 보내는 사람. 예: `휴먼TSS 포털 <minseok1004.song@humantss.com>` — **Brevo 에서 인증한 주소여야 발송됩니다** |
+| `DEFAULT_REPORT_EMAIL` | minseok1004.song@humantss.com | 점검·이슈 자동 메일을 받을 주소 |
+| `MAIL_MAX_ATTACH_MB` | 6 | 한 통에 첨부할 원본 사진 총 용량 상한(초과분은 본문에 이름만 적고 제외) |
+| `BREVO_API_URL` / `RESEND_API_URL` | 공식 주소 | 테스트용 스텁 주소로 바꿀 때만 사용(`test/mail.mjs`) |
 
 ## 5. API 목록 (최소 요구 + 보조)
 
@@ -152,9 +167,21 @@ projects/group-portal/
 | GET | `/api/issues?status=open|doing|done` | 로그인 | 이슈 목록(미조치 → 조치중 → 조치완료 순) |
 | POST | `/api/issues` | 로그인 | `{title, description?, location?, photoAttachmentId?}` — 초기 상태 `open`(미조치) |
 | PATCH | `/api/issues/:id/status` | 로그인 | `{status: open|doing|done}` — 원탭 상태 변경, 완료 시 `resolved_at` 기록 |
+| GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, transport:'https-api'}` — **키 값은 내려주지 않음** |
+| POST | `/api/mail/test` | 로그인 | 테스트 메일 발송. 미설정이어도 **200 + `mailStatus:'skipped_not_configured'`** 와 설정 방법 안내 |
+
+순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
+**저장은 메일과 무관하게 항상 먼저 성공**하며, 메일 결과만 정직하게 알려 줍니다.
+
+```json
+{ "ok": true, "inspection": { … },
+  "mailStatus": "sent" | "skipped_not_configured" | "skipped_user_off" | "failed",
+  "mailTo": "minseok1004.song@humantss.com", "mailProvider": "brevo",
+  "mailMessage": null, "mailSentAt": "2026-12-18T05:10:46.326Z", "mailAttachmentCount": 2 }
+```
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -202,6 +229,61 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **이미지**: `public/images/hero-3d-team.png`(기존 근무자 3D 이미지), `public/images/safety-inspect.png`(신규 안전점검 현장 이미지).
 - **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
+## 7.6 홈 화면(바탕화면) 앱 설치 — 정식 PWA (2026-12-18)
+
+- `public/manifest.webmanifest`: `name "휴먼TSS 시설·안전 포털"`, `short_name "HTSS 포털"`,
+  `start_url "/"`, `scope "/"`, `display "standalone"`, 테마/배경 `#05080f`, PNG 아이콘 192·512(+maskable),
+  바로가기 3개(순회점검·이슈·실시간톡). **절대 주소가 없어 어떤 도메인에서도 그대로 동작합니다.**
+- `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 다크네이비+ 앰버 방패 **HTSS** 아이콘.
+- `public/sw.js`: 화면(navigation)은 네트워크 우선 + 마지막 화면 폴백, 아이콘·manifest만 캐시 우선,
+  **`/api/*` 와 GET 이외 요청은 절대 캐시하지 않습니다.**  오프라인이면 안내 화면을 보여 줍니다.
+- 화면: 홈과 `#/me` 에 **`📲 바탕화면(홈 화면)에 앱 추가`** 버튼.
+  - `beforeinstallprompt` 를 잡아 두었다가 버튼을 누르면 **설치 창을 바로** 띄웁니다(안드로이드 크롬·엣지·PC 크롬).
+  - 자동 설치가 없는 브라우저(아이폰 사파리, 삼성 인터넷, 이미 설치된 기기)에서는 **브라우저별 ‘메뉴 → 홈 화면에 추가’ 안내 시트**를 띄웁니다.
+  - 이미 앱으로 실행 중(`display-mode: standalone`)이면 버튼 대신 **‘앱으로 실행 중입니다’** 표시.
+- 설치 후에도 로그인은 그대로입니다(세션 쿠키는 도메인 단위). 홈 화면 아이콘으로 열면 주소창 없이 전체 화면으로 뜨고,
+  홈 화면·앱 서랍에 `HTSS 포털` 이름으로 남습니다.
+
+## 7.7 사진·내용 자동 메일 발송 (Brevo / Resend — HTTPS API)
+
+순회점검·이슈를 등록할 때 **📧 메일로도 전송**(기본 ON)을 켜 두면, 업로드한 **점검 전/조치 후 사진을 실제 첨부파일(base64)** 로
+`DEFAULT_REPORT_EMAIL`(기본 `minseok1004.song@humantss.com`)에 보냅니다. 본문에는 구역/제목/작성자/시간/내용이 HTML+텍스트로 들어갑니다.
+
+- Render 무료 플랜은 SMTP(465/587) 아웃바운드가 막히는 경우가 있어 **HTTPS(443) REST API 만** 씁니다.
+- 1순위 **Brevo**: `POST https://api.brevo.com/v3/smtp/email`, 헤더 `api-key`, 본문 `sender·to·subject·htmlContent·textContent·attachment[{name, content(base64)}]`
+  (무료 하루 300통, 카드 등록 없음, 20MB까지)
+- 2순위 **Resend**: `POST https://api.resend.com/emails`, 헤더 `Authorization: Bearer`, 본문 `from·to·subject·html·text·attachments[{filename, content(base64)}]`
+- 사진이 너무 크면(기본 6MB 초과) 그 사진은 첨부에서 빼고 **본문에 파일명을 적어** 알려 줍니다. 점검·이슈 기록 자체는 언제나 저장됩니다.
+- 응답의 `mailStatus` 로 화면 토스트가 솔직하게 알려 줍니다: `sent` / `skipped_not_configured` / `skipped_user_off`(체크 해제) / `failed`.
+- `#/me` 에서 현재 상태(연결됨/미설정)·보내는 주소·받는 주소를 보고 **테스트 메일 보내기**로 바로 확인할 수 있습니다.
+
+### Brevo 무료 API 키 — 3단계 (5분)
+
+1. **brevo.com 가입**(무료, 카드 없음) → 오른쪽 위 프로필 → **SMTP & API → API Keys → Create a new API key** → 키 복사(`xkeysib-...`).
+2. **Senders, Domains & IPs → Senders → Add a sender** 에서 보내는 주소(예: `minseok1004.song@humantss.com`)를 추가하고,
+   그 주소로 온 **6자리 인증 코드**를 넣어 인증합니다. (회사 메일함을 열 수 있어야 합니다. 회사 메일을 쓰기 어려우면 본인 Gmail 주소로 인증해도 발송은 됩니다.)
+3. Render 대시보드 → 서비스 → **Environment** 에 `BREVO_API_KEY`(1번 키), `MAIL_FROM`(2번에서 인증한 주소)을 넣고 저장 → 자동 재배포(1~2분).
+   그 뒤 포털 `#/me` → **테스트 메일 보내기** 로 확인하세요.
+
+## 7.8 주소(도메인) 바꾸기 — `htss-hs2` · `htss-hs2.co.kr`
+
+코드에 `onrender.com` 같은 주소가 **하나도 하드코딩되어 있지 않습니다.** 쿠키·세션·매니페스트·Service Worker 가 모두
+상대 경로/요청 도메인 기준이라, 주소를 바꾸거나 도메인을 새로 연결해도 로그인·PWA 가 그대로 동작합니다.
+(검증: `npm test` 의 10-7·10-8 — 화면·manifest 에 onrender 문자열 0건, 다른 Host 로 들어와도 같은 세션 유지)
+
+**Render 서비스 이름을 `htss-hs2` 로 바꾸는 방법(10초)**
+
+1. [dashboard.render.com](https://dashboard.render.com) → 서비스 선택 → 왼쪽 **Settings**
+2. **Name** 칸을 `htss-hs2` 로 바꾸고 **Save Changes**
+3. 잠시 뒤 `https://htss-hs2.onrender.com` 으로 접속됩니다(기존 주소는 더 이상 안 열립니다).
+
+**직접 산 도메인(`htss-hs2.co.kr`)을 연결하려면**
+
+1. 도메인 등록업체(가비아·후이즈·카페24 등)에서 `.co.kr` 구매(연 1.5~2.5만 원)
+2. Render → 서비스 → **Settings → Custom Domains → Add Custom Domain** 에 `htss-hs2.co.kr` 입력
+3. 안내되는 **CNAME**(보통 `htss-hs2.onrender.com`)을 도메인 업체 DNS에 추가 → 인증서 자동 발급(수 분)
+4. `COOKIE_SECURE=true`, `TRUST_PROXY=true` 유지(HTTPS 쿠키·프록시 인식)
+
 ## 8. 화면(UI) — 이번 리프레시 요점과 사진 교체
 
 - 대시보드 최상단은 **풀와이드 히어로 배너**입니다. 배경 이미지는 `public/images/hero-3d-team.png`
@@ -247,6 +329,12 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 > 회사 보안담당 승인**이 먼저입니다. 이 문서는 법률 자문이 아닙니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **홈 화면 앱 설치(정식 PWA) + 사진·내용 자동 메일 발송 + 도메인 유연성** —
+  `manifest.webmanifest`·`sw.js`·PNG 아이콘(192/512/apple)·`beforeinstallprompt` 설치 버튼(홈·`#/me`)·브라우저별 안내 시트,
+  `mailer.js`(Brevo 1순위 / Resend 대안, HTTPS API, 사진 base64 첨부, `mailStatus` 정직 응답), `GET /api/mail/status`·`POST /api/mail/test`,
+  점검·이슈 폼 `📧 메일로도 전송`(기본 ON)과 `#/me` 설정 카드, `onrender.com` 하드코딩 0건 확인,
+  `npm test` 3단계(API 75 + 라우트 42 + 메일 27)로 확장.
 
 - 2026-12-18: 서버 버전 구축(Express + SQLite + bcrypt + 첨부 업로드 + 감사로그), 기존 화면 데이터 계층 fetch 교체,
   UI 리프레시(풀블리드 히어로·부드러운 카드·미니멀 상단바·서랍 전환).

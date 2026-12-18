@@ -47,7 +47,7 @@ async function waitServer() {
   throw new Error("서버 응답 대기 시간 초과");
 }
 
-let apiExit = 1, smokeExit = 1;
+let apiExit = 1, smokeExit = 1, mailExit = 1;
 try {
   await waitServer();
   console.log(fs.readFileSync(logFile, "utf8").trim());
@@ -79,6 +79,11 @@ try {
   r = run(NODE, [path.join(ROOT, "test", "smoke.mjs"), bootPath], { env: { ...process.env } });
   process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
   smokeExit = r.status;
+
+  console.log("\n=== [검증 8] 메일 자동 발송 (Brevo·Resend 규격 스텁) ===");
+  r = run(NODE, [path.join(ROOT, "test", "mail.mjs")], { env: { ...process.env } });
+  process.stdout.write(r.stdout || ""); process.stderr.write(r.stderr || "");
+  mailExit = r.status;
 } catch (e) {
   console.error("실행 오류:", e.message || e);
   try { console.error(fs.readFileSync(logFile, "utf8")); } catch (e2) {}
@@ -92,4 +97,5 @@ try {
 console.log("\n================ 최종 결과 ================");
 console.log(`API·세션 검증 (verify-curl.sh): ${apiExit === 0 ? "PASS" : "FAIL"}`);
 console.log(`라우트 렌더 검증 (smoke.mjs): ${smokeExit === 0 ? "PASS" : "FAIL"}`);
-process.exit(apiExit === 0 && smokeExit === 0 ? 0 : 1);
+console.log(`메일 발송 검증 (mail.mjs): ${mailExit === 0 ? "PASS" : "FAIL"}`);
+process.exit(apiExit === 0 && smokeExit === 0 && mailExit === 0 ? 0 : 1);

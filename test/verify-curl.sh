@@ -336,6 +336,118 @@ PY
 )
 check "9-14" "OK" "$ops_audit" "감사로그에 photo.upload / patrol.create / issue.create / issue.status 기록"
 
+echo "=== [10] PWA(홈 화면 앱 설치) 정적 파일 · 도메인 유연성 ==="
+c_man=$(curl -s -D "$WORK/man.headers" -o "$WORK/manifest.json" -w "%{http_code}" "$BASE/manifest.webmanifest")
+ctype_man=$(grep -i '^content-type:' "$WORK/man.headers" | tr -d '\r;' | awk '{print $2}')
+man=$(python3 - "$WORK/manifest.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+icons=d.get('icons') or []
+sizes=','.join(sorted({i.get('sizes','') for i in icons}))
+print('|'.join([d.get('name',''),d.get('short_name',''),d.get('start_url',''),d.get('scope',''),d.get('display',''),d.get('theme_color','')]))
+PY
+)
+check "10-1" "200|application/manifest+json" "$c_man|$ctype_man" "manifest.webmanifest 200 · 올바른 Content-Type"
+check "10-2" "휴먼TSS 시설·안전 포털|HTSS 포털|/|/|standalone|#05080f" "$man" "manifest 내용(name/short_name/start_url/scope/display/theme_color)"
+man_icons=$(python3 - "$WORK/manifest.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+print(','.join(i['src'] for i in d.get('icons',[])))
+PY
+)
+check "10-3" "icons/icon-192.png|icons/icon-512.png" "$(echo "$man_icons" | tr ',' '\n' | sort -u | tr '\n' '|' | sed 's/|$//')" "manifest 아이콘 192/512 등록"
+
+for sz in 192 512; do
+  c_ic=$(curl -s -D "$WORK/icon$sz.headers" -o "$WORK/icon$sz.png" -w "%{http_code}" "$BASE/icons/icon-$sz.png")
+  ctype_ic=$(grep -i '^content-type:' "$WORK/icon$sz.headers" | tr -d '\r;' | awk '{print $2}')
+  dim=$(python3 - "$WORK/icon$sz.png" <<'PY'
+import struct,sys
+b=open(sys.argv[1],'rb').read(33)
+w,h=struct.unpack('>II', b[16:24])
+print(f"{w}x{h}")
+PY
+)
+  check "10-4($sz)" "200|image/png|${sz}x${sz}" "$c_ic|$ctype_ic|$dim" "홈 화면 아이콘 ${sz}px PNG 실제 서빙"
+done
+
+c_sw=$(curl -s -D "$WORK/sw.headers" -o "$WORK/sw.js" -w "%{http_code}" "$BASE/sw.js")
+ctype_sw=$(grep -i '^content-type:' "$WORK/sw.headers" | tr -d '\r' | awk '{print $2}' | grep -c 'javascript')
+sw_api=$(grep -c "startsWith('/api/')" "$WORK/sw.js")
+sw_fetch=$(grep -c "addEventListener('fetch'" "$WORK/sw.js")
+check "10-5" "200|1|1|1" "$c_sw|$ctype_sw|$sw_fetch|$sw_api" "Service Worker 200 · JS · fetch 처리 · /api/ 캐시 제외"
+c_fav=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/favicon.png")
+check "10-6" "200" "$c_fav" "favicon.png 서빙"
+
+curl -s "$BASE/" -o "$WORK/index_domain.html"
+hard_onrender=$(grep -c 'onrender\.com' "$WORK/index_domain.html")
+man_onrender=$(grep -c 'onrender\.com' "$WORK/manifest.json")
+check "10-7" "0|0" "$hard_onrender|$man_onrender" "화면·manifest 에 onrender.com 하드코딩 없음(도메인 바뀌어도 그대로 동작)"
+
+# 서버는 Host 헤더에 세션을 묶지 않는다 → htss-hs2.onrender.com 에서 로그인한 쿠키가 htss-hs2.co.kr 에서도 유효
+c_dom_login=$(curl -s -o "$WORK/dom_login.json" -w "%{http_code}" -c "$WORK/dom.jar" -H "Host: htss-hs2.onrender.com" \
+  -H "Content-Type: application/json" -d '{"id":"test.pc","pw":"Tss-pc-2026!","keep":false}' "$BASE/api/login")
+DOM_TOKEN=$(awk '$6=="gp_sid"{print $7}' "$WORK/dom.jar" | tail -1)
+c_dom_other=$(curl -s -o "$WORK/dom_me.json" -w "%{http_code}" -H "Host: htss-hs2.co.kr" -H "Cookie: gp_sid=$DOM_TOKEN" "$BASE/api/me")
+dom_name=$(jget "$WORK/dom_me.json" "d['user']['name']")
+check "10-8" "200|200|테스트-집PC" "$c_dom_login|$c_dom_other|$dom_name" "다른 도메인(Host)에서도 같은 세션 쿠키로 로그인 유지"
+
+echo "=== [11] 메일 자동 발송 — 미설정 상태에서도 저장은 100% · 응답은 정직하게 ==="
+c_mstat_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/mail/status")
+check "11-1" "401" "$c_mstat_unauth" "비로그인 메일 설정 조회 → 401"
+
+c_mstat=$(curl -s -o "$WORK/mail_status.json" -w "%{http_code}" -b "$NA" "$BASE/api/mail/status")
+check "11-2" "200|false|minseok1004.song@humantss.com|https-api" \
+  "$c_mstat|$(jget "$WORK/mail_status.json" "d['configured']")|$(jget "$WORK/mail_status.json" "d['to']")|$(jget "$WORK/mail_status.json" "d['transport']")" \
+  "메일 설정 상태 API — 키 미설정이면 configured=false, 기본 수신 주소"
+
+c_mtest=$(curl -s -o "$WORK/mail_test.json" -w "%{http_code}" -b "$NA" -X POST "$BASE/api/mail/test")
+msg_has_key=$(jget "$WORK/mail_test.json" "d.get('message','')" | grep -c 'BREVO_API_KEY')
+check "11-3" "200|skipped_not_configured|1" "$c_mtest|$(jget "$WORK/mail_test.json" "d['mailStatus']")|$msg_has_key" \
+  "테스트 메일 — 미설정이면 200 + skipped_not_configured + 설정 방법 안내"
+
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$WORK/mail_before.png" 2>/dev/null || printf 'PNGDATA-mail-before' > "$WORK/mail_before.png"
+c_mp=$(curl -s -o "$WORK/mail_photo.json" -w "%{http_code}" -b "$NA" -F "file=@$WORK/mail_before.png;type=image/png;filename=메일점검전.png" "$BASE/api/photos")
+MP=$(jget "$WORK/mail_photo.json" "d['attachment']['id']")
+c_mins=$(curl -s -o "$WORK/mail_insp.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d "{\"zone\":\"로비·검색대\",\"content\":\"[검증] 메일 기본 ON 점검 기록\",\"beforeAttachmentId\":$MP}" "$BASE/api/patrol-inspections")
+MIID=$(jget "$WORK/mail_insp.json" "d['inspection']['id']")
+check "11-4" "201|skipped_not_configured|minseok1004.song@humantss.com|yes" \
+  "$c_mins|$(jget "$WORK/mail_insp.json" "d['mailStatus']")|$(jget "$WORK/mail_insp.json" "d['mailTo']")|$( [ -n "$MIID" ] && echo yes || echo no )" \
+  "순회점검(체크박스 기본 ON) — 기록은 저장, 메일은 skipped_not_configured (id=$MIID)"
+
+curl -s -b "$NB" "$BASE/api/patrol-inspections" -o "$WORK/mail_insp_list.json"
+ins_found=$(python3 - "$WORK/mail_insp_list.json" "$MIID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+m=[x for x in d.get('inspections',[]) if str(x.get('id'))==sys.argv[2]]
+print('yes' if m and m[0].get('beforeUrl') else 'no')
+PY
+)
+check "11-5" "yes" "$ins_found" "메일이 실패/미설정이어도 다른 계정에서 점검 기록·사진 정상 조회"
+
+c_mins_off=$(curl -s -o "$WORK/mail_insp_off.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d "{\"zone\":\"주차장\",\"content\":\"[검증] 메일 체크 해제\",\"sendMail\":false}" "$BASE/api/patrol-inspections")
+check "11-6" "201|skipped_user_off" "$c_mins_off|$(jget "$WORK/mail_insp_off.json" "d['mailStatus']")" "체크박스 해제(sendMail=false) → skipped_user_off, 기록은 저장"
+
+c_miss=$(curl -s -o "$WORK/mail_issue.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d "{\"title\":\"[검증] 메일 자동발송 이슈\",\"description\":\"사진과 내용이 메일로도 가야 함\",\"location\":\"로비·검색대\",\"photoAttachmentId\":$MP}" "$BASE/api/issues")
+check "11-7" "201|skipped_not_configured|open" "$c_miss|$(jget "$WORK/mail_issue.json" "d['mailStatus']")|$(jget "$WORK/mail_issue.json" "d['issue']['status']")" \
+  "이슈 등록(기본 ON) — 저장 성공 + 메일 상태 정직하게"
+
+curl -s -b "$A" "$BASE/api/audit?limit=400" -o "$WORK/audit_mail.json"
+mail_audit=$(python3 - "$WORK/audit_mail.json" <<'PY'
+import json,sys,collections
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+c=collections.Counter(x['action'] for x in d.get('logs',[]))
+print(f"mail.send={c.get('mail.send',0)},mail.test={c.get('mail.test',0)}")
+PY
+)
+if echo "$mail_audit" | grep -qE 'mail\.send=[1-9]' && echo "$mail_audit" | grep -qE 'mail\.test=[1-9]'; then
+  ok "11-8" "감사로그 기록 ($mail_audit)"
+else
+  bad "11-8" "메일 감사로그 부족 ($mail_audit)"
+fi
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

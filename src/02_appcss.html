@@ -1326,5 +1326,46 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
   .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .menu-grid.quick4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* ============================================================
+   홈 화면(바탕화면) 앱 설치 · 메일 발송 설정
+   ============================================================ */
+.install-cta { display: flex; align-items: center; gap: 11px; margin: 12px 0 2px; padding: 13px 14px;
+  border-radius: 16px; border: 1px solid var(--line-2);
+  background: linear-gradient(135deg, rgba(255,176,46,.12), rgba(74,212,230,.07) 62%, transparent);
+  box-shadow: var(--shadow); }
+.install-cta .icta-ic { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center;
+  font-size: 19px; background: var(--surface-3); border: 1px solid var(--line-2); }
+.install-cta .icta-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.install-cta .icta-t { font-size: 13px; font-weight: 720; letter-spacing: -.02em; color: var(--ink); }
+.install-cta .icta-s { font-size: 10.5px; line-height: 1.45; color: var(--ink-3); }
+.install-cta .btn { flex: none; }
+.install-cta.installed { background: linear-gradient(135deg, rgba(61,220,151,.12), transparent 66%); }
+
+.mail-toggle { display: flex; align-items: center; gap: 9px; margin: 4px 0 10px; padding: 10px 12px;
+  border-radius: 12px; border: 1px dashed var(--line-2); background: var(--surface-2); font-size: 12.5px; }
+.mail-toggle .check { flex: 1; min-width: 0; }
+.mail-toggle .mt-to { font-family: var(--mono); font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; }
+.mail-toggle .mt-ic { color: var(--amber); display: inline-flex; }
+.mail-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); }
+.mail-warn { margin-top: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--amber-line);
+  background: var(--amber-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.6; }
+.mail-warn b { color: var(--amber); }
+.mail-warn code { font-family: var(--mono); font-size: 11px; color: var(--ink); background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
+.guide-steps { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 12px; }
+.guide-step { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+.guide-step .gs-no { flex: none; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+.guide-step b { color: var(--ink); font-weight: 650; }
+.guide-tip { font-size: 11px; color: var(--ink-4); line-height: 1.6; margin-top: 2px; }
+@media (max-width: 420px) {
+  .mail-toggle { flex-direction: column; align-items: flex-start; gap: 5px; }
+}
+@media (max-width: 380px) {
+  .install-cta { gap: 9px; padding: 11px 12px; }
+  .install-cta .icta-ic { width: 34px; height: 34px; font-size: 17px; }
+  .install-cta .icta-t { font-size: 12px; }
+  .install-cta .icta-s { font-size: 10px; }
+}
 </style>
 </head>

@@ -1,0 +1,56 @@
+{
+  "id": "/",
+  "name": "휴먼TSS 시설·안전 포털",
+  "short_name": "HTSS 포털",
+  "description": "휴먼TSS 시설보안그룹 현장 포털 — 실시간 톡, 순회점검 사진, 이슈 조치, 공지·근무·안전자료",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "순회점검 · 사진",
+      "short_name": "순회점검",
+      "url": "/#/patrol",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "이슈 · 조치",
+      "short_name": "이슈",
+      "url": "/#/issues",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "실시간 톡",
+      "short_name": "실시간톡",
+      "url": "/#/live",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

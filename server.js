@@ -16,6 +16,7 @@ const express = require('express');
 const multer = require('multer');
 const bcrypt = require('bcrypt');
 const db = require('./db');
+const mailer = require('./mailer');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 
 /* ------------------------------------------------------------------ .env */
@@ -189,6 +190,63 @@ async function checkPhotoAttachment(id) {
   const ext = '.' + String(a.ext || '').toLowerCase().replace(/^\./, '');
   if (!PHOTO_EXT.has(ext)) return '사진 파일(jpg, png, gif, webp)만 첨부할 수 있습니다.';
   return null;
+}
+// 첨부(사진)의 실제 바이트를 읽어 온다. SQLite 는 uploads/ 파일, PostgreSQL 은 DB(BYTEA).
+async function readAttachmentBuffer(a) {
+  if (!a) return null;
+  try {
+    if (db.kind() === 'pg') return (await db.getAttachmentBlob(a.id)) || null;
+    if (!a.stored_name) return null;
+    const file = path.join(UPLOAD_DIR, path.basename(a.stored_name));
+    return fs.existsSync(file) ? fs.readFileSync(file) : null;
+  } catch (e) {
+    console.error('[mail] 첨부 읽기 실패:', a && a.id, e && e.message);
+    return null;
+  }
+}
+// 응답에 싣는 메일 결과 (키·내부 주소는 노출하지 않는다)
+function mailResultView(r) {
+  if (!r) return { mailStatus: mailer.STATUS.SKIPPED_USER_OFF };
+  return {
+    mailStatus: r.status,
+    mailTo: r.to || null,
+    mailProvider: r.provider || null,
+    mailMessage: r.error || null,
+    mailSentAt: r.status === mailer.STATUS.SENT ? r.at : null,
+    mailAttachmentCount: r.attachmentCount || 0
+  };
+}
+// 저장은 이미 끝난 상태에서 메일만 보낸다. 실패해도 저장 결과는 유지된다.
+async function sendReportMail(req, kind, view, photoIds) {
+  try {
+    const files = [];
+    for (const id of photoIds.filter(Boolean)) {
+      const a = await db.getAttachment(id);
+      const buf = await readAttachmentBuffer(a);
+      if (buf && buf.length) files.push({ filename: a.filename || `photo-${id}.jpg`, buffer: buf });
+    }
+    const prep = mailer.prepareAttachments(files);
+    const mail = kind === 'issue'
+      ? mailer.buildIssueMail({ ...view, createdAt: view.createdAt }, prep)
+      : mailer.buildInspectionMail({ ...view, createdAt: view.createdAt }, prep);
+    const result = await mailer.sendMail(mail);
+    await audit(req, 'mail.send', `${kind}:${view.id}`, {
+      kind, target: result.to, status: result.status, provider: result.provider,
+      attachments: result.attachmentCount, dropped: prep.dropped.map(d => d.filename),
+      ...(result.error ? { error: String(result.error).slice(0, 300) } : {})
+    });
+    return result;
+  } catch (e) {
+    console.error('[mail] 발송 준비 실패:', e && e.message);
+    return { status: mailer.STATUS.FAILED, provider: mailer.config().provider, to: mailer.config().to, error: '메일 발송 준비 중 오류가 발생했습니다.', at: nowIso(), attachmentCount: 0 };
+  }
+}
+function wantsMail(body) {
+  const v = body && body.sendMail;
+  if (v === undefined || v === null || v === '') return true; // 기본 ON
+  if (typeof v === 'boolean') return v;
+  const s = String(v).trim().toLowerCase();
+  return !(s === 'false' || s === '0' || s === 'off' || s === 'no');
 }
 function formatSize(bytes) {
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
@@ -776,7 +834,10 @@ app.post('/api/patrol-inspections', requireAuth, async (req, res) => {
   });
   await audit(req, 'patrol.create', id, { zone, before: before.id, after: after.id, length: content.length });
   const saved = await db.getInspection(id);
-  res.status(201).json({ ok: true, inspection: inspectionView(saved, req.user) });
+  const view = inspectionView(saved, req.user);
+  // "📧 메일로도 전송" — 기본 ON. 저장은 이미 성공했고, 메일 결과만 정직하게 알려 준다.
+  const mail = wantsMail(body) ? await sendReportMail(req, 'inspection', view, [before.id, after.id]) : null;
+  res.status(201).json({ ok: true, inspection: view, ...mailResultView(mail) });
 });
 
 app.get('/api/issues', requireAuth, async (req, res) => {
@@ -803,7 +864,9 @@ app.post('/api/issues', requireAuth, async (req, res) => {
     author_role: req.user.role, created_at: now, updated_at: now
   });
   await audit(req, 'issue.create', id, { title, location });
-  res.status(201).json({ ok: true, issue: issueView(await db.getIssue(id), req.user) });
+  const view = issueView(await db.getIssue(id), req.user);
+  const mail = wantsMail(body) ? await sendReportMail(req, 'issue', view, [photo.id]) : null;
+  res.status(201).json({ ok: true, issue: view, ...mailResultView(mail) });
 });
 
 app.patch('/api/issues/:id/status', requireAuth, async (req, res) => {
@@ -878,6 +941,43 @@ app.delete('/api/live-comments/:id', requireAuth, async (req, res) => {
   await db.deleteLiveComment(id);
   await audit(req, 'live.comment.delete', id, { author: c.authorName, by: req.user.login_id, moderated: !own });
   res.json({ ok: true, deleted: id });
+});
+
+/* ------------------------------------------------------------------ mail */
+// 현재 메일 발송 설정 상태 — #/me 설정 화면에서 보여 준다. (키 값은 내려보내지 않는다)
+app.get('/api/mail/status', requireAuth, async (req, res) => {
+  res.json(mailer.status());
+});
+
+// 테스트 메일 보내기. 미설정이어도 200 으로 "왜 못 보냈는지"를 정직하게 알려 준다.
+app.post('/api/mail/test', requireAuth, async (req, res) => {
+  const st = mailer.status();
+  const at = nowIso();
+  if (!st.configured) {
+    const result = {
+      status: mailer.STATUS.SKIPPED_NOT_CONFIGURED,
+      provider: null, to: st.to, at, attachmentCount: 0,
+      error: '메일 발송이 아직 설정되지 않았습니다. Render 환경변수에 BREVO_API_KEY(또는 RESEND_API_KEY)와 MAIL_FROM 을 넣으면 바로 켜집니다.'
+    };
+    await audit(req, 'mail.test', 'setup', { status: result.status, target: st.to });
+    return res.json({ ok: true, configured: false, ...mailResultView(result), message: result.error });
+  }
+  const subject = '[휴먼TSS] 메일 발송 테스트';
+  const html = mailer.buildInspectionMail({
+    id: 'test', zone: '설정 확인', content: '이 메일이 보이면 메일 발송 설정이 정상입니다.\n순회점검·이슈 등록 시 사진과 내용이 이 주소로 자동 발송됩니다.',
+    authorName: req.user.name || req.user.login_id, deviceLabel: detectDeviceLabel(req.headers['user-agent']), createdAt: at
+  }, { attachments: [] });
+  const result = await mailer.sendMail({ ...html, subject: subject + ' · ' + kstDate() });
+  await audit(req, 'mail.test', 'setup', {
+    status: result.status, provider: result.provider, target: result.to,
+    ...(result.error ? { error: String(result.error).slice(0, 300) } : {})
+  });
+  res.json({
+    ok: true, configured: true, ...mailResultView(result),
+    message: result.status === mailer.STATUS.SENT
+      ? `${result.to} 로 테스트 메일을 보냈습니다. 받은편지함(스팸함 포함)을 확인해 주세요.`
+      : (result.error || '테스트 메일을 보내지 못했습니다.')
+  });
 });
 
 /* ------------------------------------------------------------ static & 404 */

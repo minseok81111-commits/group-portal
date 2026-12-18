@@ -137,6 +137,187 @@ function toast(msg, ic = "checkc") {
   toast._t = setTimeout(() => t.classList.remove("on"), 2400);
 }
 
+/* ==========================================================
+   홈 화면(바탕화면) 앱 설치 — 정식 PWA
+   · beforeinstallprompt 가 오면 그 프롬프트를 그대로 띄운다.
+   · iOS(사파리)·삼성인터넷·이미 설치된 경우는 "메뉴 → 홈 화면에 추가" 안내 시트.
+   ========================================================== */
+const PWA = { deferred: null, installed: false, prompting: false };
+
+function isStandalone() {
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    if (window.navigator && window.navigator.standalone === true) return true;
+  } catch (e) {}
+  return false;
+}
+function pwaPlatform() {
+  const ua = String((window.navigator && window.navigator.userAgent) || "");
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return /CriOS|FxiOS|EdgiOS|Whale/i.test(ua) ? "ios-other" : "ios-safari";
+  }
+  if (/SamsungBrowser/i.test(ua)) return "samsung";
+  if (/Android/i.test(ua)) return /Chrome/i.test(ua) ? "android-chrome" : "android-other";
+  if (/Edg\//i.test(ua)) return "edge";
+  if (/Chrome\//i.test(ua)) return "desktop-chrome";
+  return "other";
+}
+function installCtaHtml() {
+  if (isStandalone()) {
+    return `<div class="install-cta installed">
+      <span class="icta-ic" aria-hidden="true">✅</span>
+      <div class="icta-b"><span class="icta-t">앱으로 실행 중입니다</span><span class="icta-s">홈 화면 아이콘으로 열린 상태입니다. 주소창 없이 전체 화면으로 동작합니다.</span></div>
+    </div>`;
+  }
+  return `<div class="install-cta">
+    <span class="icta-ic" aria-hidden="true">📲</span>
+    <div class="icta-b"><span class="icta-t">바탕화면(홈 화면)에 앱 추가</span><span class="icta-s">${PWA.deferred ? "버튼 한 번이면 설치됩니다." : "브라우저 메뉴에서 10초면 추가됩니다."}</span></div>
+    <button class="btn solid sm" type="button" data-act="install">${icon("plus", "sm")}앱 추가</button>
+  </div>`;
+}
+function installGuideBodyHtml() {
+  const p = pwaPlatform();
+  const step = (no, html) => `<div class="guide-step"><span class="gs-no">${no}</span><span>${html}</span></div>`;
+  let title = "브라우저 메뉴에서 홈 화면에 추가";
+  let steps = "";
+  let tip = "";
+  if (p === "ios-safari") {
+    title = "아이폰 · 사파리";
+    steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
+      + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HTSS 포털</b> 아이콘이 생깁니다.");
+    tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
+  } else if (p === "ios-other") {
+    title = "아이폰 · 사파리로 열어 주세요";
+    steps = step(1, "주소를 복사합니다. (아래 주소)")
+      + step(2, "<b>사파리</b>를 열고 주소를 붙여 넣습니다.")
+      + step(3, "사파리 아래 <b>공유 → 홈 화면에 추가</b>를 누릅니다.");
+    tip = "아이폰의 크롬·네이버앱에서는 홈 화면 추가가 제한됩니다.";
+  } else if (p === "samsung") {
+    title = "삼성 인터넷";
+    steps = step(1, "오른쪽 아래 <b>메뉴(≡)</b>를 누릅니다.")
+      + step(2, "<b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "이름을 <b>HTSS 포털</b>로 두고 <b>추가</b>를 누릅니다.");
+    tip = "삼성 인터넷은 자동 설치 대신 이 메뉴로 추가합니다.";
+  } else if (p === "android-chrome") {
+    title = "갤럭시 · 크롬";
+    steps = step(1, "오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.")
+      + step(2, "<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "<b>설치</b>를 누르면 홈 화면·앱 서랍에 아이콘이 생깁니다.");
+    tip = "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다.";
+  } else if (p === "desktop-chrome" || p === "edge") {
+    title = "PC 브라우저";
+    steps = step(1, "주소창 오른쪽의 <b>설치 아이콘</b>(⊕ 또는 모니터 모양)을 누릅니다.")
+      + step(2, "<b>설치</b>를 누르면 바탕화면과 시작메뉴에 아이콘이 생깁니다.")
+      + step(3, "아이콘이 없으면 <b>⋮ 메뉴 → 설치</b>에서 찾을 수 있습니다.");
+    tip = "PC에서는 크롬·엣지 모두 설치 프로그램 없이 바로 앱처럼 쓸 수 있습니다.";
+  } else {
+    steps = step(1, "브라우저 메뉴를 엽니다.")
+      + step(2, "<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 찾아 누릅니다.")
+      + step(3, "홈 화면에 생긴 <b>HTSS 포털</b> 아이콘으로 실행합니다.");
+    tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
+  }
+  return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
+    <div class="guide-steps">${steps}</div>
+    <p class="guide-tip">${esc(tip)}</p>
+    ${PWA.deferred ? `<p class="guide-tip">지금 쓰는 브라우저는 자동 설치를 지원합니다. 이 창을 닫고 <b>📲 앱 추가</b> 버튼을 다시 누르면 설치 창이 뜹니다.</p>` : ""}`;
+}
+function openInstallGuide() {
+  const body = $("#installBody");
+  if (body) body.innerHTML = installGuideBodyHtml();
+  const sheet = $("#installSheet");
+  if (sheet) sheet.hidden = false;
+}
+function closeInstallGuide() { const s = $("#installSheet"); if (s) s.hidden = true; }
+async function doInstall() {
+  if (isStandalone()) { toast("이미 홈 화면 앱으로 실행 중입니다", "check"); return; }
+  const ev = PWA.deferred;
+  if (ev && typeof ev.prompt === "function") {
+    if (PWA.prompting) return;
+    PWA.prompting = true;
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      PWA.deferred = null;
+      if (choice && choice.outcome === "accepted") toast("홈 화면에 앱을 추가하고 있습니다…", "check");
+      else toast("설치를 취소했습니다. 언제든 다시 누를 수 있습니다", "info");
+    } catch (e) {
+      PWA.deferred = null;
+      openInstallGuide();
+    } finally {
+      PWA.prompting = false;
+      refreshInstallUi();
+    }
+    return;
+  }
+  openInstallGuide();
+}
+function refreshInstallUi() {
+  // 설치 버튼이 있는 화면(홈·내 계정)만 다시 그린다. 입력 중인 폼(순회점검·이슈)은 건드리지 않는다.
+  try {
+    const { segs } = parseHash();
+    const first = segs[0] || "";
+    if (!state.authed) return;
+    if (!first || first === "me") render();
+  } catch (e) {}
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("beforeinstallprompt", e => {
+    try { e.preventDefault(); } catch (err) {}
+    PWA.deferred = e;
+    PWA.installed = false;
+    refreshInstallUi();
+  });
+  window.addEventListener("appinstalled", () => {
+    PWA.deferred = null; PWA.installed = true;
+    toast("홈 화면에 앱을 추가했습니다", "check");
+    refreshInstallUi();
+  });
+  if ("serviceWorker" in window.navigator) {
+    window.addEventListener("load", () => {
+      window.navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
+}
+
+/* ==========================================================
+   메일 자동 발송 설정 상태 (GET /api/mail/status)
+   ========================================================== */
+const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", loading: false };
+async function loadMailStatus(force) {
+  if (MAIL.loaded && !force) return MAIL;
+  if (MAIL.loading) return MAIL;
+  MAIL.loading = true;
+  try {
+    const d = await api("/api/mail/status");
+    MAIL.loaded = true;
+    MAIL.configured = !!d.configured;
+    MAIL.provider = d.provider || null;
+    MAIL.providerLabel = d.providerLabel || "";
+    MAIL.from = d.from || "";
+    MAIL.to = d.to || "";
+    MAIL.envKeys = d.envKeys || {};
+  } catch (e) {
+    MAIL.loaded = false;
+  } finally {
+    MAIL.loading = false;
+  }
+  return MAIL;
+}
+function mailToggleHtml(inputId = "inspMail") {
+  return `<label class="mail-toggle">
+      <span class="check"><input type="checkbox" id="${esc(inputId)}" checked><span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3" fill="none"/></svg></span><span class="mt-ic">📧</span> 메일로도 전송</span>
+      <span class="mt-to">${esc(MAIL.to || "minseok1004.song@humantss.com")}</span>
+    </label>`;
+}
+function mailResultToast(res, savedMsg) {
+  const st = res && res.mailStatus;
+  if (st === "sent") return toast(`${savedMsg} · 📧 메일 발송 완료`, "check");
+  if (st === "skipped_not_configured") return toast(`${savedMsg} · 메일은 아직 미설정(설정에서 켜기)`, "info");
+  if (st === "failed") return toast(`${savedMsg} · 메일 발송 실패 (기록은 저장됨)`, "alert");
+  return toast(savedMsg, "check");
+}
+
 /* ---------- 테마 ---------- */
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);

@@ -296,6 +296,31 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "install": { e.preventDefault(); doInstall(); break; }
+
+    case "closeInstall": { e.preventDefault(); closeInstallGuide(); break; }
+
+    case "mailTest": {
+      e.preventDefault();
+      if (el.disabled) break;
+      const old = el.innerHTML;
+      el.disabled = true; el.textContent = "보내는 중…";
+      api("/api/mail/test", { method: "POST" })
+        .then(res => {
+          const st = res && res.mailStatus;
+          if (st === "sent") toast(res.mailMessage || "테스트 메일을 보냈습니다", "check");
+          else if (st === "skipped_not_configured") toast("메일이 아직 설정되지 않았습니다 (기록은 저장됩니다)", "info");
+          else toast((res && res.mailMessage) || "테스트 메일을 보내지 못했습니다", "alert");
+          loadMailStatus(true).then(() => {
+            const { segs } = parseHash();
+            if (segs[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+          }).catch(() => {});
+        })
+        .catch(err => toast(err.message || "테스트 메일을 보내지 못했습니다", "alert"))
+        .finally(() => { el.disabled = false; el.innerHTML = old; });
+      break;
+    }
+
     case "logout": {
       state.authed = false; AUTH.user = null; READS = {};
       resetLiveComments();
@@ -331,7 +356,7 @@ document.addEventListener("keydown", function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); const q = $("#qInput"); if (q) { q.focus(); q.select(); }
   }
-  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); }
+  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); closeInstallGuide(); }
 });
 
 /* ---------- 검색 입력 ---------- */
@@ -753,6 +778,7 @@ function pageHome() {
       <span class="sum-pill ok">${icon("checkc", "sm")}조치완료 <b>${done}</b></span>
       <span class="sum-pill info">${icon("scan", "sm")}오늘 점검 <b>${todayInsp}</b></span>
     </div>
+    ${installCtaHtml()}
     <a class="safety-feature" href="#/patrol">
       <img src="images/safety-inspect.png" alt="소화기와 안전설비를 점검하는 휴먼TSS 안전점검 근무자" loading="lazy" decoding="async">
       <div class="sf-scrim"></div>
@@ -841,6 +867,7 @@ function pagePatrol() {
           <input class="ps-file" id="inspAfter" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
         </label>
       </div>
+      ${mailToggleHtml("inspMail")}
       <div class="form-msg" id="inspMsg"></div>
       <div class="form-actions">
         <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 사진은 jpg·png·gif·webp · 최대 10MB</span>
@@ -874,9 +901,11 @@ async function onInspectionSubmit(e) {
   try {
     const beforeAttachmentId = beforeF ? await uploadPhotoFile(beforeF) : null;
     const afterAttachmentId = afterF ? await uploadPhotoFile(afterF) : null;
-    await api("/api/patrol-inspections", { method: "POST", body: { zone, content, beforeAttachmentId, afterAttachmentId, deviceLabel: myDeviceLabel() } });
+    const sendMail = !!($("#inspMail") && $("#inspMail").checked);
+    if (btn) btn.textContent = sendMail ? "저장 · 메일 발송 중…" : "등록 중…";
+    const res = await api("/api/patrol-inspections", { method: "POST", body: { zone, content, beforeAttachmentId, afterAttachmentId, deviceLabel: myDeviceLabel(), sendMail } });
     await refreshBootstrap();
-    toast("순회점검 기록을 남겼습니다", "check");
+    mailResultToast(res, "순회점검 기록을 저장했습니다");
     render();
   } catch (err) {
     showErr(err.message || "점검 기록을 저장하지 못했습니다.");
@@ -947,6 +976,7 @@ function pageIssues() {
         <div class="fld"><label for="issuePhoto">사진 (선택)</label><input class="ps-file-input" id="issuePhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></div>
       </div>
       <div class="fld"><label for="issueDesc">설명 (선택)</label><textarea class="input" id="issueDesc" rows="2" maxlength="1000" placeholder="상황과 필요한 조치를 적어 주세요"></textarea></div>
+      ${mailToggleHtml("issueMail")}
       <div class="form-msg" id="issueMsg"></div>
       <div class="form-actions">
         <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 등록 시 상태는 '미조치'로 시작합니다</span>
@@ -967,10 +997,12 @@ async function onIssueSubmit(e) {
   if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
   try {
     const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
-    await api("/api/issues", { method: "POST", body: { title, location: (locEl && locEl.value) || "", description: ((descEl && descEl.value) || "").trim(), photoAttachmentId } });
+    const sendMail = !!($("#issueMail") && $("#issueMail").checked);
+    if (btn) btn.textContent = sendMail ? "저장 · 메일 발송 중…" : "등록 중…";
+    const res = await api("/api/issues", { method: "POST", body: { title, location: (locEl && locEl.value) || "", description: ((descEl && descEl.value) || "").trim(), photoAttachmentId, sendMail } });
     await refreshBootstrap();
     ISSUE_FILTER = "all";
-    toast("새 이슈를 등록했습니다", "check");
+    mailResultToast(res, "새 이슈를 등록했습니다");
     render();
   } catch (err) {
     showErr(err.message || "이슈를 등록하지 못했습니다.");
@@ -1082,6 +1114,26 @@ function pageTbm() {
     </div></div>
   </div>`;
 }
+function mailCardHtml() {
+  const configured = MAIL.configured;
+  const stateTxt = !MAIL.loaded ? "확인 중…" : configured ? "연결됨" : "미설정";
+  const stateCls = !MAIL.loaded ? "neutral" : configured ? "ok" : "warn";
+  return `<div class="card me-card" style="margin-top:12px">
+    <div class="card-h">${icon("mail", "sm")}<h3>사진·내용 자동 메일 발송</h3><span class="more">${badge(stateTxt, stateCls, true)}</span></div>
+    <div class="card-b me-rows">
+      <div class="me-row"><span>발송 상태</span><b>${esc(!MAIL.loaded ? "확인 중…" : configured ? "연결됨 · 바로 발송됩니다" : "미설정 · 기록만 저장됩니다")}</b></div>
+      <div class="me-row"><span>발송 방식</span><b>${esc("HTTPS 메일 API" + (MAIL.providerLabel ? " · " + MAIL.providerLabel : ""))}</b></div>
+      <div class="me-row"><span>보내는 주소</span><b>${esc(MAIL.from || "-")}</b></div>
+      <div class="me-row"><span>받는 주소</span><b>${esc(MAIL.to || "minseok1004.song@humantss.com")}</b></div>
+    </div>
+    ${configured ? "" : `<div class="card-b" style="padding-top:0"><div class="mail-warn">
+      <b>아직 메일이 켜지지 않았습니다.</b> 점검·이슈 기록은 그대로 저장되고, 메일만 나가지 않습니다. Render 대시보드 → Environment 에서 <code>BREVO_API_KEY</code> 와 <code>MAIL_FROM</code> 을 넣으면 바로 켜집니다. (무료 하루 300통)
+    </div></div>`}
+    <div class="card-b" style="padding-top:0">
+      <button class="btn ghost" type="button" data-act="mailTest" id="mailTestBtn">${icon("mail", "sm")}테스트 메일 보내기</button>
+    </div>
+  </div>`;
+}
 function pageMe() {
   const u = AUTH.user || {};
   const rows = [
@@ -1092,17 +1144,19 @@ function pageMe() {
   ];
   return `<div class="page">
     <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("cog", "sm")}내 계정 · 설정</div>
-      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면 설정입니다.</p></div></div>
+      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면·설치·메일 발송 설정입니다.</p></div></div>
     <div class="card me-card">
       <div class="card-b me-top"><span class="me-av">${esc((u.name || "?").slice(0, 1))}</span><div><b>${esc(u.name || "-")}</b><span>${esc(ROLE_LABEL[u.role] || u.role || "")} · ${esc(CFG.site)}</span></div></div>
       <div class="card-b me-rows">${rows.map(([k, v]) => `<div class="me-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("")}</div>
     </div>
+    ${installCtaHtml()}
+    ${mailCardHtml()}
     <div class="card me-actions">
       <button class="btn ghost" type="button" data-act="theme">${icon(state.theme === "dark" ? "sun" : "moon", "sm")}${state.theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}</button>
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
     </div>
-    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.1.0-mobile</p>
+    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.2.0-mobile</p>
   </div>`;
 }
 
@@ -1141,6 +1195,11 @@ function hydrate(segs) {
   if (!first) { startLive(); startWeather(); }
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
+  if ((first === "patrol" || first === "issues") && !MAIL.loaded) loadMailStatus().catch(() => {});
+  if (first === "me") loadMailStatus(true).then(() => {
+    const { segs: s2 } = parseHash();
+    if (s2[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+  }).catch(() => {});
 
   const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);
@@ -1181,6 +1240,7 @@ async function boot() {
     AUTH.user = me.user; READS = me.reads || {};
     await refreshBootstrap();
     state.authed = true;
+    loadMailStatus().catch(() => {});
     if (!location.hash || location.hash === "#/login") location.hash = "#/";
     render();
   } catch (ex) {

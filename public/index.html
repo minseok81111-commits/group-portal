@@ -4,9 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05080f">
-<title>시설보안 그룹 포털</title>
-<meta name="description" content="휴먼TSS 시설보안그룹 통합 포털 — 근무·출입·순찰·안전자료">
-<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%EC%8B%9C%EC%84%A4%EB%B3%B4%EC%95%88%20%EA%B7%B8%EB%A3%B9%20%ED%8F%AC%ED%84%B8%22%2C%22short_name%22%3A%22%EC%8B%9C%EC%84%A4%EB%B3%B4%EC%95%88%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305080f%22%2C%22theme_color%22%3A%22%2305080f%22%7D">
+<title>휴먼TSS 시설·안전 포털</title>
+<meta name="description" content="휴먼TSS 시설보안그룹 통합 포털 — 실시간 톡·순회점검 사진·이슈 조치·근무·안전자료">
+<!-- 홈 화면(바탕화면) 앱 설치: 정식 PWA manifest · 아이콘 · Service Worker (public/sw.js) -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="application-name" content="HTSS 포털">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HTSS 포털">
+<meta name="format-detection" content="telephone=no">
 <style>
 /* ============================================================
    시설보안 그룹 포털 — 화면의 정체
@@ -1566,6 +1575,47 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
   .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .menu-grid.quick4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+/* ============================================================
+   홈 화면(바탕화면) 앱 설치 · 메일 발송 설정
+   ============================================================ */
+.install-cta { display: flex; align-items: center; gap: 11px; margin: 12px 0 2px; padding: 13px 14px;
+  border-radius: 16px; border: 1px solid var(--line-2);
+  background: linear-gradient(135deg, rgba(255,176,46,.12), rgba(74,212,230,.07) 62%, transparent);
+  box-shadow: var(--shadow); }
+.install-cta .icta-ic { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center;
+  font-size: 19px; background: var(--surface-3); border: 1px solid var(--line-2); }
+.install-cta .icta-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.install-cta .icta-t { font-size: 13px; font-weight: 720; letter-spacing: -.02em; color: var(--ink); }
+.install-cta .icta-s { font-size: 10.5px; line-height: 1.45; color: var(--ink-3); }
+.install-cta .btn { flex: none; }
+.install-cta.installed { background: linear-gradient(135deg, rgba(61,220,151,.12), transparent 66%); }
+
+.mail-toggle { display: flex; align-items: center; gap: 9px; margin: 4px 0 10px; padding: 10px 12px;
+  border-radius: 12px; border: 1px dashed var(--line-2); background: var(--surface-2); font-size: 12.5px; }
+.mail-toggle .check { flex: 1; min-width: 0; }
+.mail-toggle .mt-to { font-family: var(--mono); font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; }
+.mail-toggle .mt-ic { color: var(--amber); display: inline-flex; }
+.mail-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); }
+.mail-warn { margin-top: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--amber-line);
+  background: var(--amber-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.6; }
+.mail-warn b { color: var(--amber); }
+.mail-warn code { font-family: var(--mono); font-size: 11px; color: var(--ink); background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
+.guide-steps { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 12px; }
+.guide-step { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+.guide-step .gs-no { flex: none; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+.guide-step b { color: var(--ink); font-weight: 650; }
+.guide-tip { font-size: 11px; color: var(--ink-4); line-height: 1.6; margin-top: 2px; }
+@media (max-width: 420px) {
+  .mail-toggle { flex-direction: column; align-items: flex-start; gap: 5px; }
+}
+@media (max-width: 380px) {
+  .install-cta { gap: 9px; padding: 11px 12px; }
+  .install-cta .icta-ic { width: 34px; height: 34px; font-size: 17px; }
+  .install-cta .icta-t { font-size: 12px; }
+  .install-cta .icta-s { font-size: 10px; }
+}
 </style>
 </head>
 <body>
@@ -1724,6 +1774,14 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
     <p class="sheet-p" id="sheetDesc">아래 주소를 길게 눌러 복사할 수 있습니다. 같은 포털 안에서 열리는 경로입니다.</p>
     <input class="input" id="sheetUrl" readonly style="padding-left:13px">
     <button class="btn solid" style="width:100%;margin-top:10px" data-act="closeSheet">확인</button>
+  </div>
+</div>
+<div class="sheet" id="installSheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+    <div class="sheet-h"><b id="installTitle">📲 바탕화면(홈 화면)에 앱 추가</b>
+      <button class="iconbtn" data-act="closeInstall" aria-label="닫기"><svg class="ic sm"><use href="#i-x"/></svg></button></div>
+    <div id="installBody"></div>
+    <button class="btn solid" style="width:100%;margin-top:12px" data-act="closeInstall">확인</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1918,6 +1976,187 @@ function toast(msg, ic = "checkc") {
   t.classList.add("on");
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove("on"), 2400);
+}
+
+/* ==========================================================
+   홈 화면(바탕화면) 앱 설치 — 정식 PWA
+   · beforeinstallprompt 가 오면 그 프롬프트를 그대로 띄운다.
+   · iOS(사파리)·삼성인터넷·이미 설치된 경우는 "메뉴 → 홈 화면에 추가" 안내 시트.
+   ========================================================== */
+const PWA = { deferred: null, installed: false, prompting: false };
+
+function isStandalone() {
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    if (window.navigator && window.navigator.standalone === true) return true;
+  } catch (e) {}
+  return false;
+}
+function pwaPlatform() {
+  const ua = String((window.navigator && window.navigator.userAgent) || "");
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return /CriOS|FxiOS|EdgiOS|Whale/i.test(ua) ? "ios-other" : "ios-safari";
+  }
+  if (/SamsungBrowser/i.test(ua)) return "samsung";
+  if (/Android/i.test(ua)) return /Chrome/i.test(ua) ? "android-chrome" : "android-other";
+  if (/Edg\//i.test(ua)) return "edge";
+  if (/Chrome\//i.test(ua)) return "desktop-chrome";
+  return "other";
+}
+function installCtaHtml() {
+  if (isStandalone()) {
+    return `<div class="install-cta installed">
+      <span class="icta-ic" aria-hidden="true">✅</span>
+      <div class="icta-b"><span class="icta-t">앱으로 실행 중입니다</span><span class="icta-s">홈 화면 아이콘으로 열린 상태입니다. 주소창 없이 전체 화면으로 동작합니다.</span></div>
+    </div>`;
+  }
+  return `<div class="install-cta">
+    <span class="icta-ic" aria-hidden="true">📲</span>
+    <div class="icta-b"><span class="icta-t">바탕화면(홈 화면)에 앱 추가</span><span class="icta-s">${PWA.deferred ? "버튼 한 번이면 설치됩니다." : "브라우저 메뉴에서 10초면 추가됩니다."}</span></div>
+    <button class="btn solid sm" type="button" data-act="install">${icon("plus", "sm")}앱 추가</button>
+  </div>`;
+}
+function installGuideBodyHtml() {
+  const p = pwaPlatform();
+  const step = (no, html) => `<div class="guide-step"><span class="gs-no">${no}</span><span>${html}</span></div>`;
+  let title = "브라우저 메뉴에서 홈 화면에 추가";
+  let steps = "";
+  let tip = "";
+  if (p === "ios-safari") {
+    title = "아이폰 · 사파리";
+    steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
+      + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HTSS 포털</b> 아이콘이 생깁니다.");
+    tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
+  } else if (p === "ios-other") {
+    title = "아이폰 · 사파리로 열어 주세요";
+    steps = step(1, "주소를 복사합니다. (아래 주소)")
+      + step(2, "<b>사파리</b>를 열고 주소를 붙여 넣습니다.")
+      + step(3, "사파리 아래 <b>공유 → 홈 화면에 추가</b>를 누릅니다.");
+    tip = "아이폰의 크롬·네이버앱에서는 홈 화면 추가가 제한됩니다.";
+  } else if (p === "samsung") {
+    title = "삼성 인터넷";
+    steps = step(1, "오른쪽 아래 <b>메뉴(≡)</b>를 누릅니다.")
+      + step(2, "<b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "이름을 <b>HTSS 포털</b>로 두고 <b>추가</b>를 누릅니다.");
+    tip = "삼성 인터넷은 자동 설치 대신 이 메뉴로 추가합니다.";
+  } else if (p === "android-chrome") {
+    title = "갤럭시 · 크롬";
+    steps = step(1, "오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.")
+      + step(2, "<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.")
+      + step(3, "<b>설치</b>를 누르면 홈 화면·앱 서랍에 아이콘이 생깁니다.");
+    tip = "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다.";
+  } else if (p === "desktop-chrome" || p === "edge") {
+    title = "PC 브라우저";
+    steps = step(1, "주소창 오른쪽의 <b>설치 아이콘</b>(⊕ 또는 모니터 모양)을 누릅니다.")
+      + step(2, "<b>설치</b>를 누르면 바탕화면과 시작메뉴에 아이콘이 생깁니다.")
+      + step(3, "아이콘이 없으면 <b>⋮ 메뉴 → 설치</b>에서 찾을 수 있습니다.");
+    tip = "PC에서는 크롬·엣지 모두 설치 프로그램 없이 바로 앱처럼 쓸 수 있습니다.";
+  } else {
+    steps = step(1, "브라우저 메뉴를 엽니다.")
+      + step(2, "<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 찾아 누릅니다.")
+      + step(3, "홈 화면에 생긴 <b>HTSS 포털</b> 아이콘으로 실행합니다.");
+    tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
+  }
+  return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
+    <div class="guide-steps">${steps}</div>
+    <p class="guide-tip">${esc(tip)}</p>
+    ${PWA.deferred ? `<p class="guide-tip">지금 쓰는 브라우저는 자동 설치를 지원합니다. 이 창을 닫고 <b>📲 앱 추가</b> 버튼을 다시 누르면 설치 창이 뜹니다.</p>` : ""}`;
+}
+function openInstallGuide() {
+  const body = $("#installBody");
+  if (body) body.innerHTML = installGuideBodyHtml();
+  const sheet = $("#installSheet");
+  if (sheet) sheet.hidden = false;
+}
+function closeInstallGuide() { const s = $("#installSheet"); if (s) s.hidden = true; }
+async function doInstall() {
+  if (isStandalone()) { toast("이미 홈 화면 앱으로 실행 중입니다", "check"); return; }
+  const ev = PWA.deferred;
+  if (ev && typeof ev.prompt === "function") {
+    if (PWA.prompting) return;
+    PWA.prompting = true;
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      PWA.deferred = null;
+      if (choice && choice.outcome === "accepted") toast("홈 화면에 앱을 추가하고 있습니다…", "check");
+      else toast("설치를 취소했습니다. 언제든 다시 누를 수 있습니다", "info");
+    } catch (e) {
+      PWA.deferred = null;
+      openInstallGuide();
+    } finally {
+      PWA.prompting = false;
+      refreshInstallUi();
+    }
+    return;
+  }
+  openInstallGuide();
+}
+function refreshInstallUi() {
+  // 설치 버튼이 있는 화면(홈·내 계정)만 다시 그린다. 입력 중인 폼(순회점검·이슈)은 건드리지 않는다.
+  try {
+    const { segs } = parseHash();
+    const first = segs[0] || "";
+    if (!state.authed) return;
+    if (!first || first === "me") render();
+  } catch (e) {}
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("beforeinstallprompt", e => {
+    try { e.preventDefault(); } catch (err) {}
+    PWA.deferred = e;
+    PWA.installed = false;
+    refreshInstallUi();
+  });
+  window.addEventListener("appinstalled", () => {
+    PWA.deferred = null; PWA.installed = true;
+    toast("홈 화면에 앱을 추가했습니다", "check");
+    refreshInstallUi();
+  });
+  if ("serviceWorker" in window.navigator) {
+    window.addEventListener("load", () => {
+      window.navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+  }
+}
+
+/* ==========================================================
+   메일 자동 발송 설정 상태 (GET /api/mail/status)
+   ========================================================== */
+const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", loading: false };
+async function loadMailStatus(force) {
+  if (MAIL.loaded && !force) return MAIL;
+  if (MAIL.loading) return MAIL;
+  MAIL.loading = true;
+  try {
+    const d = await api("/api/mail/status");
+    MAIL.loaded = true;
+    MAIL.configured = !!d.configured;
+    MAIL.provider = d.provider || null;
+    MAIL.providerLabel = d.providerLabel || "";
+    MAIL.from = d.from || "";
+    MAIL.to = d.to || "";
+    MAIL.envKeys = d.envKeys || {};
+  } catch (e) {
+    MAIL.loaded = false;
+  } finally {
+    MAIL.loading = false;
+  }
+  return MAIL;
+}
+function mailToggleHtml(inputId = "inspMail") {
+  return `<label class="mail-toggle">
+      <span class="check"><input type="checkbox" id="${esc(inputId)}" checked><span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3" fill="none"/></svg></span><span class="mt-ic">📧</span> 메일로도 전송</span>
+      <span class="mt-to">${esc(MAIL.to || "minseok1004.song@humantss.com")}</span>
+    </label>`;
+}
+function mailResultToast(res, savedMsg) {
+  const st = res && res.mailStatus;
+  if (st === "sent") return toast(`${savedMsg} · 📧 메일 발송 완료`, "check");
+  if (st === "skipped_not_configured") return toast(`${savedMsg} · 메일은 아직 미설정(설정에서 켜기)`, "info");
+  if (st === "failed") return toast(`${savedMsg} · 메일 발송 실패 (기록은 저장됨)`, "alert");
+  return toast(savedMsg, "check");
 }
 
 /* ---------- 테마 ---------- */
@@ -3633,6 +3872,31 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "install": { e.preventDefault(); doInstall(); break; }
+
+    case "closeInstall": { e.preventDefault(); closeInstallGuide(); break; }
+
+    case "mailTest": {
+      e.preventDefault();
+      if (el.disabled) break;
+      const old = el.innerHTML;
+      el.disabled = true; el.textContent = "보내는 중…";
+      api("/api/mail/test", { method: "POST" })
+        .then(res => {
+          const st = res && res.mailStatus;
+          if (st === "sent") toast(res.mailMessage || "테스트 메일을 보냈습니다", "check");
+          else if (st === "skipped_not_configured") toast("메일이 아직 설정되지 않았습니다 (기록은 저장됩니다)", "info");
+          else toast((res && res.mailMessage) || "테스트 메일을 보내지 못했습니다", "alert");
+          loadMailStatus(true).then(() => {
+            const { segs } = parseHash();
+            if (segs[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+          }).catch(() => {});
+        })
+        .catch(err => toast(err.message || "테스트 메일을 보내지 못했습니다", "alert"))
+        .finally(() => { el.disabled = false; el.innerHTML = old; });
+      break;
+    }
+
     case "logout": {
       state.authed = false; AUTH.user = null; READS = {};
       resetLiveComments();
@@ -3668,7 +3932,7 @@ document.addEventListener("keydown", function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); const q = $("#qInput"); if (q) { q.focus(); q.select(); }
   }
-  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); }
+  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); closeInstallGuide(); }
 });
 
 /* ---------- 검색 입력 ---------- */
@@ -4090,6 +4354,7 @@ function pageHome() {
       <span class="sum-pill ok">${icon("checkc", "sm")}조치완료 <b>${done}</b></span>
       <span class="sum-pill info">${icon("scan", "sm")}오늘 점검 <b>${todayInsp}</b></span>
     </div>
+    ${installCtaHtml()}
     <a class="safety-feature" href="#/patrol">
       <img src="images/safety-inspect.png" alt="소화기와 안전설비를 점검하는 휴먼TSS 안전점검 근무자" loading="lazy" decoding="async">
       <div class="sf-scrim"></div>
@@ -4178,6 +4443,7 @@ function pagePatrol() {
           <input class="ps-file" id="inspAfter" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
         </label>
       </div>
+      ${mailToggleHtml("inspMail")}
       <div class="form-msg" id="inspMsg"></div>
       <div class="form-actions">
         <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 사진은 jpg·png·gif·webp · 최대 10MB</span>
@@ -4211,9 +4477,11 @@ async function onInspectionSubmit(e) {
   try {
     const beforeAttachmentId = beforeF ? await uploadPhotoFile(beforeF) : null;
     const afterAttachmentId = afterF ? await uploadPhotoFile(afterF) : null;
-    await api("/api/patrol-inspections", { method: "POST", body: { zone, content, beforeAttachmentId, afterAttachmentId, deviceLabel: myDeviceLabel() } });
+    const sendMail = !!($("#inspMail") && $("#inspMail").checked);
+    if (btn) btn.textContent = sendMail ? "저장 · 메일 발송 중…" : "등록 중…";
+    const res = await api("/api/patrol-inspections", { method: "POST", body: { zone, content, beforeAttachmentId, afterAttachmentId, deviceLabel: myDeviceLabel(), sendMail } });
     await refreshBootstrap();
-    toast("순회점검 기록을 남겼습니다", "check");
+    mailResultToast(res, "순회점검 기록을 저장했습니다");
     render();
   } catch (err) {
     showErr(err.message || "점검 기록을 저장하지 못했습니다.");
@@ -4284,6 +4552,7 @@ function pageIssues() {
         <div class="fld"><label for="issuePhoto">사진 (선택)</label><input class="ps-file-input" id="issuePhoto" type="file" accept="image/jpeg,image/png,image/gif,image/webp"></div>
       </div>
       <div class="fld"><label for="issueDesc">설명 (선택)</label><textarea class="input" id="issueDesc" rows="2" maxlength="1000" placeholder="상황과 필요한 조치를 적어 주세요"></textarea></div>
+      ${mailToggleHtml("issueMail")}
       <div class="form-msg" id="issueMsg"></div>
       <div class="form-actions">
         <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 등록 시 상태는 '미조치'로 시작합니다</span>
@@ -4304,10 +4573,12 @@ async function onIssueSubmit(e) {
   if (btn) { btn.disabled = true; btn.textContent = "등록 중…"; }
   try {
     const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
-    await api("/api/issues", { method: "POST", body: { title, location: (locEl && locEl.value) || "", description: ((descEl && descEl.value) || "").trim(), photoAttachmentId } });
+    const sendMail = !!($("#issueMail") && $("#issueMail").checked);
+    if (btn) btn.textContent = sendMail ? "저장 · 메일 발송 중…" : "등록 중…";
+    const res = await api("/api/issues", { method: "POST", body: { title, location: (locEl && locEl.value) || "", description: ((descEl && descEl.value) || "").trim(), photoAttachmentId, sendMail } });
     await refreshBootstrap();
     ISSUE_FILTER = "all";
-    toast("새 이슈를 등록했습니다", "check");
+    mailResultToast(res, "새 이슈를 등록했습니다");
     render();
   } catch (err) {
     showErr(err.message || "이슈를 등록하지 못했습니다.");
@@ -4419,6 +4690,26 @@ function pageTbm() {
     </div></div>
   </div>`;
 }
+function mailCardHtml() {
+  const configured = MAIL.configured;
+  const stateTxt = !MAIL.loaded ? "확인 중…" : configured ? "연결됨" : "미설정";
+  const stateCls = !MAIL.loaded ? "neutral" : configured ? "ok" : "warn";
+  return `<div class="card me-card" style="margin-top:12px">
+    <div class="card-h">${icon("mail", "sm")}<h3>사진·내용 자동 메일 발송</h3><span class="more">${badge(stateTxt, stateCls, true)}</span></div>
+    <div class="card-b me-rows">
+      <div class="me-row"><span>발송 상태</span><b>${esc(!MAIL.loaded ? "확인 중…" : configured ? "연결됨 · 바로 발송됩니다" : "미설정 · 기록만 저장됩니다")}</b></div>
+      <div class="me-row"><span>발송 방식</span><b>${esc("HTTPS 메일 API" + (MAIL.providerLabel ? " · " + MAIL.providerLabel : ""))}</b></div>
+      <div class="me-row"><span>보내는 주소</span><b>${esc(MAIL.from || "-")}</b></div>
+      <div class="me-row"><span>받는 주소</span><b>${esc(MAIL.to || "minseok1004.song@humantss.com")}</b></div>
+    </div>
+    ${configured ? "" : `<div class="card-b" style="padding-top:0"><div class="mail-warn">
+      <b>아직 메일이 켜지지 않았습니다.</b> 점검·이슈 기록은 그대로 저장되고, 메일만 나가지 않습니다. Render 대시보드 → Environment 에서 <code>BREVO_API_KEY</code> 와 <code>MAIL_FROM</code> 을 넣으면 바로 켜집니다. (무료 하루 300통)
+    </div></div>`}
+    <div class="card-b" style="padding-top:0">
+      <button class="btn ghost" type="button" data-act="mailTest" id="mailTestBtn">${icon("mail", "sm")}테스트 메일 보내기</button>
+    </div>
+  </div>`;
+}
 function pageMe() {
   const u = AUTH.user || {};
   const rows = [
@@ -4429,17 +4720,19 @@ function pageMe() {
   ];
   return `<div class="page">
     <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("cog", "sm")}내 계정 · 설정</div>
-      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면 설정입니다.</p></div></div>
+      <h2 class="ptitle">내 계정 · 설정</h2><p class="desc">로그인한 계정 정보와 화면·설치·메일 발송 설정입니다.</p></div></div>
     <div class="card me-card">
       <div class="card-b me-top"><span class="me-av">${esc((u.name || "?").slice(0, 1))}</span><div><b>${esc(u.name || "-")}</b><span>${esc(ROLE_LABEL[u.role] || u.role || "")} · ${esc(CFG.site)}</span></div></div>
       <div class="card-b me-rows">${rows.map(([k, v]) => `<div class="me-row"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join("")}</div>
     </div>
+    ${installCtaHtml()}
+    ${mailCardHtml()}
     <div class="card me-actions">
       <button class="btn ghost" type="button" data-act="theme">${icon(state.theme === "dark" ? "sun" : "moon", "sm")}${state.theme === "dark" ? "라이트 모드로 전환" : "다크 모드로 전환"}</button>
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
     </div>
-    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.1.0-mobile</p>
+    <p class="me-ver">휴먼TSS 시설·안전 포털 · 서버 저장형 · v4.2.0-mobile</p>
   </div>`;
 }
 
@@ -4478,6 +4771,11 @@ function hydrate(segs) {
   if (!first) { startLive(); startWeather(); }
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
+  if ((first === "patrol" || first === "issues") && !MAIL.loaded) loadMailStatus().catch(() => {});
+  if (first === "me") loadMailStatus(true).then(() => {
+    const { segs: s2 } = parseHash();
+    if (s2[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+  }).catch(() => {});
 
   const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);
@@ -4518,6 +4816,7 @@ async function boot() {
     AUTH.user = me.user; READS = me.reads || {};
     await refreshBootstrap();
     state.authed = true;
+    loadMailStatus().catch(() => {});
     if (!location.hash || location.hash === "#/login") location.hash = "#/";
     render();
   } catch (ex) {

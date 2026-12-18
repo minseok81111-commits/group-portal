@@ -14,6 +14,8 @@
     "seed": "node seed.js",
     "backup": "node scripts/backup.js",
     "test": "node test/run-all.mjs",
+    "test:mail": "node test/mail.mjs",
+    "icons": "python3 scripts/make-icons.py",
     "test:pg": "node test/pg-smoke.cjs"
   },
   "license": "UNLICENSED",
