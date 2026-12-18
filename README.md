@@ -37,7 +37,7 @@ npm install            # 최초 1회
 
 - 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
 - **모바일 우선 현장 실무 앱**: 첫 화면(`#/`)은 메인 사진 히어로(메인 사진 + `HUMAN TSS · HS2 사업팀` 인사) 하나만으로 상단바와 하단 탭바 사이를 가득 채우고, 그 아래에는 아무것도 두지 않습니다.
-  전체메뉴(`#/menu`)에 대분류 4개 아코디언과 검색창을 두며, 상단 앱바 맨 왼쪽 `≡` 버튼(일반 화면 → `#/menu`)이 `#/menu`에서는 `✕`(직전 화면·홈으로 복귀)로 바뀝니다. 하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 팀 이미지(`images/hero-3d-team.webp`)를 풀블리드 히어로로 사용합니다.
+  전체메뉴(`#/menu`)에 대분류 4개 아코디언과 검색창을 두며, 상단 앱바 맨 왼쪽 `≡` 버튼(일반 화면 → `#/menu`)이 `#/menu`에서는 `✕`(직전 화면·홈으로 복귀)로 바뀝니다. 하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 이미지 3장(`hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp`)을 풀블리드 히어로로 사용하며, 4.5초마다 0.9초 크로스페이드로 자동 순환합니다(앱을 벗어나면 타이머를 정리하고, `prefers-reduced-motion`에서는 즉시 전환).
 - **실시간 현장 톡**: 홈 미니 입력창 또는 `#/live`에서 누구나 메시지를 남길 수 있습니다.
   2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
   - 메시지는 DB `live_comments` 테이블에 저장되고, 100건까지 표시, 본인 또는 관리자만 삭제할 수 있습니다.
@@ -95,7 +95,7 @@ projects/group-portal/
 │  ├─ sw.js           Service Worker (화면 오프라인 폴백, /api/* 는 절대 캐시 안 함)
 │  ├─ favicon.png
 │  ├─ icons/          icon-192.png · icon-512.png · apple-touch-icon.png
-│  ├─ images/hero-3d-team.webp   대시보드 히어로 팀 이미지
+│  ├─ images/hero-3d-team.webp · hero-3d-couple.webp · hero-3d-scanner.webp   홈 히어로 자동 순환 이미지 3장
 │  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
 ├─ src/               화면 소스 조각
 │  └─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
@@ -235,9 +235,9 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 ## 7.5 모바일 우선 실무 앱 개편 (2026-12-18)
 
 - **앱 셸**: 상단 앱바(맨 왼쪽 `≡`/`✕` 메뉴 버튼(44×44px) · 아바타 · `휴먼TSS 시설·안전 포털` · 오늘 날짜 · 테마 · 계정 · 로그아웃) + 하단 고정 탭바(`홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴`). 데스크톱(760px 이상)에서는 `max-width 880px` 본문 + 중앙 플로팅 탭바로 반응형 표시.
-- **홈 `#/`**: 메인 사진 히어로 하나만 — 상단바와 하단 탭바 사이를 꽉 채우는 풀블리드(메인 사진 + `HUMAN TSS · HS2 사업팀` + 짧은 인사). 아코디언·목록·카드·버튼은 두지 않습니다. 대분류 4개 아코디언과 검색창은 전체메뉴 `#/menu`에만 있습니다.
+- **홈 `#/`**: 메인 사진 히어로 하나만 — 상단바와 하단 탭바 사이를 꽉 채우는 풀블리드(자동 순환 메인 사진 3장 + `HUMAN TSS · HS2 사업팀` + 짧은 인사). 4.5초마다 `team → couple → scanner` 순서로 0.9초 크로스페이드 전환하며, 다른 화면으로 이동하면 타이머를 지웁니다. 아코디언·목록·카드·버튼은 두지 않습니다. 대분류 4개 아코디언과 검색창은 전체메뉴 `#/menu`에만 있습니다.
 - **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정. 기존 공지·근무·출입·안전자료·보고서·조직·검색·글쓰기 라우트는 그대로 동작합니다.
-- **이미지**: `public/images/hero-3d-team.webp`(기존 근무자 3D 이미지), `public/images/hero-3d-team.webp`(히어로, WebP 59KB — 원본 PNG 1.36MB를 대체).
+- **이미지**: `public/images/hero-3d-team.webp`(근무자 3명, WebP 59KB), `public/images/hero-3d-couple.webp`(정장 남녀 2명, WebP 66KB), `public/images/hero-3d-scanner.webp`(금속탐지기 안내 보안요원, WebP 73KB) — 세 장 모두 1200px 이하 WebP이며 홈 히어로에서 자동 순환합니다. 원본 PNG는 각 1.3MB입니다.
 - **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
 ## 7.6 홈 화면(바탕화면) 앱 설치 — 정식 PWA (2026-12-18)
@@ -359,6 +359,10 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **홈 히어로 자동 슬라이드쇼(3장)** —
+  홈(`#/`) 메인 사진을 `hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp` 순서로 4.5초마다 0.9초 크로스페이드(opacity)로 자동 순환합니다. 세 장을 같은 `<section class="home-hero bleed">` 안에 겹쳐 두고 `.hero-slide.is-active`로 전환하며, 휴대폰 세로 히어로에서도 얼굴이 잘리지 않도록 사진별 `object-position`(세로 22%)을 맞췄습니다. 화면을 옮기면 `render()`가 `stopHeroSlides()`로 `state.heroTimer`를 반드시 지우고, `prefers-reduced-motion: reduce`에서는 전환을 즉시(transition 없음) 수행합니다. 새 이미지 2장(`hero-3d-couple.webp` 1200×675, `hero-3d-scanner.webp` 1200×675)을 추가하고 원본 PNG는 1200px 이하로 리사이즈·WebP quality 82로 변환했습니다. SW 캐시 `htss-portal-v9`(히어로 이미지 3장 PRECACHE 추가).
+  `npm test`(라우트 43/43 · 슬라이드 3장·순서·첫 장 활성·타이머 정리 검사) · `npm run test:pg` 전체 PASS, Playwright 390×844에서 4.5초 주기 순환·가로 넘침 0·스크롤 0 확인.
 
 - 2026-12-18: **홈 클린 정리 · 전체메뉴 전용 아코디언 · 상단바 ≡/✕ 버튼** —
   홈(`#/`)은 메인 사진 히어로(`HUMAN TSS · HS2 사업팀` + 짧은 인사) 하나만 남기고 그 아래 아코디언·목록·카드·버튼을 모두 제거. 히어로가 상단바와 하단 탭바 사이를 화면에 딱 맞게 채운다(스크롤 0).

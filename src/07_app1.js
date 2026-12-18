@@ -130,6 +130,8 @@ const state = {
   openAcc: null,
   accRoute: null,
   prevHash: null,
+  heroTimer: null,
+  heroFadeTimer: null,
   timers: []
 };
 
@@ -467,6 +469,7 @@ function back() {
 }
 
 function render() {
+  stopHeroSlides();
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
   const { segs, q } = parseHash();
   const first = segs[0] || "";

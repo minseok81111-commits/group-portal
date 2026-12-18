@@ -878,16 +878,21 @@ function menuAccordionHtml() {
     }).join("")}
   </div>`;
 }
+const HOME_HERO_SLIDES = [
+  { src: "images/hero-3d-team.webp", alt: "휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" },
+  { src: "images/hero-3d-couple.webp", alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
+  { src: "images/hero-3d-scanner.webp", alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" }
+];
 function pageHome() {
   const n = nowParts();
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
-  // 홈은 메인 사진과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
+  // 홈은 메인 사진(4.5초마다 자동 순환)과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      <img class="home-hero-img" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
-        alt="휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" decoding="async" fetchpriority="high">
+      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+        alt="${s.alt}" decoding="async"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
@@ -895,6 +900,33 @@ function pageHome() {
       </div>
     </section>
   </div>`;
+}
+/* 홈 메인 사진 자동 슬라이드: 4.5초마다 다음 사진으로 0.9초 크로스페이드.
+   화면을 옮기면 render()가 stopHeroSlides()로 타이머를 반드시 정리한다. */
+function stopHeroSlides() {
+  if (state.heroTimer != null) { clearInterval(state.heroTimer); state.heroTimer = null; }
+  if (state.heroFadeTimer != null) { clearTimeout(state.heroFadeTimer); state.heroFadeTimer = null; }
+}
+function startHeroSlides() {
+  stopHeroSlides();
+  const slides = $$(".home-hero .hero-slide");
+  if (slides.length < 2) return;
+  let idx = slides.findIndex(s => s.classList.contains("is-active"));
+  if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
+  const fadeMs = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 0 : 900;
+  state.heroTimer = setInterval(() => {
+    const prev = slides[idx];
+    idx = (idx + 1) % slides.length;
+    const next = slides[idx];
+    prev.classList.remove("is-active");
+    prev.classList.add("is-prev");
+    next.classList.add("is-active");
+    if (state.heroFadeTimer != null) clearTimeout(state.heroFadeTimer);
+    state.heroFadeTimer = setTimeout(() => {
+      slides.forEach(s => { if (s !== next) s.classList.remove("is-prev"); });
+      state.heroFadeTimer = null;
+    }, fadeMs);
+  }, 4500);
 }
 
 /* ---------- 순회점검·조치사진 (#/patrol) ---------- */
@@ -1620,6 +1652,7 @@ function titleFor(segs) {
 function hydrate(segs) {
   const first = segs[0] || "";
 
+  if (!first) startHeroSlides();
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
   if ((first === "patrol" || first === "issues") && !MAIL.loaded) {

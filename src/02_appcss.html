@@ -1935,13 +1935,26 @@ html, body { max-width: 100%; }
   position: relative; overflow: hidden; display: flex; align-items: flex-end;
   margin: 0 calc(var(--page-pad) * -1); width: calc(100% + var(--page-pad) * 2); max-width: none;
   aspect-ratio: 16 / 15; height: auto; min-height: 280px; max-height: 420px;
-  border: 0; border-radius: 0; box-shadow: none;
+  border: 0; border-radius: 0; box-shadow: none; background: #0b1220;
 }
 /* 홈에서는 히어로가 남는 공간을 모두 채운다. */
 .view.is-home .home-hero.bleed { flex: 1; height: auto; min-height: 0; max-height: none; aspect-ratio: auto; }
-.home-hero.bleed .home-hero-img { object-position: 50% 20%; }
-.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.08) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); }
-.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 22px; max-width: 100%; }
+.home-hero.bleed .home-hero-img { object-position: 50% 22%; }
+/* 모바일 세로 히어로에서도 두 사람 얼굴이 잘리지 않도록 사진별 가로 초점을 맞춘다. */
+.home-hero.bleed .hero-slide[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
+.home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 40% 22%; }
+@media (min-width: 700px) {
+  .home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
+}
+/* 홈 메인 사진 자동 순환(4.5초마다 크로스페이드): 3장을 겹쳐 두고 활성 장만 보여 준다. */
+.home-hero-img.hero-slide { opacity: 0; transition: opacity .9s var(--ease); z-index: 0; }
+.home-hero-img.hero-slide.is-active { opacity: 1; z-index: 2; }
+.home-hero-img.hero-slide.is-prev { opacity: 1; z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-img.hero-slide { transition: none; }
+}
+.home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.08) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); z-index: 3; }
+.home-hero.bleed .home-hero-txt { padding: 22px var(--page-pad) 22px; max-width: 100%; z-index: 4; }
 .home-hero.bleed .hh-kicker { color: #CBE4FF; }
 .home-hero.bleed h2 { margin-top: 8px; font-size: clamp(22px, 6.4vw, 27px); line-height: 1.2; letter-spacing: var(--ls-tight); }
 .home-body { display: flex; flex-direction: column; gap: var(--sp-5); padding-top: var(--sp-5); padding-bottom: var(--sp-4); }
