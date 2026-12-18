@@ -154,9 +154,62 @@ function startServer(env, logFile) {
   await db2.waitReady;
   const pc = await db2.query('select count(*) n from posts');
   const uc = await db2.query('select count(*) n from users');
-  if (Number(pc.rows[0].n) >= 53 && Number(uc.rows[0].n) === 4) ok('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
+  if (Number(pc.rows[0].n) >= 53 && Number(uc.rows[0].n) === 7) ok('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
   else bad('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
   await db2.close();
+
+  console.log('\n=== 6. 이미 시드된 DB(운영 Neon 모사): 테이블 자동 생성 + 없는 테스트 계정만 보충 ===');
+  // 배포 당시 상태로 되돌린다: live_comments 테이블 없음 · 테스트 계정 없음 · 기존 데이터는 그대로
+  const dbLegacy = new PGlite(dataDir);
+  await dbLegacy.waitReady;
+  await dbLegacy.query('DROP TABLE IF EXISTS live_comments');
+  await dbLegacy.query("DELETE FROM users WHERE login_id IN ('test.phone','test.pc','test.wife')");
+  const beforePosts = Number((await dbLegacy.query('select count(*) n from posts')).rows[0].n);
+  const beforeUsers = Number((await dbLegacy.query('select count(*) n from users')).rows[0].n);
+  const PG_PORT2 = 6000 + Math.floor(Math.random() * 300);
+  const PORT2 = 3800 + Math.floor(Math.random() * 300);
+  const BASE2 = `http://127.0.0.1:${PORT2}`;
+  const wireLegacy = createServer(dbLegacy);
+  await new Promise(r => wireLegacy.listen(PG_PORT2, r));
+  const URL2 = `postgres://postgres@127.0.0.1:${PG_PORT2}/postgres`;
+  const legacyEnv = { ...baseEnv, DATABASE_URL: URL2, PORT: String(PORT2), AUTO_SEED: 'true' };
+  let legacyServer = startServer(legacyEnv, logFile);
+  if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
+  else {
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as t");
+    if (t.rows[0].t) ok('6-1', '서버 재시작 시 live_comments 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    else bad('6-1', 'live_comments 테이블이 생성되지 않음');
+    const u2 = await dbLegacy.query('select count(*) n from users');
+    const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");
+    if (Number(u2.rows[0].n) === 7 && ids2.rows.length === 3 && beforeUsers === 4)
+      ok('6-2', `기존 계정 ${beforeUsers} → ${u2.rows[0].n} (보충: ${ids2.rows.map(r => r.login_id).join(', ')})`);
+    else bad('6-2', `계정 보충 결과 이상: before=${beforeUsers} after=${u2.rows[0].n} test=${ids2.rows.length}`);
+    const p2 = Number((await dbLegacy.query('select count(*) n from posts')).rows[0].n);
+    if (p2 === beforePosts) ok('6-3', `기존 게시글 ${p2}건 그대로 보존`);
+    else bad('6-3', `게시글이 바뀜: ${beforePosts} → ${p2}`);
+    const lg = await fetch(BASE2 + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'test.phone', pw: 'Tss-phone-2026!', keep: false })
+    });
+    const ck = (lg.headers.getSetCookie ? lg.headers.getSetCookie() : [lg.headers.get('set-cookie')]).filter(Boolean).map(c => c.split(';')[0]).join('; ');
+    if (lg.status === 200 && ck) ok('6-4', '보충된 테스트 계정(test.phone)으로 로그인 200');
+    else bad('6-4', '보충된 테스트 계정 로그인 실패 ' + lg.status);
+    const lc = await fetch(BASE2 + '/api/live-comments', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ content: '[PG검증] 레거시 DB 보충 후 첫 실시간 메시지', deviceLabel: '모바일 · Android' })
+    });
+    const lj = await lc.json();
+    const lc2 = await fetch(BASE2 + '/api/live-comments', { headers: { Cookie: ck } });
+    const lj2 = await lc2.json();
+    if (lc.status === 201 && lj.comment && lj2.comments && lj2.comments.some(c => c.id === lj.comment.id && c.deviceLabel === '모바일 · Android'))
+      ok('6-5', '보충된 DB에서 실시간 댓글 작성·조회 201/200');
+    else bad('6-5', `실시간 댓글 실패 status=${lc.status}/${lc2.status}`);
+  }
+  legacyServer.kill('SIGTERM');
+  await sleep(800);
+  try { legacyServer.kill('SIGKILL'); } catch (e) { /* 이미 종료 */ }
+  await new Promise(r => wireLegacy.close(r));
+  await dbLegacy.close();
 
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log('\n================ PostgreSQL 모드 결과 ================');

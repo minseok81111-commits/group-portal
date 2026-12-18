@@ -2,7 +2,8 @@
 /* ============================================================================
    seed.js — 기존 데모(단일 HTML)의 데이터를 그대로 DB에 넣는다.
    - 게시글 52건(첨부 메타 포함), 구성원 9명, 게이트 6곳, 순찰 기록 40건, 근무표 13주
-   - 계정 4개(최고관리자 1 · 관리자 1 · 일반 2) — 임시비밀번호는 README.md 에만 적는다.
+   - 계정 7개(기존 4: 최고관리자 1 · 관리자 1 · 일반 2 + 테스트 3: 휴대폰·집PC·와이프 노트북)
+     — 임시비밀번호는 README.md 에만 적는다.
    주의: 실행하면 기존 데이터를 모두 지우고 다시 만든다.
    사용법:
      node seed.js                       → SQLite (data/portal.db)
@@ -24,6 +25,16 @@ const ACCOUNTS = [
   { login_id: 'ms.song', sabun: 'TSS-2019-0417', name: '송민석', team: '주간조', position: '출입·검색대', role: 'user',       member_id: 'm1', temp_pw: 'Tss-user-2026!' },
   { login_id: 'lee.jh',  sabun: 'TSS-2018-0501', name: '이준호', team: '관제',   position: '관제반장',    role: 'user',       member_id: 'm4', temp_pw: 'Tss-user2-2026!' }
 ];
+
+// 실기기 3대(① 휴대폰 ② 집 PC ③ 와이프 노트북) 동시 접속 테스트용 계정.
+// 이미 시드가 끝난 DB(운영 Neon 등)에도 server.js 의 ensureBootstrapped() 가
+// "없는 계정만" INSERT ... ON CONFLICT DO NOTHING 으로 안전하게 보충한다.
+const TEST_ACCOUNTS = [
+  { login_id: 'test.phone', sabun: 'TEST-0001', name: '테스트-휴대폰', team: '테스트', position: '휴대폰', role: 'user', member_id: null, temp_pw: 'Tss-phone-2026!' },
+  { login_id: 'test.pc',    sabun: 'TEST-0002', name: '테스트-집PC',  team: '테스트', position: 'PC',     role: 'user', member_id: null, temp_pw: 'Tss-pc-2026!' },
+  { login_id: 'test.wife',  sabun: 'TEST-0003', name: '테스트-와이프', team: '테스트', position: '노트북', role: 'user', member_id: null, temp_pw: 'Tss-wife-2026!' }
+];
+const ALL_ACCOUNTS = [...ACCOUNTS, ...TEST_ACCOUNTS];
 
 const BASE_MONDAY = '2026-12-14'; // 데모 pageShiftTable 의 기준 주(월요일)
 const SEED_WEEK_FROM = -4;
@@ -105,8 +116,8 @@ async function seed(opts = {}) {
     }
     await db.insertShiftsBulk(shifts);
 
-    // 6) 계정 4개 (bcrypt 해시)
-    for (const a of ACCOUNTS) {
+    // 6) 계정 7개 = 기존 4 + 테스트 3 (bcrypt 해시)
+    for (const a of ALL_ACCOUNTS) {
       await db.insertUser({
         login_id: a.login_id, sabun: a.sabun, name: a.name, team: a.team, position: a.position,
         role: a.role, status: 'active', password_hash: bcrypt.hashSync(a.temp_pw, 10),
@@ -124,7 +135,7 @@ async function seed(opts = {}) {
   return true;
 }
 
-module.exports = { seed, ACCOUNTS, BASE_MONDAY };
+module.exports = { seed, ACCOUNTS, TEST_ACCOUNTS, BASE_MONDAY };
 
 if (require.main === module) {
   seed()

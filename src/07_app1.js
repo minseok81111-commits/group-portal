@@ -55,6 +55,7 @@ async function refreshBootstrap() {
 function onSessionExpired() {
   if (!state.authed && !AUTH.user) return;
   state.authed = false; AUTH.user = null; READS = {};
+  resetLiveComments();
   const err = $("#lgErr");
   if (err) { err.textContent = "세션이 만료되었습니다. 다시 로그인해 주세요."; err.classList.add("on"); }
   if (location.hash !== "#/login") location.hash = "#/login"; else render();
@@ -182,6 +183,7 @@ function render() {
   const view = $("#view");
 
   if (!first) view.innerHTML = pageDashboard();
+  else if (first === "live") view.innerHTML = pageLive();
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
   else if (first === "about") {
@@ -217,7 +219,9 @@ function renderNav() {
   const inAbout = cur === "about";
   let html = `<div class="side-label">개요</div>
     <a class="nav-item ${!cur ? "active" : ""}" href="#/" data-act="go" data-to="#/">
-      ${icon("grid")}<span>대시보드</span><span class="cnt">D-4</span></a>`;
+      ${icon("grid")}<span>대시보드</span><span class="cnt">D-4</span></a>
+    <a class="nav-item ${cur === "live" ? "active" : ""}" href="#/live" data-act="go" data-to="#/live">
+      ${icon("chat")}<span>실시간 현장 톡</span><span class="cnt" id="navLiveCnt">LIVE</span></a>`;
   html += `<div class="side-label">업무</div>`;
   KIND_ORDER.forEach(k => {
     const kd = KIND[k];
@@ -251,6 +255,7 @@ function renderCrumb(segs) {
   const parts = [{ t: "홈", to: "#/" }];
   const first = segs[0] || "";
   if (!first) parts.push({ t: "대시보드" });
+  else if (first === "live") parts.push({ t: "실시간 현장 톡" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about") {
@@ -360,6 +365,12 @@ function pageDashboard() {
         <span class="v-sub">${esc(v.sub)}</span>
       </a>`).join("")}
     </section>
+
+    <div class="sec-head">
+      <div><h3>실시간 현장 톡</h3><p>휴대폰·PC 어디서 입력해도 다른 기기에 2.5초 안에 나타납니다.</p></div>
+      <a class="sec-more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>
+    </div>
+    ${liveCardHtml({ compact: true })}
 
     <div class="sec-head">
       <div><h3>오늘 근무와 순찰</h3><p>${esc(CFG.site)} · ${n.mo}월 ${n.d}일 (${n.w}) 기준</p></div>

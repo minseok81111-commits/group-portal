@@ -144,6 +144,78 @@ hasB=$(python3 -c "import json;d=json.load(open('$WORK/me_b2.json'));print('yes'
 check "7-4" "no|yes" "$hasA|$hasB" "확인 기록(post_reads)은 사용자별로 분리 (B만 yes)"
 curl -s -o /dev/null -b "$A" -X DELETE "$BASE/api/posts/$PID2"
 
+echo "=== [8] 테스트 계정 3개 로그인 · 실시간 현장 톡(실시간 댓글) ==="
+for acc in "test.phone|Tss-phone-2026!|테스트-휴대폰" "test.pc|Tss-pc-2026!|테스트-집PC" "test.wife|Tss-wife-2026!|테스트-와이프"; do
+  IFS='|' read -r lid lpw lname <<< "$acc"
+  jar="$WORK/live_$lid.jar"
+  c=$(curl -s -o "$WORK/live_login_$lid.json" -w "%{http_code}" -c "$jar" -H "Content-Type: application/json" \
+    -d "{\"id\":\"$lid\",\"pw\":\"$lpw\",\"keep\":false}" "$BASE/api/login")
+  n=$(jget "$WORK/live_login_$lid.json" "d['user']['name']"); r=$(jget "$WORK/live_login_$lid.json" "d['user']['role']")
+  check "8-acc($lid)" "200|$lname|user" "$c|$n|$r" "테스트 계정 로그인 가능"
+done
+NA="$WORK/live_test.phone.jar"; NB="$WORK/live_test.pc.jar"; NC="$WORK/live_test.wife.jar"
+code_get=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/live-comments")
+code_post=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d '{"content":"no auth"}' "$BASE/api/live-comments")
+check "8-1" "401|401" "$code_get|$code_post" "비로그인 댓글 조회/작성 → 401"
+
+c1=$(curl -s -o "$WORK/live_post1.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -A "Mozilla/5.0 (Linux; Android 14; SM-S911N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36" \
+  -d '{"content":"[검증] 휴대폰에서 보낸 첫 메시지"}' "$BASE/api/live-comments")
+LID1=$(jget "$WORK/live_post1.json" "d['comment']['id']")
+dev1=$(jget "$WORK/live_post1.json" "d['comment']['deviceLabel']"); name1=$(jget "$WORK/live_post1.json" "d['comment']['authorName']")
+check "8-2" "201|모바일 · Android|테스트-휴대폰" "$c1|$dev1|$name1" "휴대폰 계정 작성 → UA 로 기기 라벨 자동 감지 (id=$LID1)"
+
+c2=$(curl -s -o "$WORK/live_post2.json" -w "%{http_code}" -b "$NB" -H "Content-Type: application/json" \
+  -d '{"content":"[검증] 집 PC에서 보낸 두 번째 메시지","deviceLabel":"PC · Windows"}' "$BASE/api/live-comments")
+LID2=$(jget "$WORK/live_post2.json" "d['comment']['id']")
+check "8-3" "201|PC · Windows" "$c2|$(jget "$WORK/live_post2.json" "d['comment']['deviceLabel']")" "집 PC 계정 작성 (id=$LID2)"
+
+curl -s -b "$NC" "$BASE/api/live-comments" -o "$WORK/live_list.json"
+sync=$(python3 - "$WORK/live_list.json" "$LID1" "$LID2" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+ids={c['id'] for c in d.get('comments',[])}
+print('yes' if int(sys.argv[2]) in ids and int(sys.argv[3]) in ids else 'no')
+PY
+)
+check "8-4" "yes" "$sync" "다른 계정(와이프 노트북)에서 두 메시지 모두 조회(동기화)"
+
+curl -s -b "$NC" "$BASE/api/live-comments?after_id=$LID1" -o "$WORK/live_after.json"
+after=$(python3 - "$WORK/live_after.json" "$LID1" "$LID2" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+cs=d.get('comments',[])
+ids=[c['id'] for c in cs]
+print('yes' if d.get('incremental') is True and int(sys.argv[3]) in ids and int(sys.argv[2]) not in ids else 'no')
+PY
+)
+check "8-5" "yes" "$after" "after_id=$LID1 증분 조회에는 새 메시지(id=$LID2)만 포함"
+
+c_empty=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" -d '{"content":"   "}' "$BASE/api/live-comments")
+check "8-6" "400" "$c_empty" "빈 메시지 거부"
+
+c_delother=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -X DELETE "$BASE/api/live-comments/$LID2")
+check "8-7" "403" "$c_delother" "남의 메시지 삭제 시도 → 403"
+
+c_delown=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -X DELETE "$BASE/api/live-comments/$LID1")
+gone=$(curl -s -b "$NC" "$BASE/api/live-comments" | python3 -c "import json,sys; d=json.load(sys.stdin); print('yes' if all(c['id']!=int('$LID1') for c in d.get('comments',[])) else 'no')")
+check "8-8" "200|yes" "$c_delown|$gone" "본인 메시지 삭제 → 다른 계정 목록에서도 사라짐"
+
+c_deladmin=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -X DELETE "$BASE/api/live-comments/$LID2")
+check "8-9" "200" "$c_deladmin" "관리자가 남의 메시지 삭제 → 200"
+
+curl -s -b "$A" "$BASE/api/audit?limit=200" -o "$WORK/audit_live.json"
+live_audit=$(python3 - "$WORK/audit_live.json" <<'PY'
+import json,sys,collections
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+c=collections.Counter(x['action'] for x in d.get('logs',[]))
+need=['live.comment.create','live.comment.delete']
+missing=[a for a in need if c.get(a,0)==0]
+print('OK' if not missing else 'MISSING:'+','.join(missing))
+PY
+)
+check "8-10" "OK" "$live_audit" "감사로그에 live.comment.create / live.comment.delete 기록"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

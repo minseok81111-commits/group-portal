@@ -1261,6 +1261,48 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
   .vital .v-ic { width: 26px; height: 26px; }
   .vital .v-ic .ic { width: 14px; height: 14px; }
 }
+
+/* ---------- 실시간 현장 톡 ---------- */
+.livechat { overflow: hidden; }
+.livechat .card-h { flex-wrap: wrap; row-gap: 4px; }
+.livechat .card-h .live { margin-left: 4px; }
+.lc-count { font-size: 11px; color: var(--ink-4); font-family: var(--mono); margin-left: auto; white-space: nowrap; }
+.livechat .card-h .more { margin-left: 10px; }
+.lc-list { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.livechat.compact .lc-list { max-height: 300px; min-height: 90px; }
+.livechat.full .lc-list { max-height: min(58vh, 560px); min-height: 260px; }
+.lc-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 10px; text-align: center; }
+.lc-empty .ic { width: 28px; height: 28px; color: var(--ink-4); margin-bottom: 4px; stroke-width: 1.3; }
+.lc-empty b { font-size: 13px; color: var(--ink-2); }
+.lc-empty span { font-size: 11.5px; color: var(--ink-4); }
+.lc-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--line); }
+.lc-item.mine { border-color: var(--amber-line); background: color-mix(in srgb, var(--amber) 6%, var(--surface-2)); }
+.lc-av { width: 30px; height: 30px; border-radius: 9px; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 750; color: var(--ink); background: linear-gradient(150deg, #2a3b5c, #16213a); border: 1px solid var(--line-2); }
+:root[data-theme="light"] .lc-av { color: #fff; }
+.lc-body { flex: 1; min-width: 0; }
+.lc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lc-name { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.lc-time { font-size: 10.5px; color: var(--ink-4); margin-left: auto; white-space: nowrap; }
+.lc-dev { font-size: 10.5px; padding: 1px 7px; gap: 3px; }
+.lc-dev .ic { width: 11px; height: 11px; }
+.lc-txt { margin-top: 3px; font-size: 13px; color: var(--ink-2); line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.lc-del { flex: none; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-4); transition: .16s; }
+.lc-del:hover { color: var(--bad); background: var(--bad-soft); }
+.lc-form { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.lc-me { flex: none; display: inline-flex; }
+.lc-me .badge { font-size: 10.5px; padding: 2px 8px; }
+.lc-input { flex: 1; min-width: 0; height: 42px; padding: 0 13px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--ink); font-size: 14px; }
+.lc-input::placeholder { color: var(--ink-4); }
+.lc-input:focus { outline: none; border-color: var(--amber-line); background: var(--surface-3); box-shadow: 0 0 0 3px var(--amber-soft); }
+.lc-send { min-height: 42px; flex: none; }
+@media (max-width: 700px) {
+  .lc-form { flex-wrap: wrap; padding: 10px 12px; }
+  .lc-me { order: 2; }
+  .lc-input { order: 1; flex-basis: 100%; }
+  .lc-send { order: 3; flex: 1; }
+  .lc-list { padding: 9px 10px; }
+  .lc-time { width: 100%; margin-left: 0; }
+}
 </style>
 </head>
 <body>
@@ -1319,6 +1361,7 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.5 4h-2A2 2 0 0 0 3.6 6.4c.6 6.4 5.6 11.4 12 12A2 2 0 0 0 18 16.5v-2l-3.5-1.4-1.6 1.9a12.5 12.5 0 0 1-4-4l1.9-1.6z"/></symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></symbol>
     <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14A1.8 1.8 0 0 1 20.8 7.3v7.4a1.8 1.8 0 0 1-1.8 1.8h-7.3l-4.9 3.3v-3.3H5a1.8 1.8 0 0 1-1.8-1.8V7.3A1.8 1.8 0 0 1 5 5.5z"/><path d="M7.6 9.3h8.8M7.6 12.4h5.8"/></symbol>
   </defs>
 </svg>
 
@@ -1476,6 +1519,7 @@ let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 �
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
+let LIVE = { items: [], lastId: 0, fullAt: 0, loading: false, sending: false, timer: null, loaded: false }; // 실시간 현장 톡
 
 const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };
 const ROLE_TONE = { user: "neutral", admin: "info", superadmin: "warn" };
@@ -1559,6 +1603,7 @@ async function refreshBootstrap() {
 function onSessionExpired() {
   if (!state.authed && !AUTH.user) return;
   state.authed = false; AUTH.user = null; READS = {};
+  resetLiveComments();
   const err = $("#lgErr");
   if (err) { err.textContent = "세션이 만료되었습니다. 다시 로그인해 주세요."; err.classList.add("on"); }
   if (location.hash !== "#/login") location.hash = "#/login"; else render();
@@ -1686,6 +1731,7 @@ function render() {
   const view = $("#view");
 
   if (!first) view.innerHTML = pageDashboard();
+  else if (first === "live") view.innerHTML = pageLive();
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
   else if (first === "about") {
@@ -1721,7 +1767,9 @@ function renderNav() {
   const inAbout = cur === "about";
   let html = `<div class="side-label">개요</div>
     <a class="nav-item ${!cur ? "active" : ""}" href="#/" data-act="go" data-to="#/">
-      ${icon("grid")}<span>대시보드</span><span class="cnt">D-4</span></a>`;
+      ${icon("grid")}<span>대시보드</span><span class="cnt">D-4</span></a>
+    <a class="nav-item ${cur === "live" ? "active" : ""}" href="#/live" data-act="go" data-to="#/live">
+      ${icon("chat")}<span>실시간 현장 톡</span><span class="cnt" id="navLiveCnt">LIVE</span></a>`;
   html += `<div class="side-label">업무</div>`;
   KIND_ORDER.forEach(k => {
     const kd = KIND[k];
@@ -1755,6 +1803,7 @@ function renderCrumb(segs) {
   const parts = [{ t: "홈", to: "#/" }];
   const first = segs[0] || "";
   if (!first) parts.push({ t: "대시보드" });
+  else if (first === "live") parts.push({ t: "실시간 현장 톡" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about") {
@@ -1864,6 +1913,12 @@ function pageDashboard() {
         <span class="v-sub">${esc(v.sub)}</span>
       </a>`).join("")}
     </section>
+
+    <div class="sec-head">
+      <div><h3>실시간 현장 톡</h3><p>휴대폰·PC 어디서 입력해도 다른 기기에 2.5초 안에 나타납니다.</p></div>
+      <a class="sec-more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>
+    </div>
+    ${liveCardHtml({ compact: true })}
 
     <div class="sec-head">
       <div><h3>오늘 근무와 순찰</h3><p>${esc(CFG.site)} · ${n.mo}월 ${n.d}일 (${n.w}) 기준</p></div>
@@ -3267,8 +3322,24 @@ document.addEventListener("click", function (e) {
 
     case "closeNav": closeNav(); break;
 
+    case "liveDel": {
+      const id = Number(el.dataset.id);
+      if (!id) break;
+      if (typeof confirm === "function" && !confirm("이 메시지를 삭제할까요?\n삭제한 메시지는 되돌릴 수 없습니다.")) break;
+      el.disabled = true;
+      api(`/api/live-comments/${id}`, { method: "DELETE" })
+        .then(() => {
+          LIVE.items = LIVE.items.filter(c => c.id !== id);
+          paintLiveComments();
+          toast("메시지를 삭제했습니다", "check");
+        })
+        .catch(err => { toast(err.message || "메시지를 삭제하지 못했습니다.", "alert"); el.disabled = false; });
+      break;
+    }
+
     case "logout": {
       state.authed = false; AUTH.user = null; READS = {};
+      resetLiveComments();
       api("/api/logout", { method: "POST" }).catch(() => {}).finally(() => {
         closeNav(); closeNotif();
         if (location.hash === "#/login") render(); else location.hash = "#/login";
@@ -3279,8 +3350,16 @@ document.addEventListener("click", function (e) {
   }
 });
 
+/* ---------- 실시간 톡 전송 (Enter / 버튼) ---------- */
+document.addEventListener("submit", function (e) {
+  if (e.target && e.target.id === "liveForm") { e.preventDefault(); sendLiveComment(); }
+});
+
 /* ---------- 키보드 ---------- */
 document.addEventListener("keydown", function (e) {
+  if (e.target && e.target.id === "liveInput" && e.key === "Enter" && !e.isComposing) {
+    e.preventDefault(); sendLiveComment(); return;
+  }
   const tag = (document.activeElement || {}).tagName;
   if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA" && !$("#app").hidden) {
     e.preventDefault(); const q = $("#qInput"); if (q) q.focus();
@@ -3393,10 +3472,182 @@ async function onComposeSubmit(e) {
   }
 }
 
+/* ---------- 실시간 현장 톡 (실시간 댓글창) ---------- */
+function resetLiveComments() {
+  LIVE.items = []; LIVE.lastId = 0; LIVE.fullAt = 0; LIVE.loaded = false;
+}
+function myDeviceLabel() {
+  const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  let type = "PC", os = "";
+  if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) type = "태블릿";
+  else if (/iPhone|iPod|Android.*Mobile|Windows Phone|Mobi/i.test(ua)) type = "모바일";
+  if (/Android/i.test(ua)) os = "Android";
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "Mac";
+  else if (/CrOS/i.test(ua)) os = "ChromeOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+  return os ? `${type} · ${os}` : type;
+}
+function liveTimeLabel(iso) {
+  const t = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
+  if (isNaN(t.getTime())) return "";
+  const p = v => String(v).padStart(2, "0");
+  return `${p(t.getUTCMonth() + 1)}/${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+}
+function liveCardHtml(opts) {
+  const compact = !!(opts && opts.compact);
+  const me = AUTH.user ? AUTH.user.name : "";
+  return `<section class="card livechat ${compact ? "compact" : "full"}" aria-label="실시간 현장 톡">
+    <div class="card-h">
+      ${icon("chat", "sm")}<h3>실시간 현장 톡</h3>
+      <span class="live"><i></i>실시간</span>
+      <span class="lc-count" id="liveCount">불러오는 중…</span>
+      ${compact ? `<a class="more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>` : ""}
+    </div>
+    <div class="lc-list" id="liveList" aria-live="polite">
+      <div class="lc-empty">${icon("chat")}<b>메시지를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>
+    </div>
+    <form class="lc-form" id="liveForm" autocomplete="off">
+      <span class="lc-me">${badge(myDeviceLabel(), "info", true)}</span>
+      <input class="lc-input" id="liveInput" type="text" maxlength="500" placeholder="${esc(me)} 님, 현장 상황을 입력하세요 (Enter 전송)" aria-label="메시지 입력">
+      <button class="btn solid lc-send" id="liveSend" type="submit">${icon("arrow-r", "sm")}전송</button>
+    </form>
+  </section>`;
+}
+function pageLive() {
+  const u = AUTH.user;
+  return `<div class="page">
+    <div class="pagehead">
+      <div class="grow">
+        <div class="eyebrow">${icon("chat", "sm")}실시간 현장 톡</div>
+        <h2 class="ptitle">실시간 현장 톡</h2>
+        <p class="desc">로그인한 누구나 메시지를 남길 수 있습니다. 2.5초마다 자동으로 새 메시지를 불러오며, 기기 뱃지로 어느 기기에서 보냈는지 구분합니다.</p>
+      </div>
+      <div class="tools">
+        ${badge("자동 동기화 2.5초", "ok")}
+        ${badge((u ? u.name : "나") + " · " + myDeviceLabel(), "info")}
+      </div>
+    </div>
+    ${liveCardHtml({ compact: false })}
+  </div>`;
+}
+function liveItemHtml(c) {
+  const mine = !!(AUTH.user && Number(AUTH.user.id) === Number(c.authorId));
+  const role = c.authorRole && c.authorRole !== "user"
+    ? badge(c.authorRoleLabel || c.authorRole, ROLE_TONE[c.authorRole] || "neutral")
+    : "";
+  const dev = c.deviceLabel || "기기";
+  const devIcon = /모바일|휴대폰|태블릿|iOS|Android/.test(dev) ? "phone" : "grid";
+  const canDel = c.canDelete != null ? !!c.canDelete : (mine || isAdmin());
+  return `<div class="lc-item${mine ? " mine" : ""}" data-id="${c.id}">
+    <span class="lc-av">${esc((c.authorName || "?").slice(0, 1))}</span>
+    <div class="lc-body">
+      <div class="lc-head">
+        <span class="lc-name">${esc(c.authorName || "운영")}</span>
+        ${role}
+        <span class="badge info plain lc-dev">${icon(devIcon, "sm")}${esc(dev)}</span>
+        <span class="lc-time mono">${esc(c.timeLabel || liveTimeLabel(c.createdAt))}</span>
+      </div>
+      <div class="lc-txt">${esc(c.content)}</div>
+    </div>
+    ${canDel ? `<button class="lc-del" type="button" data-act="liveDel" data-id="${c.id}" aria-label="메시지 삭제" title="삭제">${icon("x", "sm")}</button>` : ""}
+  </div>`;
+}
+function paintLiveComments(opts) {
+  const list = $("#liveList");
+  if (!list) return;
+  const items = LIVE.items;
+  const cnt = $("#liveCount");
+  if (cnt) cnt.textContent = items.length ? `메시지 ${items.length}개` : "메시지 없음";
+  const navCnt = $("#navLiveCnt");
+  if (navCnt) navCnt.textContent = String(items.length);
+  if (!items.length) {
+    list.innerHTML = `<div class="lc-empty">${icon("chat")}<b>아직 메시지가 없습니다</b><span>첫 메시지를 남겨 다른 기기에서 바로 보이는지 확인해 보세요.</span></div>`;
+    return;
+  }
+  const nearBottom = !(list.scrollHeight - list.scrollTop - list.clientHeight > 48);
+  const keep = list.scrollTop;
+  list.innerHTML = items.map(liveItemHtml).join("");
+  if (opts && opts.scroll && nearBottom) list.scrollTop = list.scrollHeight;
+  else list.scrollTop = keep;
+}
+async function loadLiveComments(forceFull) {
+  if (LIVE.loading || !state.authed) return;
+  LIVE.loading = true;
+  try {
+    const wantFull = !!forceFull || !LIVE.lastId || (Date.now() - LIVE.fullAt > 30000);
+    const path = wantFull ? "/api/live-comments?limit=100" : `/api/live-comments?after_id=${LIVE.lastId}`;
+    const res = await api(path);
+    if (!state.authed) return;
+    const list = Array.isArray(res.comments) ? res.comments : [];
+    if (!res.incremental) {
+      LIVE.items = list;
+      LIVE.fullAt = Date.now();
+      LIVE.lastId = Number(res.latestId) || (list.length ? list[list.length - 1].id : 0);
+      LIVE.loaded = true;
+      paintLiveComments({ scroll: true });
+    } else if (list.length) {
+      const seen = new Set(LIVE.items.map(c => c.id));
+      const fresh = list.filter(c => !seen.has(c.id));
+      if (fresh.length) {
+        LIVE.items = LIVE.items.concat(fresh).sort((a, b) => a.id - b.id).slice(-100);
+        LIVE.lastId = Math.max(LIVE.lastId, ...fresh.map(c => c.id));
+        paintLiveComments({ scroll: true });
+      }
+    }
+  } catch (err) {
+    const cnt = $("#liveCount");
+    if (cnt) cnt.textContent = "연결 대기 중…";
+  } finally {
+    LIVE.loading = false;
+  }
+}
+function stopLiveComments() {
+  if (LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }
+}
+function startLiveComments() {
+  stopLiveComments();
+  if (LIVE.loaded) paintLiveComments({ scroll: true });
+  loadLiveComments(true).catch(() => {});
+  LIVE.timer = setInterval(() => {
+    if (document.hidden || !state.authed) return;
+    loadLiveComments(false).catch(() => {});
+  }, 2500);
+  state.timers.push(LIVE.timer);
+}
+async function sendLiveComment() {
+  const input = $("#liveInput");
+  if (!input || LIVE.sending) return;
+  const text = String(input.value || "").trim();
+  if (!text) { input.focus(); return; }
+  if (text.length > 500) { toast("메시지는 500자 이하로 입력해 주세요.", "alert"); return; }
+  LIVE.sending = true;
+  const btn = $("#liveSend");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api("/api/live-comments", { method: "POST", body: { content: text, deviceLabel: myDeviceLabel() } });
+    input.value = "";
+    const c = res.comment;
+    if (c && !LIVE.items.some(x => x.id === c.id)) {
+      LIVE.items = LIVE.items.concat([c]).sort((a, b) => a.id - b.id).slice(-100);
+      LIVE.lastId = Math.max(LIVE.lastId, c.id);
+      paintLiveComments({ scroll: true });
+    }
+  } catch (err) {
+    toast(err.message || "메시지를 보내지 못했습니다.", "alert");
+  } finally {
+    LIVE.sending = false;
+    if (btn) btn.disabled = false;
+    input.focus();
+  }
+}
+
 /* ---------- 화면 후처리 ---------- */
 function titleFor(segs) {
   const first = segs[0] || "";
   if (!first) return "대시보드 · 시설보안 그룹 포털";
+  if (first === "live") return "실시간 현장 톡 · 시설보안 그룹 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about") {
@@ -3418,6 +3669,7 @@ function hydrate(segs) {
   const first = segs[0] || "";
 
   if (!first) startLive();
+  if (!first || first === "live") startLiveComments();
 
   const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);

@@ -19,6 +19,7 @@ let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 �
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
+let LIVE = { items: [], lastId: 0, fullAt: 0, loading: false, sending: false, timer: null, loaded: false }; // 실시간 현장 톡
 
 const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };
 const ROLE_TONE = { user: "neutral", admin: "info", superadmin: "warn" };

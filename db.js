@@ -170,6 +170,16 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL                           -- 시각
 );
 CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS live_comments (
+  id           ${ID},
+  author_id    INTEGER NOT NULL,                     -- 작성자 users.id
+  author_name  TEXT NOT NULL DEFAULT '',             -- 표시용 이름(작성 시점 스냅샷)
+  author_role  TEXT NOT NULL DEFAULT 'user',         -- user/admin/superadmin
+  device_label TEXT NOT NULL DEFAULT '',             -- 기기 구분 (예: 모바일 · Android, PC · Windows)
+  content      TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -312,7 +322,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['attachment_blobs', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['attachment_blobs', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -336,6 +346,13 @@ async function findUserById(id) {
 async function insertUser(u) {
   return insert(`INSERT INTO users (login_id, sabun, name, team, position, role, status, password_hash, member_id, created_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [u.login_id, u.sabun, u.name, u.team, u.position, u.role, u.status, u.password_hash, u.member_id, u.created_at]);
+}
+// 이미 배포된 DB에 없는 계정만 안전하게 보충한다 (SQLite/PostgreSQL 공통).
+async function insertUserIfAbsent(u) {
+  return run(`INSERT INTO users (login_id, sabun, name, team, position, role, status, password_hash, member_id, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT DO NOTHING`,
     [u.login_id, u.sabun, u.name, u.team, u.position, u.role, u.status, u.password_hash, u.member_id, u.created_at]);
 }
 async function recordLoginFailure(id, attempts, lockedUntil) {
@@ -633,6 +650,41 @@ async function getPatrolSummary() {
   };
 }
 
+/* ------------------------------------------------------------ live comments */
+
+function liveCommentRow(r) {
+  return {
+    id: Number(r.id), authorId: Number(r.author_id), authorName: r.author_name,
+    authorRole: r.author_role, deviceLabel: r.device_label, content: r.content, createdAt: r.created_at
+  };
+}
+async function listLiveComments(limit = 100) {
+  const n = Math.min(Math.max(1, Number(limit) || 100), 200);
+  const rows = await all('SELECT * FROM live_comments ORDER BY id DESC LIMIT ?', [n]);
+  return rows.reverse().map(liveCommentRow);
+}
+async function listLiveCommentsAfter(afterId, limit = 200) {
+  const n = Math.min(Math.max(1, Number(limit) || 200), 500);
+  const rows = await all('SELECT * FROM live_comments WHERE id > ? ORDER BY id ASC LIMIT ?', [Number(afterId) || 0, n]);
+  return rows.map(liveCommentRow);
+}
+async function getLiveComment(id) {
+  const r = await get('SELECT * FROM live_comments WHERE id = ?', [id]);
+  return r ? liveCommentRow(r) : null;
+}
+async function insertLiveComment(c) {
+  return insert(`INSERT INTO live_comments (author_id, author_name, author_role, device_label, content, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+    [c.author_id, c.author_name, c.author_role, c.device_label, c.content, c.created_at]);
+}
+async function deleteLiveComment(id) {
+  return (await run('DELETE FROM live_comments WHERE id = ?', [id])).changes;
+}
+async function countLiveComments() {
+  const r = await get('SELECT COUNT(*) AS n FROM live_comments');
+  return Number(r ? r.n : 0);
+}
+
 /* --------------------------------------------------------------- audit logs */
 
 async function insertAudit(a) {
@@ -653,7 +705,7 @@ async function countAuditByAction(action) {
 module.exports = {
   init, close, kind, isPostgres, reset, tx,
   all, get, run,
-  findUserByLoginId, findUserById, insertUser, recordLoginFailure, recordLoginSuccess, setUserStatus, countUsers,
+  findUserByLoginId, findUserById, insertUser, insertUserIfAbsent, recordLoginFailure, recordLoginSuccess, setUserStatus, countUsers,
   insertSession, findSession, deleteSession, deleteExpiredSessions,
   listMembers, insertMember,
   listGates, insertGate,
@@ -663,5 +715,6 @@ module.exports = {
   getReadsForUser, upsertRead, deleteRead,
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
+  listLiveComments, listLiveCommentsAfter, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
   insertAudit, listAudit, countAuditByAction
 };

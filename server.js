@@ -16,7 +16,7 @@ const express = require('express');
 const multer = require('multer');
 const bcrypt = require('bcrypt');
 const db = require('./db');
-const { BASE_MONDAY } = require('./seed');
+const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 
 /* ------------------------------------------------------------------ .env */
 (function loadDotEnv() {
@@ -66,7 +66,35 @@ const ready = (async () => {
       await seed({ silent: true, dbPath: DB_PATH });
     }
   }
+  // 이미 시드가 끝난 DB(운영 Neon 포함)에도 테스트 계정이 없으면 보충한다.
+  // live_comments 테이블은 db.init() 의 CREATE TABLE IF NOT EXISTS 로 자동 생성된다.
+  try { await ensureBootstrapped(); }
+  catch (e) { console.error('[server] ensureBootstrapped 실패:', e && e.message ? e.message : e); }
 })();
+
+// 없는 테스트 계정만 INSERT ... ON CONFLICT DO NOTHING 으로 채운다(기존 데이터 보존).
+async function ensureBootstrapped() {
+  if (process.env.ENSURE_TEST_ACCOUNTS === 'false') return;
+  const created = [];
+  for (const a of TEST_ACCOUNTS) {
+    const existing = await db.findUserByLoginId(a.login_id);
+    if (existing) continue;
+    const r = await db.insertUserIfAbsent({
+      login_id: a.login_id, sabun: a.sabun, name: a.name, team: a.team, position: a.position,
+      role: a.role, status: 'active', password_hash: bcrypt.hashSync(a.temp_pw, 10),
+      member_id: a.member_id || null, created_at: nowIso()
+    });
+    if (r && r.changes > 0) created.push(a.login_id);
+  }
+  if (created.length) {
+    await db.insertAudit({
+      user_id: null, login_id: null, action: 'user.bootstrap', target: created.join(','),
+      detail: { accounts: created, source: 'ensureBootstrapped' }, ip: null, created_at: nowIso()
+    });
+    console.log(`[server] 테스트 계정 ${created.length}개를 보충했습니다: ${created.join(', ')}`);
+  }
+  return created;
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -90,6 +118,37 @@ function kstShort(iso) {
   const t = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
   const p = v => String(v).padStart(2, '0');
   return `${p(t.getUTCMonth() + 1)}/${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+}
+// 요청한 User-Agent 로 기기 구분 라벨을 만든다 (예: 모바일 · Android, PC · Windows).
+function detectDeviceLabel(ua) {
+  const s = String(ua || '');
+  let type = 'PC';
+  let os = '';
+  if (/iPad|Tablet|PlayBook|Silk/i.test(s) || (/Android/i.test(s) && !/Mobile/i.test(s))) type = '태블릿';
+  else if (/iPhone|iPod|Android.*Mobile|Windows Phone|Mobi/i.test(s)) type = '모바일';
+  if (/Android/i.test(s)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(s)) os = 'iOS';
+  else if (/Windows/i.test(s)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(s)) os = 'Mac';
+  else if (/CrOS/i.test(s)) os = 'ChromeOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+  return os ? `${type} · ${os}` : type;
+}
+// 클라이언트가 보낸 라벨이 안전한 짧은 문자열이면 쓰고, 아니면 UA 로 자동 판별한다.
+function normalizeDeviceLabel(raw, req) {
+  const s = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
+  if (s && s.length <= 40 && /^[\w가-힣·.\-()+ ]+$/.test(s)) return s;
+  return detectDeviceLabel(req.headers && req.headers['user-agent']);
+}
+function liveCommentView(c, user) {
+  const own = !!user && Number(c.authorId) === Number(user.id);
+  return {
+    ...c,
+    authorRoleLabel: ROLE_LABEL[c.authorRole] || c.authorRole,
+    timeLabel: kstShort(c.createdAt),
+    mine: own,
+    canDelete: own || isAdmin(user)
+  };
 }
 function formatSize(bytes) {
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
@@ -568,6 +627,60 @@ app.get('/api/audit', requireAuth, async (req, res) => {
   if (!isSuper(req.user)) return err(res, 403, '권한이 없습니다. 최고관리자만 볼 수 있습니다.', 'FORBIDDEN');
   const limit = Number(req.query.limit || 100) || 100;
   res.json({ ok: true, logs: await db.listAudit(limit) });
+});
+
+/* -------------------------------------------------------- live comments */
+// 실시간 현장 톡: 로그인한 누구나 작성, 최근 100건 또는 ?after_id= 증분 조회,
+// 본인 또는 관리자만 삭제. 다른 기기에서 보낸 메시지도 같은 DB에서 조회된다.
+app.get('/api/live-comments', requireAuth, async (req, res) => {
+  const afterRaw = req.query.after_id;
+  if (afterRaw !== undefined && afterRaw !== '') {
+    const afterId = Math.max(0, Math.floor(Number(afterRaw) || 0));
+    const rows = await db.listLiveCommentsAfter(afterId, 200);
+    const comments = rows.map(c => liveCommentView(c, req.user));
+    return res.json({
+      ok: true, incremental: true, comments,
+      latestId: comments.length ? comments[comments.length - 1].id : afterId
+    });
+  }
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit || 100) || 100));
+  const rows = await db.listLiveComments(limit);
+  const comments = rows.map(c => liveCommentView(c, req.user));
+  res.json({
+    ok: true, incremental: false, comments,
+    latestId: comments.length ? comments[comments.length - 1].id : 0
+  });
+});
+
+app.post('/api/live-comments', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const content = String(body.content == null ? '' : body.content).replace(/\r\n/g, '\n').trim();
+  if (!content) return err(res, 400, '메시지 내용을 입력해 주세요.', 'EMPTY_CONTENT');
+  if (content.length > 500) return err(res, 400, '메시지는 500자 이하로 입력해 주세요.', 'TOO_LONG');
+  const deviceLabel = normalizeDeviceLabel(body.deviceLabel, req);
+  const createdAt = nowIso();
+  const id = await db.insertLiveComment({
+    author_id: req.user.id, author_name: req.user.name || req.user.login_id,
+    author_role: req.user.role, device_label: deviceLabel, content, created_at: createdAt
+  });
+  await audit(req, 'live.comment.create', id, { device: deviceLabel, length: content.length });
+  const saved = await db.getLiveComment(id);
+  res.status(201).json({ ok: true, comment: liveCommentView(saved, req.user) });
+});
+
+app.delete('/api/live-comments/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '메시지 번호가 올바르지 않습니다.', 'VALIDATION');
+  const c = await db.getLiveComment(id);
+  if (!c) return err(res, 404, '메시지를 찾을 수 없습니다.', 'NOT_FOUND');
+  const own = Number(c.authorId) === Number(req.user.id);
+  if (!own && !isAdmin(req.user)) {
+    await audit(req, 'access.denied', `DELETE /api/live-comments/${id}`, '본인 메시지 아님');
+    return err(res, 403, '본인 메시지 또는 관리자만 삭제할 수 있습니다.', 'FORBIDDEN');
+  }
+  await db.deleteLiveComment(id);
+  await audit(req, 'live.comment.delete', id, { author: c.authorName, by: req.user.login_id, moderated: !own });
+  res.json({ ok: true, deleted: id });
 });
 
 /* ------------------------------------------------------------ static & 404 */

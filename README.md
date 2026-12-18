@@ -35,7 +35,10 @@ npm install            # 최초 1회
 ./start.sh             # (또는 DB가 없으면 npm run seed 후 npm start)
 ```
 
-- 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 4)를 만듭니다.
+- 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
+- **실시간 현장 톡**: 로그인 후 대시보드 상단 카드 또는 사이드바 `실시간 현장 톡`(#/live)에서 누구나 메시지를 남길 수 있습니다.
+  2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
+  - 메시지는 DB `live_comments` 테이블에 저장되고, 100건까지 표시, 본인 또는 관리자만 삭제할 수 있습니다.
 - 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
 - 테스트: `npm test` — 임시 DB로 서버를 띄워 curl 검증(24개) + DOM 셰임 라우트 검증(33개 라우트)을 돌립니다.
   PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
@@ -52,6 +55,15 @@ npm install            # 최초 1회
 | `ms.song` | TSS-2019-0417 | 송민석 | 일반 (조회·확인) | `Tss-user-2026!` |
 | `lee.jh` | TSS-2018-0501 | 이준호 | 일반 (조회·확인) | `Tss-user2-2026!` |
 
+### 실기기 3대 동시 접속 테스트 계정 (신규 3개)
+
+| 아이디 | 사번 | 이름 | 권한 | 임시비밀번호 |
+|---|---|---|---|---|
+| `test.phone` | TEST-0001 | 테스트-휴대폰 (① 휴대폰용) | 일반 | `Tss-phone-2026!` |
+| `test.pc` | TEST-0002 | 테스트-집PC (② 집 컴퓨터용) | 일반 | `Tss-pc-2026!` |
+| `test.wife` | TEST-0003 | 테스트-와이프 (③ 와이프 노트북용) | 일반 | `Tss-wife-2026!` |
+
+- 이미 시드가 끝난 DB(운영 Neon 포함)에도 서버가 시작될 때 `ensureBootstrapped()` 가 **없는 테스트 계정만** `INSERT ... ON CONFLICT DO NOTHING` 으로 보충합니다(기존 데이터·계정·비밀번호는 그대로).
 - 로그인 아이디 또는 **사번**으로 로그인할 수 있습니다.
 - 비밀번호를 5회 잘못 입력하면 해당 계정이 **15분간 잠깁니다**(423 응답). 시간이 지나면 자동 해제됩니다.
 - 계정을 바꾸려면 `seed.js` 의 `ACCOUNTS` 를 고친 뒤 `npm run seed`(DB 초기화) 또는 별도 도구로 해시를 갱신하세요.
@@ -124,9 +136,13 @@ projects/group-portal/
 | GET | `/api/shifts?week=0` | 로그인 | 주간 근무표(기준 주 2026-12-14, ±주) |
 | GET | `/api/patrols` | 로그인 | 순찰 요약·기록 |
 | GET | `/api/audit?limit=100` | 최고관리자 | 감사로그 |
+| GET | `/api/live-comments?limit=100` | 로그인 | 실시간 현장 톡 최근 100건(`{ok, incremental:false, comments, latestId}`) |
+| GET | `/api/live-comments?after_id=123` | 로그인 | 증분 조회 — 해당 id 보다 새 메시지만(`{ok, incremental:true, comments, latestId}`) |
+| POST | `/api/live-comments` | 로그인 | `{content, deviceLabel?}` — 500자 이하, 기기 라벨은 UA 자동 감지 또는 안전한 짧은 문자열 |
+| DELETE | `/api/live-comments/:id` | 로그인 | 본인 메시지 또는 관리자만 삭제(남의 메시지는 403) |
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -134,7 +150,8 @@ projects/group-portal/
 ## 6. DB 테이블
 
 설계안 3장 그대로: `users`, `posts`, `post_reads`, `attachments`, `patrol_logs`, `shift_assignments`, `audit_logs`
-화면에 필요한 보조 테이블: `members`, `gates`, `sessions`
+화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`
+- `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at (서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — SQLite/PostgreSQL 공통)
 - `users`: login_id, sabun, name, team, position, role(user/admin/superadmin), status, password_hash(bcrypt), failed_attempts, locked_until, member_id
 - `posts`: kind, cat, title, summary, body, author_id, publish_state(draft/published), pinned, work_status, tone, place, occurred_at, period, tags_json, table_json, gantt_json, related_json, views, published_at, created_at, updated_at
 - `post_reads`: post_id + user_id + read_at (사용자별 확인 기록)
@@ -214,3 +231,6 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
   `db.js` 를 비동기·양쪽 DB 겸용으로 바꾸고 모든 라우트를 await 로 정리, 첨부는 PostgreSQL 모드에서
   `attachment_blobs`(bytea)에 저장, `/api/health` 추가, `POST` 중복 id 검사·감사로그 실패 내성 보강,
   `scripts/set-password.js` 추가, PostgreSQL 모드 검증 `npm run test:pg` 추가.
+- 2026-12-18: **실시간 현장 톡(실시간 댓글창)** — `live_comments` 테이블·`/api/live-comments` 3개 API·
+  대시보드 상단 카드·전용 화면 `#/live`·사이드바 메뉴 추가(2.5초 자동 폴링, Enter/버튼 전송, 기기 뱃지, 본인/관리자 삭제).
+  실기기 테스트 계정 3개(`test.phone`, `test.pc`, `test.wife`) 추가 + `ensureBootstrapped()` 로 기존 DB에도 안전 보충.
