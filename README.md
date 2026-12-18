@@ -129,7 +129,7 @@ projects/group-portal/
 | `BREVO_API_KEY` | (없음) | **있으면 메일 발송이 켜집니다(1순위).** Brevo > SMTP & API > API Keys 에서 발급 |
 | `RESEND_API_KEY` | (없음) | Brevo 키가 없을 때 쓰는 대안(2순위). Resend API Keys |
 | `MAIL_FROM` | 인증/기본 주소 | 보내는 사람. 예: `휴먼TSS 포털 <minseok1004.song@humantss.com>` — **Brevo 에서 인증한 주소여야 발송됩니다** |
-| `DEFAULT_REPORT_EMAIL` | minseok1004.song@humantss.com | 점검·이슈 자동 메일을 받을 주소 |
+| `DEFAULT_REPORT_EMAIL` | minseok1004.song@humantss.com | 점검·이슈 자동 메일을 받을 **기본** 주소. 포털 `#/me` 에서 받는 주소를 바꾸면 DB(`app_settings.report_email`) 값이 이 환경변수보다 우선합니다 |
 | `MAIL_MAX_ATTACH_MB` | 6 | 한 통에 첨부할 원본 사진 총 용량 상한(초과분은 본문에 이름만 적고 제외) |
 | `BREVO_API_URL` / `RESEND_API_URL` | 공식 주소 | 테스트용 스텁 주소로 바꿀 때만 사용(`test/mail.mjs`) |
 
@@ -167,7 +167,8 @@ projects/group-portal/
 | GET | `/api/issues?status=open|doing|done` | 로그인 | 이슈 목록(미조치 → 조치중 → 조치완료 순) |
 | POST | `/api/issues` | 로그인 | `{title, description?, location?, photoAttachmentId?}` — 초기 상태 `open`(미조치) |
 | PATCH | `/api/issues/:id/status` | 로그인 | `{status: open|doing|done}` — 원탭 상태 변경, 완료 시 `resolved_at` 기록 |
-| GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, transport:'https-api'}` — **키 값은 내려주지 않음** |
+| GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, toSource, fallbackTo, transport:'https-api'}` — **키 값은 내려주지 않음**. `toSource`: `db`(포털에서 바꾼 주소) / `env`(`DEFAULT_REPORT_EMAIL`) / `default` |
+| PUT | `/api/mail/recipient` | 로그인 | `{email}` — 받는 이메일 주소를 바꿔 `app_settings.report_email` 에 저장(형식 검증, 잘못되면 400 `BAD_EMAIL`/`EMPTY_EMAIL`). 감사로그 `mail.recipient.update` 기록. 저장 즉시 테스트 메일·순회점검·이슈 메일 대상이 바뀜 |
 | POST | `/api/mail/test` | 로그인 | 테스트 메일 발송. 미설정이어도 **200 + `mailStatus:'skipped_not_configured'`** 와 설정 방법 안내 |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
@@ -181,7 +182,7 @@ projects/group-portal/
 ```
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -189,7 +190,8 @@ projects/group-portal/
 ## 6. DB 테이블
 
 설계안 3장 그대로: `users`, `posts`, `post_reads`, `attachments`, `patrol_logs`, `shift_assignments`, `audit_logs`
-화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`, `patrol_inspections`, `issues`
+화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`, `patrol_inspections`, `issues`, `app_settings`
+- `app_settings`: key, value, updated_at — 포털 전역 설정(`report_email` = 자동 메일 받는 주소). 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성(기존 운영 DB 무중단 호환)
 - `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at
 - `patrol_inspections`: id, zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at (사진은 `attachments` + `attachment_blobs`/`uploads` 재활용)
 - `issues`: id, title, description, location, status(open/doing/done), photo_attachment_id, author_id, author_name, author_role, created_at, updated_at, resolved_at, resolved_by, resolved_by_name
@@ -247,7 +249,10 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 ## 7.7 사진·내용 자동 메일 발송 (Brevo / Resend — HTTPS API)
 
 순회점검·이슈를 등록할 때 **📧 메일로도 전송**(기본 ON)을 켜 두면, 업로드한 **점검 전/조치 후 사진을 실제 첨부파일(base64)** 로
-`DEFAULT_REPORT_EMAIL`(기본 `minseok1004.song@humantss.com`)에 보냅니다. 본문에는 구역/제목/작성자/시간/내용이 HTML+텍스트로 들어갑니다.
+받는 주소에 보냅니다. 본문에는 구역/제목/작성자/시간/내용이 HTML+텍스트로 들어갑니다.
+
+- **받는 주소 우선순위**: 포털 `#/me` 에서 저장한 값(`app_settings.report_email`) → `DEFAULT_REPORT_EMAIL` 환경변수 → `minseok1004.song@humantss.com`.
+- 회사 메일(Knox)이 외부 발송 도메인을 차단하면 `#/me` 의 **받는 이메일 주소 변경** 칸에 개인 네이버/Gmail 주소를 넣고 **저장**하면, 테스트 메일·순회점검·이슈 메일이 모두 그 주소로 갑니다. 순회점검·이슈 폼의 체크박스 옆에도 현재 받는 주소가 표시됩니다. (저장은 DB에 남아 Render 재배포·재시작 후에도 유지)
 
 - Render 무료 플랜은 SMTP(465/587) 아웃바운드가 막히는 경우가 있어 **HTTPS(443) REST API 만** 씁니다.
 - 1순위 **Brevo**: `POST https://api.brevo.com/v3/smtp/email`, 헤더 `api-key`, 본문 `sender·to·subject·htmlContent·textContent·attachment[{name, content(base64)}]`
@@ -329,6 +334,11 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 > 회사 보안담당 승인**이 먼저입니다. 이 문서는 법률 자문이 아닙니다.
 
 ## 10. 변경 이력
+
+- 2026-12-18: **받는 이메일 주소 직접 변경** — `app_settings` 테이블(`getSetting`/`setSetting`, SQLite·PostgreSQL 자동 생성),
+  `PUT /api/mail/recipient`(형식 검증 + 감사로그 `mail.recipient.update`), `#/me` 메일 카드에 받는 이메일 입력·저장,
+  순회점검·이슈 폼 체크박스 옆 현재 받는 주소 표시. 수신 주소 우선순위: DB 설정 → `DEFAULT_REPORT_EMAIL` → 기본 주소.
+  테스트·순회점검·이슈 메일 모두 저장된 주소로 발송되며 재시작 후에도 유지(`npm test` API 82 + 라우트 42 + 메일 40, `npm run test:pg` 전체 PASS).
 
 - 2026-12-18: **홈 화면 앱 설치(정식 PWA) + 사진·내용 자동 메일 발송 + 도메인 유연성** —
   `manifest.webmanifest`·`sw.js`·PNG 아이콘(192/512/apple)·`beforeinstallprompt` 설치 버튼(홈·`#/me`)·브라우저별 안내 시트,

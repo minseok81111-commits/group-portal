@@ -256,6 +256,11 @@ check("live page renders", view.innerHTML.includes('id="liveList"') && view.inne
 check("live item html", vm.runInContext('liveItemHtml({id:1,authorId:2,authorName:"테스트",authorRole:"user",authorRoleLabel:"일반",deviceLabel:"모바일 · Android",content:"현장 확인",createdAt:new Date().toISOString(),timeLabel:"12/18 13:30",canDelete:true})', sandbox).includes("lc-del"));
 location.hash = "#/patrol"; sandbox.render();
 check("patrol form", view.innerHTML.includes('id="inspForm"') && view.innerHTML.includes('id="inspBefore"') && view.innerHTML.includes('id="inspAfter"'));
+check("patrol mail toggle shows recipient", view.innerHTML.includes('class="mt-to"') && view.innerHTML.includes("받는 곳: minseok1004.song@humantss.com"));
+location.hash = "#/me"; sandbox.render();
+check("me mail recipient form", view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes('id="mailToInput"') && view.innerHTML.includes('id="mailToBtn"') && view.innerHTML.includes('data-act="mailTest"'));
+check("mail toggle reflects changed recipient", vm.runInContext('MAIL.loaded = true; MAIL.to = "soft8111@naver.com"; MAIL.toSource = "db"; mailToggleHtml("issueMail")', sandbox).includes("받는 곳: soft8111@naver.com"));
+vm.runInContext('MAIL.loaded = false; MAIL.to = ""; MAIL.toSource = "";', sandbox);
 location.hash = "#/issues"; sandbox.render();
 check("issues form+filter", view.innerHTML.includes('id="issueForm"') && view.innerHTML.includes('data-act="issueFilter"'));
 check("issue card status button", vm.runInContext('issueCardHtml({id:1,title:"테스트",location:"G1",status:"open",statusLabel:"미조치",timeLabel:"12/18 13:30",updatedLabel:"12/18 13:30",authorName:"테스트",photoUrl:"/api/attachments/1/view"})', sandbox).includes('data-act="issueNext"'));

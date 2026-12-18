@@ -171,6 +171,13 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);
 
+-- 포털 전역 설정 (예: report_email = 자동 메일을 받을 주소). 환경변수보다 우선한다.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key        TEXT PRIMARY KEY,                       -- 설정 이름 (예: report_email)
+  value      TEXT NOT NULL,                          -- 설정 값
+  updated_at TEXT NOT NULL                           -- 마지막 변경 시각(ISO)
+);
+
 CREATE TABLE IF NOT EXISTS live_comments (
   id           ${ID},
   author_id    INTEGER NOT NULL,                     -- 작성자 users.id
@@ -353,7 +360,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['attachment_blobs', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -782,6 +789,24 @@ async function deleteIssue(id) {
   return (await run('DELETE FROM issues WHERE id = ?', [id])).changes;
 }
 
+/* -------------------------------------------------------------- app settings */
+
+// key 에 해당하는 설정을 읽는다. 없으면 null.
+async function getSetting(key) {
+  const r = await get('SELECT key, value, updated_at FROM app_settings WHERE key = ?', [String(key)]);
+  return r ? { key: r.key, value: r.value, updatedAt: r.updated_at } : null;
+}
+// 설정을 저장한다(있으면 덮어쓰기). SQLite·PostgreSQL 공통 UPSERT.
+async function setSetting(key, value, nowIso) {
+  const now = nowIso || new Date().toISOString();
+  const k = String(key);
+  const v = String(value);
+  await run(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [k, v, now]);
+  return { key: k, value: v, updatedAt: now };
+}
+
 /* --------------------------------------------------------------- audit logs */
 
 async function insertAudit(a) {
@@ -815,5 +840,6 @@ module.exports = {
   listLiveComments, listLiveCommentsAfter, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
   listInspections, getInspection, insertInspection, deleteInspection,
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue,
+  getSetting, setSetting,
   insertAudit, listAudit, countAuditByAction
 };

@@ -127,6 +127,13 @@ function startServer(env, logFile) {
     body: JSON.stringify({ kind: 'notice', cat: '운영', title: '[PG검증] 재시작 후에도 남는 글', body: '서버를 껐다 켜도 보여야 합니다.' })
   })).json();
   const pid = created.post && created.post.id;
+  const putMail = await fetch(BASE + '/api/mail/recipient', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: cookies },
+    body: JSON.stringify({ email: 'pg-report@example.com' })
+  });
+  const putMailJ = await putMail.json().catch(() => ({}));
+  if (putMail.status === 200 && putMailJ.to === 'pg-report@example.com' && putMailJ.toSource === 'db') ok('4-0', `PostgreSQL app_settings 에 수신 주소 저장 → ${putMailJ.to}`);
+  else bad('4-0', `수신 주소 저장 실패 status=${putMail.status} ${JSON.stringify(putMailJ)}`);
   server.kill('SIGTERM');
   await sleep(1200);
   server = startServer(baseEnv, logFile);
@@ -142,6 +149,9 @@ function startServer(env, logFile) {
     const dl2 = await fetch(`${BASE}/api/attachments/${up.attachment.id}/download`, { headers: { Cookie: c2 } });
     if (dl2.status === 200 && (await dl2.text()) === sample) ok('4-2', '재시작 후 첨부 다운로드 유지');
     else bad('4-2', '재시작 후 첨부 다운로드 실패 ' + dl2.status);
+    const stAfterRestart = await (await fetch(BASE + '/api/mail/status', { headers: { Cookie: c2 } })).json();
+    if (stAfterRestart.to === 'pg-report@example.com' && stAfterRestart.toSource === 'db') ok('4-3', '재시작 후에도 저장된 수신 주소 유지(toSource=db)');
+    else bad('4-3', `재시작 후 수신 주소 다름: to=${stAfterRestart.to} source=${stAfterRestart.toSource}`);
   }
   server.kill('SIGTERM');
   await sleep(800);
@@ -156,6 +166,9 @@ function startServer(env, logFile) {
   const uc = await db2.query('select count(*) n from users');
   if (Number(pc.rows[0].n) >= 53 && Number(uc.rows[0].n) === 7) ok('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
   else bad('5-1', `다시 연 DB: 게시글 ${pc.rows[0].n} · 계정 ${uc.rows[0].n}`);
+  const sc = await db2.query("select value from app_settings where key = 'report_email'");
+  if (sc.rows[0] && sc.rows[0].value === 'pg-report@example.com') ok('5-2', '다시 연 DB 의 app_settings.report_email 유지');
+  else bad('5-2', 'app_settings 값 없음/다름: ' + JSON.stringify(sc.rows));
   await db2.close();
 
   console.log('\n=== 6. 이미 시드된 DB(운영 Neon 모사): 테이블 자동 생성 + 없는 테스트 계정만 보충 ===');
@@ -165,6 +178,7 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS live_comments');
   await dbLegacy.query('DROP TABLE IF EXISTS patrol_inspections');
   await dbLegacy.query('DROP TABLE IF EXISTS issues');
+  await dbLegacy.query('DROP TABLE IF EXISTS app_settings');
   await dbLegacy.query("DELETE FROM users WHERE login_id IN ('test.phone','test.pc','test.wife')");
   const beforePosts = Number((await dbLegacy.query('select count(*) n from posts')).rows[0].n);
   const beforeUsers = Number((await dbLegacy.query('select count(*) n from users')).rows[0].n);
@@ -178,8 +192,8 @@ function startServer(env, logFile) {
   let legacyServer = startServer(legacyEnv, logFile);
   if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
   else {
-    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss");
-    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st");
+    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
     const u2 = await dbLegacy.query('select count(*) n from users');
     const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");
@@ -206,6 +220,16 @@ function startServer(env, logFile) {
     if (lc.status === 201 && lj.comment && lj2.comments && lj2.comments.some(c => c.id === lj.comment.id && c.deviceLabel === '모바일 · Android'))
       ok('6-5', '보충된 DB에서 실시간 댓글 작성·조회 201/200');
     else bad('6-5', `실시간 댓글 실패 status=${lc.status}/${lc2.status}`);
+    const stBefore = await (await fetch(BASE2 + '/api/mail/status', { headers: { Cookie: ck } })).json();
+    const putLegacy = await fetch(BASE2 + '/api/mail/recipient', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ email: 'legacy-pg@example.com' })
+    });
+    const putLegacyJ = await putLegacy.json().catch(() => ({}));
+    const stAfterLegacy = await (await fetch(BASE2 + '/api/mail/status', { headers: { Cookie: ck } })).json();
+    if (putLegacy.status === 200 && putLegacyJ.to === 'legacy-pg@example.com' && stAfterLegacy.to === 'legacy-pg@example.com' && stAfterLegacy.toSource === 'db' && stBefore.toSource !== 'db')
+      ok('6-6', '레거시 DB 에서도 app_settings 자동 생성 + 수신 주소 저장·조회 200');
+    else bad('6-6', `레거시 DB 수신 주소 실패: put=${putLegacy.status} before=${stBefore.to}/${stBefore.toSource} after=${stAfterLegacy.to}/${stAfterLegacy.toSource}`);
   }
   legacyServer.kill('SIGTERM');
   await sleep(800);

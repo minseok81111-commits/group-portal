@@ -283,7 +283,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
 /* ==========================================================
    메일 자동 발송 설정 상태 (GET /api/mail/status)
    ========================================================== */
-const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", loading: false };
+const MAIL = { loaded: false, configured: false, provider: null, providerLabel: "", from: "", to: "", toSource: "", fallbackTo: "", defaultReportEmail: "minseok1004.song@humantss.com", loading: false };
 async function loadMailStatus(force) {
   if (MAIL.loaded && !force) return MAIL;
   if (MAIL.loading) return MAIL;
@@ -296,6 +296,9 @@ async function loadMailStatus(force) {
     MAIL.providerLabel = d.providerLabel || "";
     MAIL.from = d.from || "";
     MAIL.to = d.to || "";
+    MAIL.toSource = d.toSource || "";
+    MAIL.defaultReportEmail = d.defaultReportEmail || "minseok1004.song@humantss.com";
+    MAIL.fallbackTo = d.fallbackTo || d.defaultReportEmail || "minseok1004.song@humantss.com";
     MAIL.envKeys = d.envKeys || {};
   } catch (e) {
     MAIL.loaded = false;
@@ -304,10 +307,13 @@ async function loadMailStatus(force) {
   }
   return MAIL;
 }
+function mailCurrentTo() {
+  return MAIL.to || MAIL.fallbackTo || MAIL.defaultReportEmail || "minseok1004.song@humantss.com";
+}
 function mailToggleHtml(inputId = "inspMail") {
   return `<label class="mail-toggle">
       <span class="check"><input type="checkbox" id="${esc(inputId)}" checked><span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3" fill="none"/></svg></span><span class="mt-ic">📧</span> 메일로도 전송</span>
-      <span class="mt-to">${esc(MAIL.to || "minseok1004.song@humantss.com")}</span>
+      <span class="mt-to" title="현재 받는 이메일 주소">받는 곳: ${esc(mailCurrentTo())}</span>
     </label>`;
 }
 function mailResultToast(res, savedMsg) {

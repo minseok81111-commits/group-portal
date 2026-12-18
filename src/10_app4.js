@@ -342,6 +342,7 @@ document.addEventListener("submit", function (e) {
   if (t.id === "liveForm") { e.preventDefault(); sendLiveComment(); return; }
   if (t.id === "inspForm") { e.preventDefault(); onInspectionSubmit(); return; }
   if (t.id === "issueForm") { e.preventDefault(); onIssueSubmit(); return; }
+  if (t.id === "mailToForm") { e.preventDefault(); onMailRecipientSave(); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -1118,13 +1119,28 @@ function mailCardHtml() {
   const configured = MAIL.configured;
   const stateTxt = !MAIL.loaded ? "확인 중…" : configured ? "연결됨" : "미설정";
   const stateCls = !MAIL.loaded ? "neutral" : configured ? "ok" : "warn";
+  const currentTo = mailCurrentTo();
+  const hint = !MAIL.loaded ? "받는 주소를 불러오는 중…"
+    : MAIL.toSource === "db" ? "포털에서 직접 바꾼 주소로 발송합니다. 비우면 안 되고, 받을 수 있는 이메일 주소여야 합니다."
+      : `아직 포털에서 바꾸지 않아 기본 주소(${MAIL.fallbackTo || MAIL.defaultReportEmail})로 발송합니다.`;
   return `<div class="card me-card" style="margin-top:12px">
     <div class="card-h">${icon("mail", "sm")}<h3>사진·내용 자동 메일 발송</h3><span class="more">${badge(stateTxt, stateCls, true)}</span></div>
     <div class="card-b me-rows">
       <div class="me-row"><span>발송 상태</span><b>${esc(!MAIL.loaded ? "확인 중…" : configured ? "연결됨 · 바로 발송됩니다" : "미설정 · 기록만 저장됩니다")}</b></div>
       <div class="me-row"><span>발송 방식</span><b>${esc("HTTPS 메일 API" + (MAIL.providerLabel ? " · " + MAIL.providerLabel : ""))}</b></div>
       <div class="me-row"><span>보내는 주소</span><b>${esc(MAIL.from || "-")}</b></div>
-      <div class="me-row"><span>받는 주소</span><b>${esc(MAIL.to || "minseok1004.song@humantss.com")}</b></div>
+      <div class="me-row"><span>받는 주소</span><b id="mailToNow">${esc(currentTo)}</b></div>
+    </div>
+    <div class="card-b mail-edit">
+      <form id="mailToForm" class="mail-to-form" autocomplete="off" novalidate>
+        <label for="mailToInput">받는 이메일 주소 변경</label>
+        <div class="mail-to-row">
+          <input class="input" id="mailToInput" type="email" inputmode="email" maxlength="254" placeholder="예: soft8111@naver.com" value="${esc(MAIL.loaded ? currentTo : "")}">
+          <button class="btn solid sm" id="mailToBtn" type="submit">저장</button>
+        </div>
+        <div class="mail-to-hint" id="mailToHint">${esc(hint)}</div>
+        <div class="form-msg" id="mailToMsg"></div>
+      </form>
     </div>
     ${configured ? "" : `<div class="card-b" style="padding-top:0"><div class="mail-warn">
       <b>아직 메일이 켜지지 않았습니다.</b> 점검·이슈 기록은 그대로 저장되고, 메일만 나가지 않습니다. Render 대시보드 → Environment 에서 <code>BREVO_API_KEY</code> 와 <code>MAIL_FROM</code> 을 넣으면 바로 켜집니다. (무료 하루 300통)
@@ -1133,6 +1149,27 @@ function mailCardHtml() {
       <button class="btn ghost" type="button" data-act="mailTest" id="mailTestBtn">${icon("mail", "sm")}테스트 메일 보내기</button>
     </div>
   </div>`;
+}
+async function onMailRecipientSave() {
+  const input = $("#mailToInput"), btn = $("#mailToBtn"), msg = $("#mailToMsg");
+  const email = ((input && input.value) || "").trim();
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!email) return showErr("받는 이메일 주소를 입력해 주세요.");
+  if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[A-Za-z]{2,}$/.test(email)) return showErr("이메일 주소 형식이 올바르지 않습니다. 예: name@example.com");
+  if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+  try {
+    const res = await api("/api/mail/recipient", { method: "PUT", body: { email } });
+    MAIL.to = res.to || email;
+    MAIL.toSource = res.toSource || "db";
+    await loadMailStatus(true);
+    toast(res.message || `받는 이메일 주소를 ${email} 로 저장했습니다`, "check");
+    const { segs } = parseHash();
+    if (segs[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
+  } catch (err) {
+    showErr(err.message || "받는 이메일 주소를 저장하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.textContent = "저장"; }
+  }
 }
 function pageMe() {
   const u = AUTH.user || {};
@@ -1195,7 +1232,13 @@ function hydrate(segs) {
   if (!first) { startLive(); startWeather(); }
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
-  if ((first === "patrol" || first === "issues") && !MAIL.loaded) loadMailStatus().catch(() => {});
+  if ((first === "patrol" || first === "issues") && !MAIL.loaded) {
+    loadMailStatus().then(() => {
+      const { segs: s2 } = parseHash();
+      if (s2[0] !== first) return;
+      document.querySelectorAll(".mail-toggle .mt-to").forEach(el => { el.textContent = "받는 곳: " + mailCurrentTo(); });
+    }).catch(() => {});
+  }
   if (first === "me") loadMailStatus(true).then(() => {
     const { segs: s2 } = parseHash();
     if (s2[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }

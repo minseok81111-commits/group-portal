@@ -15,7 +15,9 @@
      BREVO_API_KEY        Brevo API 키 (있으면 Brevo 우선)
      RESEND_API_KEY       Resend API 키 (Brevo 키가 없을 때 사용)
      MAIL_FROM            보내는 사람 주소 (Brevo 에서 '인증'한 주소여야 발송됨)
-     DEFAULT_REPORT_EMAIL 받는 사람 (기본 minseok1004.song@humantss.com)
+     DEFAULT_REPORT_EMAIL 받는 사람 기본값 (기본 minseok1004.song@humantss.com)
+                          ※ 포털 #/me 에서 받는 주소를 바꾸면 DB(app_settings.report_email)의
+                            값이 환경변수보다 우선한다. (server.js 가 to 로 넘겨준다)
      MAIL_MAX_ATTACH_MB   한 통에 첨부할 원본 사진 총 용량 상한 (기본 6MB)
 
    키가 없으면 발송하지 않고 status:'skipped_not_configured' 를 돌려줍니다.
@@ -52,11 +54,22 @@ function parseAddress(raw) {
   return { name: '', email: s };
 }
 
-function config() {
+// 환경변수 DEFAULT_REPORT_EMAIL → 없으면 기본 주소. (DB 설정이 없을 때의 fallback)
+function fallbackReportEmail() {
+  return envTrim('DEFAULT_REPORT_EMAIL') || DEFAULT_REPORT_EMAIL;
+}
+
+// 받는 주소 형식 검사 (공백·따옴표·꺾쇠 등 머리글자 깨뜨릴 문자 금지)
+function isValidEmail(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  return s.length > 0 && s.length <= 254 && EMAIL_RE.test(s);
+}
+
+function config(toOverride) {
   const brevoKey = envTrim('BREVO_API_KEY');
   const resendKey = envTrim('RESEND_API_KEY');
   const provider = brevoKey ? 'brevo' : (resendKey ? 'resend' : null);
-  const to = envTrim('DEFAULT_REPORT_EMAIL') || DEFAULT_REPORT_EMAIL;
+  const to = String(toOverride == null ? '' : toOverride).trim() || fallbackReportEmail();
   const rawFrom = envTrim('MAIL_FROM');
   // Brevo 는 '인증한 주소'면 개인·회사 메일 모두 발신자로 쓸 수 있어서
   // MAIL_FROM 이 없으면 받는 주소를 그대로 발신자 기본값으로 둔다.
@@ -77,8 +90,12 @@ function config() {
 }
 
 // 화면(#/me)에 보여 줄 현재 설정 상태 (키 값 자체는 절대 내보내지 않는다)
-function status() {
-  const c = config();
+//   to      : 지금 실제로 메일을 받는 주소 (DB 설정 → 환경변수 → 기본값 순)
+//   toSource: 'db'(포털에서 바꾼 주소) | 'env'(DEFAULT_REPORT_EMAIL) | 'default'
+function status(toOverride, toSource) {
+  const c = config(toOverride);
+  const source = toSource || (String(toOverride == null ? '' : toOverride).trim()
+    ? 'db' : (envTrim('DEFAULT_REPORT_EMAIL') ? 'env' : 'default'));
   return {
     ok: true,
     configured: !!c.provider,
@@ -89,7 +106,10 @@ function status() {
     fromName: c.fromName,
     fromIsDefault: c.fromIsDefault,
     to: c.to,
+    toSource: source,
     defaultReportEmail: DEFAULT_REPORT_EMAIL,
+    fallbackTo: fallbackReportEmail(),
+    settingKey: 'report_email',
     maxAttachMb: Math.round(c.maxAttachBytes / (1024 * 1024)),
     envKeys: {
       apiKey: c.provider === 'brevo' ? 'BREVO_API_KEY' : c.provider === 'resend' ? 'RESEND_API_KEY' : 'BREVO_API_KEY',
@@ -310,8 +330,8 @@ async function postJson(url, headers, payload) {
  *   status: 'sent' | 'skipped_not_configured' | 'failed'
  */
 async function sendMail(mail) {
-  const c = config();
-  const to = (mail && mail.to) || c.to;
+  const c = config(mail && mail.to);
+  const to = c.to;
   const at = new Date().toISOString();
   const attachmentCount = (mail && mail.attachments ? mail.attachments.length : 0);
   const base = { provider: c.provider, to, at, attachmentCount };
@@ -380,6 +400,8 @@ async function sendMail(mail) {
 module.exports = {
   DEFAULT_REPORT_EMAIL,
   STATUS,
+  fallbackReportEmail,
+  isValidEmail,
   config,
   status,
   sendMail,

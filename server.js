@@ -204,6 +204,23 @@ async function readAttachmentBuffer(a) {
     return null;
   }
 }
+/* 받는 메일 주소: 포털 설정(app_settings.report_email) → DEFAULT_REPORT_EMAIL 환경변수 → 기본 주소 순으로 고른다. */
+const REPORT_EMAIL_KEY = 'report_email';
+async function getReportRecipient() {
+  try {
+    const row = await db.getSetting(REPORT_EMAIL_KEY);
+    const v = row && row.value ? String(row.value).trim() : '';
+    if (v && mailer.isValidEmail(v)) return { to: v, source: 'db', updatedAt: row.updatedAt || null };
+  } catch (e) {
+    console.error('[mail] app_settings 조회 실패:', e && e.message);
+  }
+  const env = process.env.DEFAULT_REPORT_EMAIL == null ? '' : String(process.env.DEFAULT_REPORT_EMAIL).trim();
+  return { to: env || mailer.DEFAULT_REPORT_EMAIL, source: env ? 'env' : 'default', updatedAt: null };
+}
+async function mailStatusPayload() {
+  const r = await getReportRecipient();
+  return mailer.status(r.to, r.source);
+}
 // 응답에 싣는 메일 결과 (키·내부 주소는 노출하지 않는다)
 function mailResultView(r) {
   if (!r) return { mailStatus: mailer.STATUS.SKIPPED_USER_OFF };
@@ -218,6 +235,7 @@ function mailResultView(r) {
 }
 // 저장은 이미 끝난 상태에서 메일만 보낸다. 실패해도 저장 결과는 유지된다.
 async function sendReportMail(req, kind, view, photoIds) {
+  const recipient = await getReportRecipient();
   try {
     const files = [];
     for (const id of photoIds.filter(Boolean)) {
@@ -229,7 +247,8 @@ async function sendReportMail(req, kind, view, photoIds) {
     const mail = kind === 'issue'
       ? mailer.buildIssueMail({ ...view, createdAt: view.createdAt }, prep)
       : mailer.buildInspectionMail({ ...view, createdAt: view.createdAt }, prep);
-    const result = await mailer.sendMail(mail);
+    // 받는 주소는 저장된 포털 설정(app_settings.report_email)을 따른다.
+    const result = await mailer.sendMail({ ...mail, to: recipient.to });
     await audit(req, 'mail.send', `${kind}:${view.id}`, {
       kind, target: result.to, status: result.status, provider: result.provider,
       attachments: result.attachmentCount, dropped: prep.dropped.map(d => d.filename),
@@ -238,7 +257,7 @@ async function sendReportMail(req, kind, view, photoIds) {
     return result;
   } catch (e) {
     console.error('[mail] 발송 준비 실패:', e && e.message);
-    return { status: mailer.STATUS.FAILED, provider: mailer.config().provider, to: mailer.config().to, error: '메일 발송 준비 중 오류가 발생했습니다.', at: nowIso(), attachmentCount: 0 };
+    return { status: mailer.STATUS.FAILED, provider: mailer.config(recipient.to).provider, to: recipient.to, error: '메일 발송 준비 중 오류가 발생했습니다.', at: nowIso(), attachmentCount: 0 };
   }
 }
 function wantsMail(body) {
@@ -946,12 +965,33 @@ app.delete('/api/live-comments/:id', requireAuth, async (req, res) => {
 /* ------------------------------------------------------------------ mail */
 // 현재 메일 발송 설정 상태 — #/me 설정 화면에서 보여 준다. (키 값은 내려보내지 않는다)
 app.get('/api/mail/status', requireAuth, async (req, res) => {
-  res.json(mailer.status());
+  res.json(await mailStatusPayload());
+});
+
+// 받는 이메일 주소 변경 — 로그인한 누구나. app_settings.report_email 에 저장하고 감사로그를 남긴다.
+// 이후 순회점검·이슈 메일과 테스트 메일이 모두 이 주소로 발송된다.
+app.put('/api/mail/recipient', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const raw = body.email !== undefined ? body.email : (body.reportEmail !== undefined ? body.reportEmail : body.to);
+  const email = String(raw == null ? '' : raw).trim();
+  if (!email) return err(res, 400, '받는 이메일 주소를 입력해 주세요.', 'EMPTY_EMAIL');
+  if (email.length > 254 || !mailer.isValidEmail(email)) {
+    return err(res, 400, '이메일 주소 형식이 올바르지 않습니다. 예: name@example.com', 'BAD_EMAIL');
+  }
+  const prev = await getReportRecipient();
+  const saved = await db.setSetting(REPORT_EMAIL_KEY, email, nowIso());
+  await audit(req, 'mail.recipient.update', email, { from: prev.to, fromSource: prev.source, to: email });
+  res.json({
+    ok: true, to: email, toSource: 'db', updatedAt: saved.updatedAt,
+    mail: mailer.status(email, 'db'),
+    message: `받는 이메일 주소를 ${email} 로 저장했습니다.`
+  });
 });
 
 // 테스트 메일 보내기. 미설정이어도 200 으로 "왜 못 보냈는지"를 정직하게 알려 준다.
 app.post('/api/mail/test', requireAuth, async (req, res) => {
-  const st = mailer.status();
+  const recipient = await getReportRecipient();
+  const st = mailer.status(recipient.to, recipient.source);
   const at = nowIso();
   if (!st.configured) {
     const result = {
@@ -967,7 +1007,7 @@ app.post('/api/mail/test', requireAuth, async (req, res) => {
     id: 'test', zone: '설정 확인', content: '이 메일이 보이면 메일 발송 설정이 정상입니다.\n순회점검·이슈 등록 시 사진과 내용이 이 주소로 자동 발송됩니다.',
     authorName: req.user.name || req.user.login_id, deviceLabel: detectDeviceLabel(req.headers['user-agent']), createdAt: at
   }, { attachments: [] });
-  const result = await mailer.sendMail({ ...html, subject: subject + ' · ' + kstDate() });
+  const result = await mailer.sendMail({ ...html, subject: subject + ' · ' + kstDate(), to: st.to });
   await audit(req, 'mail.test', 'setup', {
     status: result.status, provider: result.provider, target: result.to,
     ...(result.error ? { error: String(result.error).slice(0, 300) } : {})

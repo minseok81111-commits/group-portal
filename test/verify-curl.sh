@@ -448,6 +448,46 @@ else
   bad "11-8" "메일 감사로그 부족 ($mail_audit)"
 fi
 
+echo "=== [11B] 받는 이메일 주소 직접 변경(PUT /api/mail/recipient) ==="
+c_mput_unauth=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: application/json" \
+  -d '{"email":"x@example.com"}' "$BASE/api/mail/recipient")
+check "11-9" "401" "$c_mput_unauth" "비로그인 수신 주소 변경 → 401"
+
+c_mput_bad=$(curl -s -o "$WORK/mail_put_bad.json" -w "%{http_code}" -b "$NA" -X PUT -H "Content-Type: application/json" \
+  -d '{"email":"not-an-email"}' "$BASE/api/mail/recipient")
+check "11-10" "400|BAD_EMAIL" "$c_mput_bad|$(jget "$WORK/mail_put_bad.json" "d.get('code','')")" "잘못된 이메일 형식은 400 BAD_EMAIL"
+
+c_mput=$(curl -s -o "$WORK/mail_put.json" -w "%{http_code}" -b "$NA" -X PUT -H "Content-Type: application/json" \
+  -d '{"email":"soft8111@naver.com"}' "$BASE/api/mail/recipient")
+c_mstat2=$(curl -s -o "$WORK/mail_status2.json" -w "%{http_code}" -b "$NB" "$BASE/api/mail/status")
+check "11-11" "200|soft8111@naver.com|db|200|soft8111@naver.com|db" \
+  "$c_mput|$(jget "$WORK/mail_put.json" "d.get('to','')")|$(jget "$WORK/mail_put.json" "d.get('toSource','')")|$c_mstat2|$(jget "$WORK/mail_status2.json" "d.get('to','')")|$(jget "$WORK/mail_status2.json" "d.get('toSource','')")" \
+  "수신 주소 저장 → 다른 세션의 상태 API 에도 새 주소 반영"
+
+c_mtest2=$(curl -s -o "$WORK/mail_test2.json" -w "%{http_code}" -b "$NA" -X POST "$BASE/api/mail/test")
+check "11-12" "200|skipped_not_configured|soft8111@naver.com" \
+  "$c_mtest2|$(jget "$WORK/mail_test2.json" "d['mailStatus']")|$(jget "$WORK/mail_test2.json" "d['mailTo']")" \
+  "테스트 메일 대상도 저장된 새 주소로"
+
+c_minsp_new=$(curl -s -o "$WORK/mail_insp_new.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d '{"zone":"G2 정문","content":"[검증] 바뀐 주소로 순회점검 메일"}' "$BASE/api/patrol-inspections")
+check "11-13" "201|soft8111@naver.com" "$c_minsp_new|$(jget "$WORK/mail_insp_new.json" "d['mailTo']")" "순회점검 메일도 저장된 새 주소 사용"
+
+c_miss2=$(curl -s -o "$WORK/mail_issue2.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" \
+  -d '{"title":"[검증] 바뀐 주소로 이슈","location":"로비·검색대"}' "$BASE/api/issues")
+check "11-14" "201|soft8111@naver.com|open" "$c_miss2|$(jget "$WORK/mail_issue2.json" "d['mailTo']")|$(jget "$WORK/mail_issue2.json" "d['issue']['status']")" \
+  "이슈 메일도 저장된 새 주소 사용"
+
+curl -s -b "$A" "$BASE/api/audit?limit=500" -o "$WORK/audit_mail_put.json"
+mail_put_audit=$(python3 - "$WORK/audit_mail_put.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+rows=[x for x in d.get('logs',[]) if x.get('action')=='mail.recipient.update']
+print('yes' if rows and rows[0].get('target')=='soft8111@naver.com' and rows[0].get('login_id')=='test.phone' else 'no')
+PY
+)
+check "11-15" "yes" "$mail_put_audit" "감사로그 mail.recipient.update 기록(변경자·새 주소)"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]
