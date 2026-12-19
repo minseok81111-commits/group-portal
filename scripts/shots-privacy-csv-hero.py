@@ -101,8 +101,8 @@ def main():
 
         # 라이트 모드
         page.evaluate("localStorage.setItem('htss-theme','light')")
-        page.reload(wait_until="networkidle")
-        page.wait_for_timeout(1200)
+        page.goto(f"{BASE}/#/", wait_until="networkidle")
+        page.wait_for_timeout(1600)
         shot(page, "mobile-home-light")
         page.goto(f"{BASE}/#/patrol", wait_until="networkidle")
         page.wait_for_timeout(1000)
