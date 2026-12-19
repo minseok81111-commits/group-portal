@@ -865,6 +865,127 @@ else
   echo "SKIP | 14-2~14-5 | SQLite 임시 DB 없음 — PostgreSQL 모드는 test/pg-smoke.cjs 2-4 에서 같은 항목을 검증합니다"
 fi
 
+echo "=== [15] 순회점검·이슈 엑셀(CSV) 내려받기 — 관리자 200·일반 403 ==="
+# 15-1 순회점검 CSV — BOM · 파일명 · 컬럼 · KST 일시 · 사진 주소
+c_pcsv=$(curl -s -D "$WORK/pcsv.headers" -o "$WORK/patrol.csv" -w "%{http_code}" -b "$A" "$BASE/api/patrol-inspections.csv")
+pcsv_ct=$(grep -i '^content-type:' "$WORK/pcsv.headers" | tr -d '\r' | grep -c 'text/csv')
+pcsv_disp=$(grep -i '^content-disposition:' "$WORK/pcsv.headers" | tr -d '\r' | grep -c 'attachment; filename="hs2-patrol-inspections.csv"')
+pcsv_chk=$(python3 - "$WORK/patrol.csv" <<'PY'
+import csv,io,re,sys
+raw=open(sys.argv[1],'rb').read()
+bom=raw.startswith(b'\xef\xbb\xbf')
+rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig'))))
+head=rows[0]; body=[r for r in rows[1:] if r]
+head_ok=head==['번호','등록일시','구역','점검내용','작성자','아이디','사번','기기','점검전사진','조치후사진']
+ts=re.compile(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$')
+body_ok=bool(body) and all([len(r)==10 and r[0].isdigit() and ts.match(r[1]) and r[2] and r[4] for r in body])
+print(f"{'bom' if bom else 'nobom'}|{'ok' if head_ok else 'bad'}|{'ok' if body_ok else 'bad'}|{len(body)}")
+PY
+)
+check "15-1" "200|1|1|bom|ok|ok" "$c_pcsv|$pcsv_ct|$pcsv_disp|$(echo "$pcsv_chk" | cut -d'|' -f1-3)" "순회점검 CSV 200 · text/csv · attachment filename · UTF-8 BOM · 컬럼·KST 일시 (행 $(echo "$pcsv_chk" | cut -d'|' -f4))"
+
+# 15-2 이슈 CSV — 전체 · 상태 필터 · 잘못된 상태 400
+c_icsv=$(curl -s -D "$WORK/icsv.headers" -o "$WORK/issues.csv" -w "%{http_code}" -b "$A" "$BASE/api/issues.csv")
+icsv_disp=$(grep -i '^content-disposition:' "$WORK/icsv.headers" | tr -d '\r' | grep -c 'attachment; filename="hs2-issues.csv"')
+icsv_chk=$(python3 - "$WORK/issues.csv" <<'PY'
+import csv,io,re,sys
+raw=open(sys.argv[1],'rb').read()
+bom=raw.startswith(b'\xef\xbb\xbf')
+rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig'))))
+head=rows[0]; body=[r for r in rows[1:] if r]
+head_ok=head==['번호','등록일시','상태','위치','제목','설명','작성자','아이디','사번','사진','조치자','수정일시']
+ts=re.compile(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$')
+body_ok=bool(body) and all(len(r)==12 and r[0].isdigit() and ts.match(r[1]) and r[2] in ('미조치','조치중','조치완료') and ts.match(r[11]) for r in body)
+print(f"{'bom' if bom else 'nobom'}|{'ok' if head_ok else 'bad'}|{'ok' if body_ok else 'bad'}|{len(body)}")
+PY
+)
+check "15-2" "200|1|bom|ok|ok" "$c_icsv|$icsv_disp|$(echo "$icsv_chk" | cut -d'|' -f1-3)" "이슈 CSV 200 · attachment filename · UTF-8 BOM · 컬럼·상태·KST 일시 (행 $(echo "$icsv_chk" | cut -d'|' -f4))"
+curl -s -o "$WORK/issues_open.csv" -b "$A" "$BASE/api/issues.csv?status=open"
+curl -s -o "$WORK/issues_doing.csv" -b "$A" "$BASE/api/issues.csv?status=doing"
+open_chk=$(python3 - "$WORK/issues_open.csv" "$WORK/issues_doing.csv" <<'PY'
+import csv,io,sys
+def rows(p):
+    r=list(csv.reader(io.StringIO(open(p,'rb').read().decode('utf-8-sig'))))
+    return [x for x in r[1:] if x]
+o,d=rows(sys.argv[1]),rows(sys.argv[2])
+ok=all(x[2]=='미조치' for x in o) and all(x[2]=='조치중' for x in d)
+print(('ok' if ok else 'bad')+f"|{len(o)}|{len(d)}")
+PY
+)
+c_badst=$(curl -s -o "$WORK/issues_badst.json" -w "%{http_code}" -b "$A" "$BASE/api/issues.csv?status=zzz")
+check "15-3" "ok|400|BAD_STATUS" "$(echo "$open_chk" | cut -d'|' -f1)|$c_badst|$(jget "$WORK/issues_badst.json" "d.get('code','')")" "이슈 CSV 상태 필터(status=open $(echo "$open_chk" | cut -d'|' -f2)행 · doing $(echo "$open_chk" | cut -d'|' -f3)행) · 잘못된 상태 400 BAD_STATUS"
+
+# 15-4 일반 계정은 CSV 를 받을 수 없다 (403)
+c_pcsv_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/patrol-inspections.csv")
+c_icsv_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/issues.csv")
+c_pcsv_anon=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/patrol-inspections.csv")
+check "15-4" "403|403|401" "$c_pcsv_user|$c_icsv_user|$c_pcsv_anon" "일반 계정 순회·이슈 CSV 403 · 로그인 없이 401"
+
+# 15-5 감사로그(bpatrol.export·issue.export) → 활동 이력 표시 이름
+curl -s -o "$WORK/act_export.json" -b "$A" "$BASE/api/admin/activity?limit=200"
+exp_chk=$(python3 - "$WORK/act_export.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+logs=d.get('logs',[])
+pe=[l for l in logs if l.get('action')=='patrol.export']
+ie=[l for l in logs if l.get('action')=='issue.export']
+ok=bool(pe) and bool(ie) and pe[0].get('actionLabel')=='순회점검 엑셀 받기' and ie[0].get('actionLabel')=='이슈 엑셀 받기' and pe[0].get('category')=='patrol' and ie[0].get('category')=='issue'
+print(('ok' if ok else 'bad')+f"|{len(pe)}|{len(ie)}|{pe[0].get('detailText','') if pe else ''}")
+PY
+)
+check "15-5" "ok" "$(echo "$exp_chk" | cut -d'|' -f1)" "감사로그 patrol.export·issue.export (각 $(echo "$exp_chk" | cut -d'|' -f2)/$(echo "$exp_chk" | cut -d'|' -f3)건 · 상세 '$(echo "$exp_chk" | cut -d'|' -f4)')"
+
+echo "=== [16] 첫 로그인 개인정보 수집·이용 동의 ==="
+PJ="$WORK/privacy.jar"; rm -f "$PJ"
+c_plogin=$(curl -s -o "$WORK/privacy_login.json" -w "%{http_code}" -c "$PJ" -H "Content-Type: application/json" \
+  -d '{"id":"test.wife","pw":"Tss-wife-2026!","keep":false}' "$BASE/api/login")
+pl_agreed=$(jget "$WORK/privacy_login.json" "d['user']['privacyAgreed']")
+pl_at=$(jget "$WORK/privacy_login.json" "d['user']['privacyAgreedAt']")
+check "16-1" "200|false|null" "$c_plogin|$pl_agreed|$pl_at" "첫 로그인 응답 user.privacyAgreed=false · privacyAgreedAt=null"
+
+c_me_pr=$(curl -s -o "$WORK/privacy_me.json" -w "%{http_code}" -b "$PJ" "$BASE/api/me")
+check "16-2" "200|false" "$c_me_pr|$(jget "$WORK/privacy_me.json" "d['user']['privacyAgreed']")" "GET /api/me 도 privacyAgreed=false"
+
+c_pr_no=$(curl -s -o "$WORK/privacy_no.json" -w "%{http_code}" -b "$PJ" -H "Content-Type: application/json" \
+  -d '{"agreed":false}' "$BASE/api/me/privacy-agree")
+check "16-3" "400|NOT_AGREED" "$c_pr_no|$(jget "$WORK/privacy_no.json" "d.get('code','')")" "agreed=false 거부 400 NOT_AGREED"
+
+c_pr_yes=$(curl -s -o "$WORK/privacy_yes.json" -w "%{http_code}" -b "$PJ" -H "Content-Type: application/json" \
+  -d '{"agreed":true}' "$BASE/api/me/privacy-agree")
+pr_agreed=$(jget "$WORK/privacy_yes.json" "d['user']['privacyAgreed']")
+pr_at=$(jget "$WORK/privacy_yes.json" "d['user']['privacyAgreedAt']")
+pr_at_ok=$(python3 -c "import sys,re; print('ok' if re.match(r'^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:', sys.argv[1] or '') else 'bad')" "$pr_at")
+check "16-4" "200|true|ok" "$c_pr_yes|$pr_agreed|$pr_at_ok" "동의 저장 200 · privacyAgreed=true · 시각=${pr_at}"
+
+c_me_after=$(curl -s -o "$WORK/privacy_me2.json" -w "%{http_code}" -b "$PJ" "$BASE/api/me")
+check "16-5" "200|true" "$c_me_after|$(jget "$WORK/privacy_me2.json" "d['user']['privacyAgreed']")" "동의 후 GET /api/me privacyAgreed=true"
+
+rm -f "$WORK/privacy2.jar"
+c_plogin2=$(curl -s -o "$WORK/privacy_login2.json" -w "%{http_code}" -c "$WORK/privacy2.jar" -H "Content-Type: application/json" \
+  -d '{"id":"test.wife","pw":"Tss-wife-2026!","keep":false}' "$BASE/api/login")
+check "16-6" "200|true" "$c_plogin2|$(jget "$WORK/privacy_login2.json" "d['user']['privacyAgreed']")" "다시 로그인해도 동의 상태 유지(true)"
+
+if [ -n "${AUDIT_DB:-}" ] && [ -f "$AUDIT_DB" ]; then
+  pr_db=$(${NODE_BIN:-node} -e "const D=require('$HERE/../node_modules/better-sqlite3'); const db=new D(process.argv[1],{readonly:true});
+const u=db.prepare(\"select privacy_agreed_at from users where login_id='test.wife'\").get();
+const a=db.prepare(\"select count(*) n from audit_logs where action='auth.privacy_agree'\").get();
+console.log((u && u.privacy_agreed_at ? 'set' : 'null')+'|'+a.n)" "$AUDIT_DB" 2>/dev/null || echo "|0")
+  check "16-7" "set" "$(echo "$pr_db" | cut -d'|' -f1)" "DB users.privacy_agreed_at 저장 · audit_logs auth.privacy_agree $(echo "$pr_db" | cut -d'|' -f2)건"
+else
+  echo "SKIP | 16-7 | SQLite 임시 DB 없음 — PostgreSQL 모드는 test/pg-smoke.cjs 에서 같은 항목을 검증합니다"
+fi
+
+curl -s -o "$WORK/act_privacy.json" -b "$A" "$BASE/api/admin/activity?category=auth&limit=200"
+pr_act=$(python3 - "$WORK/act_privacy.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+v=[l for l in d.get('logs',[]) if l.get('action')=='auth.privacy_agree']
+labels=sorted({l.get('actionLabel') or '' for l in v})
+print(('ok' if v and labels==['개인정보 동의'] else 'bad')+f"|{len(v)}|{(','.join(labels) or '-')}")
+PY
+)
+check "16-8" "ok" "$(echo "$pr_act" | cut -d'|' -f1)" "활동 이력(auth)에 auth.privacy_agree $(echo "$pr_act" | cut -d'|' -f2)건 · 표시 '$(echo "$pr_act" | cut -d'|' -f3)'"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

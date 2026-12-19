@@ -228,7 +228,7 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS issues');
   await dbLegacy.query('DROP TABLE IF EXISTS app_settings');
   // 구버전 스키마 모사: 계정 관리용 새 컬럼이 없던 배포 당시 users 테이블로 되돌린다.
-  for (const col of ['part', 'shift', 'active', 'must_change_password', 'updated_at']) {
+  for (const col of ['part', 'shift', 'active', 'must_change_password', 'privacy_agreed_at', 'updated_at']) {
     await dbLegacy.query(`ALTER TABLE users DROP COLUMN IF EXISTS ${col}`);
   }
   // 시드 4개(최초 데모 계정)만 남기고 테스트 계정·검증용 계정을 모두 지워 배포 당시 상태를 만든다.
@@ -248,9 +248,9 @@ function startServer(env, logFile) {
     const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st");
     if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
-    const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','updated_at')");
+    const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','privacy_agreed_at','updated_at')");
     const colNames = colsRes.rows.map(r => r.column_name).sort().join(',');
-    if (colNames === 'active,must_change_password,part,shift,updated_at') ok('6-1b', '구버전 users 테이블에 계정 관리 컬럼 5개 무중단 자동 추가(part·shift·active·must_change_password·updated_at)');
+    if (colNames === 'active,must_change_password,part,privacy_agreed_at,shift,updated_at') ok('6-1b', '구버전 users 테이블에 계정 관리·개인정보 동의 컬럼 6개 무중단 자동 추가(part·shift·active·must_change_password·privacy_agreed_at·updated_at)');
     else bad('6-1b', 'users 새 컬럼 마이그레이션 실패: ' + colNames);
     const u2 = await dbLegacy.query('select count(*) n from users');
     const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");

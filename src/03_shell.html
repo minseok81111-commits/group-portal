@@ -78,7 +78,7 @@
   <div class="login-wrap">
     <div class="login-card">
       <div class="login-hero">
-        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="images/hero-3d-team.webp,images/hero-3d-couple.webp,images/hero-3d-scanner.webp">
+        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="images/hero-3d-team.webp,images/hero-3d-couple.webp,images/hero-3d-scanner.webp,images/hero-3d-lobby-portrait.webp">
           <img class="login-bg-blur" id="loginBgBlur" src="images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async">
           <img class="login-bg-img" id="loginPhoto" src="images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='assets/hero-team.svg'">
         </div>
@@ -135,6 +135,39 @@
           <span>사내 계정 전용 · 서버 버전</span>
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 첫 로그인 · 개인정보 수집·이용 동의 게이트 ================= -->
+<section class="priv-gate" id="privGate" hidden>
+  <div class="pg-wrap">
+    <div class="pg-card" role="dialog" aria-modal="true" aria-labelledby="pgTitle">
+      <div class="pg-head">
+        <span class="pg-mark" aria-hidden="true">
+          <svg class="ic"><use href="#i-shieldc"/></svg>
+        </span>
+        <div class="pg-eyebrow">HUMAN TSS · HS2 사업팀</div>
+        <h1 class="pg-title" id="pgTitle">개인정보 수집·이용 동의</h1>
+        <p class="pg-lead">시설보안 포털을 처음 여섯습니다. 아래 내용을 확인하고 동의해 주세요.</p>
+      </div>
+      <div class="pg-body">
+        <dl class="pg-rows">
+          <div class="pg-row"><dt>수집 항목</dt><dd>사번 · 이름 · 소속 · 접속 및 활동 기록</dd></div>
+          <div class="pg-row"><dt>이용 목적</dt><dd>시설보안 현장 운영 및 안전관리</dd></div>
+          <div class="pg-row"><dt>보유 기간</dt><dd>퇴사·계정 비활성화 후 사내 규정에 따름</dd></div>
+        </dl>
+        <p class="pg-note">수집한 정보는 위 목적 외로 사용하지 않습니다. 동의를 거부할 수 있으나, 동의하지 않으면 포털을 이용할 수 없습니다.</p>
+        <label class="check pg-check" for="pgAgree">
+          <input type="checkbox" id="pgAgree">
+          <span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.6 4.6L19 7"/></svg></span>
+          <span class="pg-check-t">위 개인정보 수집·이용에 동의합니다</span>
+        </label>
+        <div class="pg-msg" id="pgMsg" role="alert"></div>
+        <button class="btn solid pg-go" id="pgGo" type="button" disabled>동의하고 계속하기</button>
+        <button class="pg-later" type="button" data-act="logout">동의하지 않고 로그아웃</button>
+      </div>
+      <div class="pg-foot"><span id="pgWho">-</span><span>© 2026 휴먼TSS 시설보안그룹</span></div>
     </div>
   </div>
 </section>

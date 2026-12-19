@@ -510,6 +510,13 @@ document.addEventListener("keydown", function (e) {
   });
 })();
 
+/* ---------- 개인정보 동의 게이트 (체크 → 버튼 활성화 → 동의 저장) ---------- */
+(function bindPrivacyGate() {
+  const cb = $("#pgAgree"), btn = $("#pgGo");
+  if (cb && btn) cb.addEventListener("change", () => { btn.disabled = !cb.checked; });
+  if (btn) btn.addEventListener("click", () => { onPrivacyAgree(); });
+})();
+
 /* ---------- 글쓰기 / 수정 저장 ---------- */
 async function onComposeSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();
@@ -892,12 +899,29 @@ function menuAccordionHtml() {
   </div>`;
 }
 const HOME_HERO_SLIDES = [
-  { src: "images/hero-3d-team.webp", alt: "휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" },
-  { src: "images/hero-3d-couple.webp", alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
-  { src: "images/hero-3d-scanner.webp", alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" }
+  { src: "images/hero-3d-team.webp", mobile: "images/hero-3d-team-portrait.webp", focus: "50% 22%",
+    alt: "휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" },
+  { src: "images/hero-3d-couple.webp", mobile: "images/hero-3d-couple-portrait.webp", focus: "53% 22%",
+    alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
+  { src: "images/hero-3d-scanner.webp", mobile: "images/hero-3d-scanner-portrait.webp", focus: "52% 22%",
+    alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" },
+  // 세로형(9:16) 실사 — 데스크톱에서도 이 한 장을 cover 로 쓴다(양쪽 초점은 CSS).
+  { src: "images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%",
+    alt: "휴먼TSS 정장 근무자 남녀가 밝은 로비에서 나란히 서 있는 모습" }
 ];
-/* 로그인 히어로 배경: 홈 히어로 실사 3종 중 화면에 들어올 때마다 무작위 1장.
-   직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로). */
+/* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
+   (가로형 16:9 사진을 세로 화면에 cover 로 채우면 양옆 인물이 잘리기 때문) */
+const HERO_MOBILE_MQ = "(max-width: 699px)";
+function isMobileHero() {
+  try { return !!(window.matchMedia && window.matchMedia(HERO_MOBILE_MQ).matches); } catch (e) { return false; }
+}
+function heroSrcFor(s, mobile) {
+  if (!s) return "";
+  return mobile ? (s.mobile || s.src) : s.src;
+}
+/* 로그인 히어로 배경: 홈 히어로 실사 4종 중 화면에 들어올 때마다 무작위 1장.
+   직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로).
+   모바일에서는 세로형 사진으로 바꿔 보여 준다(heroSrcFor). */
 const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);
 let loginBgLast = null;
 let loginBgShown = null;   // 이번 페이지 진입에서 이미 고른 사진(로고인 화면이 여러 번 그려져도 같은 사진 유지)
@@ -915,9 +939,11 @@ function applyLoginBg() {
   const box = $("#loginBg");
   const img = $("#loginPhoto");
   if (!box || !img) return;
-  // 로그인 화면을 열 때(페이지 진입·새로고침·로그아웃 후 재진입) 한 번만 무작위로 고른다.
+  // 로그인 화면을 열 때(진입·새로고침·로그아웃 후 재진입) 한 번만 무작위로 고른다.
   if (!loginBgShown) loginBgShown = pickLoginBg();
-  const src = loginBgShown;
+  const chosen = loginBgShown;
+  const item = HOME_HERO_SLIDES.find(s => s.src === chosen);
+  const src = item ? heroSrcFor(item, isMobileHero()) : chosen;
   if (img.getAttribute("src") === src && box.classList.contains("is-ready")) return;
   box.classList.remove("is-ready");
   img.onload = function () { box.classList.add("is-ready"); };
@@ -946,8 +972,8 @@ function pageHome() {
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
-      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
-        alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}>`).join("\n      ")}
+      ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+        alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
@@ -1059,6 +1085,7 @@ function pagePatrol() {
         <h2 class="ptitle">순회점검·사진</h2>
         <p class="desc">구역을 고르고 점검 내용과 점검 전·후 사진을 남겨 주세요.</p>
       </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="patrolCsvLink" href="/api/patrol-inspections.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
     </div>
     <form class="card form-card" id="inspForm" autocomplete="off" novalidate>
       <div class="fld">
@@ -1175,7 +1202,15 @@ function issuesBodyHtml() {
       ${filtered.length ? filtered.map(issueCardHtml).join("") : `<div class="empty">${icon("checkc")}<b>${ISSUE_FILTER === "all" ? "등록된 이슈가 없습니다" : "이 상태의 이슈가 없습니다"}</b><span>현장에서 발견한 이슈를 위에서 등록해 보세요.</span></div>`}
     </div>`;
 }
-function paintIssues() { const el = $("#issBody"); if (el) el.innerHTML = issuesBodyHtml(); renderNav(); }
+function paintIssues() {
+  const el = $("#issBody"); if (el) el.innerHTML = issuesBodyHtml();
+  const csv = $("#issCsvLink"); if (csv) csv.setAttribute("href", issuesCsvUrl());
+  renderNav();
+}
+// 현재 화면의 상태 필터를 그대로 반영한 엑셀(CSV) 주소 — 관리자만 받는다.
+function issuesCsvUrl() {
+  return ISSUE_FILTER && ISSUE_FILTER !== "all" ? "/api/issues.csv?status=" + encodeURIComponent(ISSUE_FILTER) : "/api/issues.csv";
+}
 function pageIssues() {
   const zones = patrolZones();
   return `<div class="page">
@@ -1185,6 +1220,7 @@ function pageIssues() {
         <h2 class="ptitle">이슈·조치</h2>
         <p class="desc">카드 버튼 한 번으로 미조치 → 조치중 → 조치완료 상태를 바꿉니다.</p>
       </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="issCsvLink" href="${esc(issuesCsvUrl())}" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
     </div>
     <form class="card form-card" id="issueForm" autocomplete="off" novalidate>
       <div class="fc-title">${icon("plus", "sm")}새 이슈 등록</div>

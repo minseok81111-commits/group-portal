@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS users (
   active          INTEGER NOT NULL DEFAULT 1,        -- 1=사용, 0=비활성(퇴사자·사용 중지)
   password_hash   TEXT NOT NULL,                     -- bcrypt 해시만 저장 (평문 저장 금지)
   must_change_password INTEGER NOT NULL DEFAULT 0,   -- 1=초기 비밀번호(사번) 사용 중 → 첫 로그인 후 변경 유도
+  privacy_agreed_at TEXT,                            -- 개인정보 수집·이용 동의 시각(ISO) · NULL=미동의(최초 로그인)
   failed_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until    TEXT,                              -- 비밀번호 5회 오류 시 잠금 해제 시각(ISO)
   member_id       TEXT,                              -- members.id 연결(작성자 표시용)
@@ -282,6 +283,7 @@ async function init(opts = {}) {
    - must_change_password : 초기 비밀번호(사번)로 만든 계정 → 첫 로그인 후 변경 유도
    - active               : 0=비활성(퇴사자·사용 중지). 기존 status('disabled')와 함께 판정
    - part / shift         : 부서·파트·근무조
+   - privacy_agreed_at    : 개인정보 수집·이용 동의 시각(첫 로그인 동의 화면)
    - updated_at           : 마지막 수정 시각
    이미 있는 컬럼은 건드리지 않는다. */
 async function migrateUserColumns(s) {
@@ -290,6 +292,7 @@ async function migrateUserColumns(s) {
     ["shift", "TEXT NOT NULL DEFAULT ''"],
     ["active", 'INTEGER NOT NULL DEFAULT 1'],
     ["must_change_password", 'INTEGER NOT NULL DEFAULT 0'],
+    ["privacy_agreed_at", 'TEXT'],
     ["updated_at", 'TEXT']
   ];
   if (s.kind === 'sqlite') {
@@ -515,6 +518,10 @@ async function updateUserProfile(id, u, nowIso) {
   return (await run('UPDATE users SET name = ?, team = ?, part = ?, shift = ?, position = ?, updated_at = ? WHERE id = ?',
     [u.name, u.team || '', u.part || '', u.shift || '', u.position || '', nowIso, id])).changes;
 }
+// 개인정보 수집·이용 동의 시각을 저장한다(최초 1회 · 다시 동의하면 최신 시각으로 갱신).
+async function setPrivacyAgreed(id, agreedAt) {
+  return (await run('UPDATE users SET privacy_agreed_at = ? WHERE id = ?', [agreedAt, id])).changes;
+}
 async function setUserPassword(id, passwordHash, mustChange, nowIso) {
   return run('UPDATE users SET password_hash = ?, must_change_password = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?',
     [passwordHash, mustChange ? 1 : 0, nowIso, id]);
@@ -542,7 +549,7 @@ async function insertSession(s) {
 }
 async function findSession(token) {
   return get(`
-    SELECT s.token, s.user_id, s.expires_at, u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role, u.status, u.active, u.must_change_password, u.member_id
+    SELECT s.token, s.user_id, s.expires_at, u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role, u.status, u.active, u.must_change_password, u.privacy_agreed_at, u.member_id
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ?
   `, [token]);
@@ -876,6 +883,14 @@ async function insertInspection(i) {
     [i.zone, i.content, i.before_attachment_id, i.after_attachment_id, i.author_id, i.author_name,
       i.author_role, i.device_label, i.created_at]);
 }
+// 엑셀(CSV) 내려받기용 전체 목록 — 작성자 로그인 아이디·사번까지 함께(users LEFT JOIN).
+async function listInspectionsForExport(max = 20000) {
+  const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
+  const rows = await all(`SELECT p.*, u.login_id AS author_login_id, u.sabun AS author_sabun
+    FROM patrol_inspections p LEFT JOIN users u ON u.id = p.author_id
+    ORDER BY p.id DESC LIMIT ?`, [n]);
+  return rows.map(r => ({ ...inspectionRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '' }));
+}
 async function deleteInspection(id) {
   return (await run('DELETE FROM patrol_inspections WHERE id = ?', [id])).changes;
 }
@@ -911,6 +926,16 @@ async function insertIssue(i) {
 async function updateIssueStatus(id, s) {
   return (await run(`UPDATE issues SET status = ?, updated_at = ?, resolved_at = ?, resolved_by = ?, resolved_by_name = ? WHERE id = ?`,
     [s.status, s.updated_at, s.resolved_at ?? null, s.resolved_by ?? null, s.resolved_by_name ?? null, id])).changes;
+}
+// 엑셀(CSV) 내려받기용 목록 — 상태 필터(status 없으면 전체) · 작성자 로그인 아이디·사번 포함.
+async function listIssuesForExport(status, max = 20000) {
+  const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
+  const where = status ? 'WHERE i.status = ?' : '';
+  const params = status ? [status, n] : [n];
+  const rows = await all(`SELECT i.*, u.login_id AS author_login_id, u.sabun AS author_sabun
+    FROM issues i LEFT JOIN users u ON u.id = i.author_id ${where}
+    ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'doing' THEN 1 ELSE 2 END, i.id DESC LIMIT ?`, params);
+  return rows.map(r => ({ ...issueRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '' }));
 }
 async function deleteIssue(id) {
   return (await run('DELETE FROM issues WHERE id = ?', [id])).changes;
@@ -1130,6 +1155,7 @@ module.exports = {
   all, get, run,
   findUserByLoginId, findUserById, insertUser, insertUsersBulk, insertUserIfAbsent, recordLoginFailure, recordLoginSuccess, setUserStatus, countUsers,
   listUsers, usersSummary, updateUserFields, updateUserProfile, setUserPassword, setUserActive, unlockUser, deleteUserSessions, deleteOtherUserSessions,
+  setPrivacyAgreed,
   insertSession, findSession, deleteSession, deleteExpiredSessions,
   listMembers, insertMember,
   listGates, insertGate,
@@ -1140,8 +1166,8 @@ module.exports = {
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
   listLiveComments, listLiveCommentsAfter, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
-  listInspections, getInspection, insertInspection, deleteInspection,
-  listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue,
+  listInspections, getInspection, insertInspection, deleteInspection, listInspectionsForExport,
+  listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue, listIssuesForExport,
   getSetting, setSetting,
   insertAudit, listAudit, countAuditByAction, lastAuthSeenAt,
   adminOverview, adminActivity, adminActivityExport, R2_QUOTA_BYTES, DB_QUOTA_BYTES

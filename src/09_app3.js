@@ -264,6 +264,7 @@ function buildSearchPanel(q) {
 
 /* ---------- 로그인 ---------- */
 function showLogin() {
+  const g = $("#privGate"); if (g) g.hidden = true;
   $("#login").hidden = false;
   $("#app").hidden = true;
   applyLoginBg();
@@ -276,4 +277,43 @@ function updateLoginClock() {
   const c = $("#lgClock"), d = $("#lgDate");
   if (c) c.textContent = `${n.hh}:${n.mm}`;
   if (d) d.textContent = `${n.mo}월 ${n.d}일 ${n.w}요일 · ${CFG.site}`;
+}
+
+/* ---------- 첫 로그인 · 개인정보 수집·이용 동의 게이트 ----------
+   서버의 user.privacyAgreed 가 false(아직 동의 안 함)인 계정은 다른 화면으로 가기 전에
+   이 카드만 보여 준다. 동의하면 POST /api/me/privacy-agree 로 시각을 저장하고,
+   비밀번호 변경이 필요하면 #/me, 아니면 홈(#/)으로 이어진다. */
+function needsPrivacyGate() {
+  return !!(state.authed && AUTH.user && AUTH.user.privacyAgreed === false);
+}
+function showPrivacyGate() {
+  const g = $("#privGate"); if (!g) return;
+  $("#login").hidden = true;
+  $("#app").hidden = true;
+  g.hidden = false;
+  const u = AUTH.user || {};
+  const who = $("#pgWho");
+  if (who) who.textContent = [u.name, u.loginId ? `(${u.loginId})` : "", "· 개인정보 동의 대기"].filter(Boolean).join(" ");
+  const cb = $("#pgAgree"), btn = $("#pgGo"), msg = $("#pgMsg");
+  if (cb) cb.checked = false;
+  if (btn) { btn.disabled = true; btn.classList.remove("loading"); btn.textContent = "동의하고 계속하기"; }
+  if (msg) { msg.textContent = ""; msg.classList.remove("on"); }
+}
+function hidePrivacyGate() { const g = $("#privGate"); if (g) g.hidden = true; }
+async function onPrivacyAgree() {
+  const cb = $("#pgAgree"), btn = $("#pgGo"), msg = $("#pgMsg");
+  if (!cb || !cb.checked) return;
+  if (msg) { msg.textContent = ""; msg.classList.remove("on"); }
+  if (btn) { btn.disabled = true; btn.classList.add("loading"); }
+  try {
+    const res = await api("/api/me/privacy-agree", { method: "POST", body: { agreed: true } });
+    if (res.user) AUTH.user = Object.assign({}, AUTH.user, res.user);
+    hidePrivacyGate();
+    const next = AUTH.user && AUTH.user.mustChangePassword ? "#/me" : "#/";
+    if (location.hash === next) render(); else location.hash = next;
+    toast("개인정보 수집·이용에 동의했습니다", "shieldc");
+  } catch (e) {
+    if (msg) { msg.textContent = e.message || "동의를 저장하지 못했습니다. 다시 시도해 주세요."; msg.classList.add("on"); }
+    if (btn) { btn.disabled = false; btn.classList.remove("loading"); }
+  }
 }

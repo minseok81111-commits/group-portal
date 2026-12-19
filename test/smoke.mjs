@@ -118,6 +118,9 @@ vm.runInContext(`
   applyBootstrap(__fixture);
   SHIFT_CACHE[1] = __week1;
   state.authed = true;
+  // 기존 화면 렌더 검증은 '이미 개인정보 동의를 마친 계정'을 기준으로 한다.
+  // (첫 로그인 동의 게이트는 아래에서 따로 검증한다.)
+  if (AUTH.user) AUTH.user.privacyAgreed = true;
 `, sandbox);
 
 const view = sandbox.document.querySelector("#view");
@@ -256,21 +259,25 @@ location.hash = "#/"; sandbox.render();
 const homeHtml = view.innerHTML;
 check("home view flagged is-home (full-height hero)", view.classList.contains("is-home"));
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
-check("home hero slideshow 3 slides in order (team → couple → scanner)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 3 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp"));
+check("home hero slideshow 4 slides in order (team → couple → scanner → lobby)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 4 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp") && homeHtml.indexOf("hero-3d-scanner.webp") < homeHtml.indexOf("hero-3d-lobby-portrait.webp"));
+// 모바일(390px)은 세로형(9:16) 사진을 <picture><source> 로 내려 줘 위아래 빈 공간 없이 채운다
+const heroPics = homeHtml.match(/<picture><source media="\(max-width: 699px\)" srcset="images\/hero-3d-[a-z-]+\.webp">/g) || [];
+check("home hero 4 slides wrapped in <picture> with mobile portrait source", heroPics.length === 4 && heroPics.some(p => p.includes("hero-3d-team-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-couple-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-scanner-portrait.webp")) && heroPics.some(p => p.includes("srcset=\"images/hero-3d-lobby-portrait.webp\"")));
+check("home hero desktop keeps landscape 16:9 sources", homeHtml.includes('src="images/hero-3d-team.webp"') && homeHtml.includes('src="images/hero-3d-couple.webp"') && homeHtml.includes('src="images/hero-3d-scanner.webp"'));
 check("home hero first slide active, others inactive", /class="home-hero-img hero-slide is-active"[^>]*src="images\/hero-3d-team.webp"/.test(homeHtml.replace(/\n\s*/g, " ")) && (homeHtml.match(/is-active/g) || []).length === 1);
-// 로그인 히어로 배경 — 홈 히어로 실사 3종 중 진입·새로고침마다 무작위 1장
+// 로그인 히어로 배경 — 홈 히어로 실사 4종 중 진입·새로고침마다 무작위 1장
 const lbgPool = vm.runInContext('LOGIN_BG_POOL', sandbox);
-check("login hero bg pool = 3 hero images", lbgPool.length === 3 && lbgPool.includes("images/hero-3d-team.webp") && lbgPool.includes("images/hero-3d-couple.webp") && lbgPool.includes("images/hero-3d-scanner.webp"));
-check("login hero bg markup has pool + single photo img", /id="loginBg"[^>]*data-pool="images\/hero-3d-team\.webp,images\/hero-3d-couple\.webp,images\/hero-3d-scanner\.webp"/.test(html) && /id="loginPhoto"/.test(html));
+check("login hero bg pool = 4 hero images", lbgPool.length === 4 && lbgPool.includes("images/hero-3d-team.webp") && lbgPool.includes("images/hero-3d-couple.webp") && lbgPool.includes("images/hero-3d-scanner.webp") && lbgPool.includes("images/hero-3d-lobby-portrait.webp"));
+check("login hero bg markup has pool + single photo img", /id="loginBg"[^>]*data-pool="images\/hero-3d-team\.webp,images\/hero-3d-couple\.webp,images\/hero-3d-scanner\.webp,images\/hero-3d-lobby-portrait\.webp"/.test(html) && /id="loginPhoto"/.test(html));
 const lbgPicks = vm.runInContext('(function(){ const a = []; for (let i = 0; i < 40; i++) a.push(pickLoginBg()); return a; })()', sandbox);
-check("login hero bg pick is random from pool, never repeats previous", lbgPicks.every((s, i) => lbgPool.includes(s) && (i === 0 || s !== lbgPicks[i - 1])) && new Set(lbgPicks).size === 3);
+check("login hero bg pick is random from pool, never repeats previous", lbgPicks.every((s, i) => lbgPool.includes(s) && (i === 0 || s !== lbgPicks[i - 1])) && new Set(lbgPicks).size === 4);
 vm.runInContext('applyLoginBg()', sandbox);
 const lbgPhoto = sandbox.document.querySelector("#loginPhoto");
 if (lbgPhoto && typeof lbgPhoto.onload === "function") lbgPhoto.onload();
 check("login hero bg applied to photo img + ready fade", lbgPool.includes(lbgPhoto.src) && sandbox.document.querySelector("#loginBg").classList.contains("is-ready"));
 // 홈 히어로 시작 슬라이드도 매번 무작위(직전 시작 슬라이드는 피한다)
-const heroStarts = vm.runInContext('(function(){ const a = []; let p = -1; for (let i = 0; i < 40; i++) { p = pickRandomStart(3, p); a.push(p); } return a; })()', sandbox);
-check("home hero random start covers all 3 and never repeats previous", new Set(heroStarts).size === 3 && heroStarts.every((v, i) => v >= 0 && v < 3 && (i === 0 || v !== heroStarts[i - 1])));
+const heroStarts = vm.runInContext('(function(){ const a = []; let p = -1; for (let i = 0; i < 40; i++) { p = pickRandomStart(4, p); a.push(p); } return a; })()', sandbox);
+check("home hero random start covers all 4 and never repeats previous", new Set(heroStarts).size === 4 && heroStarts.every((v, i) => v >= 0 && v < 4 && (i === 0 || v !== heroStarts[i - 1])));
 check("home hero autoplay timer is cleared on route change", vm.runInContext('state.heroTimer = 123; state.heroFadeTimer = 456; stopHeroSlides(); state.heroTimer === null && state.heroFadeTimer === null', sandbox));
 check("home branding + greeting only (no chips/buttons/numbers)", homeHtml.includes("HUMAN TSS · HS2 사업팀") && homeHtml.includes("님</h2>") && !homeHtml.includes("hero-actions") && !homeHtml.includes("hero-meta") && !homeHtml.includes("hero-lead") && !homeHtml.includes("hh-meta"));
 check("home has exactly one section (hero) and nothing after it", (homeHtml.match(/<section/g) || []).length === 1 && homeHtml.replace(/[\s\S]*<\/section>/, "").trim() === "</div>");
@@ -320,6 +327,16 @@ check("patrol mail toggle shows recipient (admin sees full address)", view.inner
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/patrol"; render();', sandbox);
 check("patrol mail toggle masks recipient for staff", view.innerHTML.includes("받는 곳: min***@humantss.com") && !view.innerHTML.includes("minseok1004.song@humantss.com"));
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/patrol"; render();', sandbox);
+// 엑셀(CSV) 받기 — 관리자에게만 피드 헤더에 버튼, 일반 계정에는 미노출
+check("patrol CSV button for admin", view.innerHTML.includes('id="patrolCsvLink"') && view.innerHTML.includes('href="/api/patrol-inspections.csv"') && view.innerHTML.includes("엑셀(CSV) 받기"));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/patrol"; render();', sandbox);
+check("patrol CSV button hidden for staff", !view.innerHTML.includes('patrolCsvLink') && !view.innerHTML.includes("/api/patrol-inspections.csv"));
+vm.runInContext('AUTH.user.role = "superadmin"; ISSUE_FILTER = "open"; location.hash = "#/issues"; render();', sandbox);
+check("issues CSV button for admin follows status filter", view.innerHTML.includes('id="issCsvLink"') && view.innerHTML.includes('/api/issues.csv?status=open') && view.innerHTML.includes("엑셀(CSV) 받기"));
+check("issues CSV url helper (all → no query)", vm.runInContext('ISSUE_FILTER = "all"; issuesCsvUrl()', sandbox) === "/api/issues.csv");
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/issues"; render();', sandbox);
+check("issues CSV button hidden for staff", !view.innerHTML.includes('issCsvLink') && !view.innerHTML.includes("/api/issues.csv"));
+vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/patrol"; render();', sandbox);
 location.hash = "#/me"; sandbox.render();
 check("me mail recipient form", view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes('id="mailToInput"') && view.innerHTML.includes('id="mailToBtn"') && view.innerHTML.includes('data-act="mailTest"'));
 check("me password change card", view.innerHTML.includes('id="pwChangeForm"') && view.innerHTML.includes('id="pwCur"') && view.innerHTML.includes('id="pwNew"') && view.innerHTML.includes('id="pwNew2"'));
@@ -340,6 +357,15 @@ vm.runInContext('location.hash = "#/me"; render();', sandbox);
 check("initial password banner on #/me has no duplicate link", sandbox.document.querySelector("#pwBanner").innerHTML.includes("초기 비밀번호(사번)") && !sandbox.document.querySelector("#pwBanner").innerHTML.includes('href="#/me"'));
 vm.runInContext('AUTH.user.mustChangePassword = false; render();', sandbox);
 check("initial password banner hidden after change", sandbox.document.querySelector("#pwBanner").hidden === true);
+
+// 첫 로그인 개인정보 동의 게이트 — privacyAgreed=false 이면 다른 화면 전에 동의 카드만 보인다
+vm.runInContext('AUTH.user.privacyAgreed = false; location.hash = "#/"; render();', sandbox);
+const pGate = sandbox.document.querySelector("#privGate");
+check("privacy gate shown before any screen for new user", pGate.hidden === false && sandbox.document.querySelector("#app").hidden === true && sandbox.document.querySelector("#login").hidden === true);
+const pGateHtml = html.includes("id=\"privGate\"") ? html : "";
+check("privacy gate content (items · purpose · retention · agree button)", pGateHtml.includes("개인정보 수집·이용 동의") && pGateHtml.includes("수집 항목") && pGateHtml.includes("이용 목적") && pGateHtml.includes("보유 기간") && pGateHtml.includes("id=\"pgAgree\"") && pGateHtml.includes("동의하고 계속하기") && pGateHtml.includes("시설보안 현장 운영 및 안전관리"));
+vm.runInContext('AUTH.user.privacyAgreed = true; location.hash = "#/"; render();', sandbox);
+check("privacy gate hidden after agreement", sandbox.document.querySelector("#privGate").hidden === true && sandbox.document.querySelector("#app").hidden === false);
 
 // 관리자 계정·직원 관리 화면
 location.hash = "#/admin/users"; sandbox.render();

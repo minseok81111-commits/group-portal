@@ -555,6 +555,9 @@ function render() {
   if (first !== "menu") state.prevHash = location.hash || "#/";
 
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
+  // 첫 로그인(개인정보 미동의) 계정은 다른 화면으로 가기 전에 동의 카드만 보여 준다.
+  if (needsPrivacyGate()) { showPrivacyGate(); return; }
+  hidePrivacyGate();
   $("#login").hidden = true; $("#app").hidden = false;
 
   paintUser();

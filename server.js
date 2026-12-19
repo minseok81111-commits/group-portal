@@ -308,10 +308,13 @@ function parseCookies(req) {
 }
 function publicUser(u) {
   const must = u.mustChangePassword !== undefined ? !!u.mustChangePassword : !!Number(u.must_change_password);
+  const agreedAt = u.privacyAgreedAt !== undefined ? (u.privacyAgreedAt || null) : (u.privacy_agreed_at || null);
   return {
     id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name, team: u.team || '',
     part: u.part || '', shift: u.shift || '', position: u.position || '', role: u.role, memberId: u.member_id,
-    mustChangePassword: must
+    mustChangePassword: must,
+    privacyAgreed: !!agreedAt,
+    privacyAgreedAt: agreedAt
   };
 }
 // 관리자 화면용 계정 표현 — 비밀번호 해시는 절대 넣지 않는다.
@@ -397,7 +400,8 @@ app.use(async (req, res, next) => {
         req.user = {
           id: s.user_id, login_id: s.login_id, sabun: s.sabun, name: s.name,
           team: s.team, part: s.part || '', shift: s.shift || '', position: s.position, role: s.role,
-          member_id: s.member_id, must_change_password: s.must_change_password
+          member_id: s.member_id, must_change_password: s.must_change_password,
+          privacy_agreed_at: s.privacy_agreed_at || null
         };
       }
     }
@@ -970,6 +974,8 @@ const ACTIVITY_ACTION_LABEL = {
   'post.read': '공지 확인', 'post.unread': '공지 확인 해제',
   'upload.create': '파일 업로드', 'photo.upload': '사진 업로드',
   'patrol.create': '순회점검 기록', 'issue.create': '이슈 등록', 'issue.status': '이슈 상태 변경',
+  'patrol.export': '순회점검 엑셀 받기', 'issue.export': '이슈 엑셀 받기',
+  'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',
   'mail.send': '자동 메일 발송', 'mail.recipient.update': '받는 이메일 변경', 'mail.test': '테스트 메일',
   'user.bootstrap': '테스트 계정 보충', 'user.password.change': '비밀번호 변경',
@@ -994,7 +1000,8 @@ const DETAIL_KEY_LABEL = {
   dataRows: '데이터 행', unique: '고유 사번', reason: '사유', otherSessionsRevoked: '다른 기기 세션 종료',
   autoPassword: '초기 비밀번호 자동', status: '결과', provider: '발송 방식', attachments: '첨부', dropped: '제외',
   error: '오류', changes: '변경 내용', tempPasswordIsSabun: '사번으로 초기화', moderated: '관리자 삭제', author: '작성자',
-  accounts: '계정', source: '출처', fromSource: '이전 출처'
+  accounts: '계정', source: '출처', fromSource: '이전 출처',
+  count: '건수', filter: '필터', agreed: '동의'
 };
 function detailToText(d) {
   if (d == null || d === '') return '';
@@ -1026,6 +1033,15 @@ function kstFull(iso) {
   const t = new Date(d.getTime() + 9 * 3600 * 1000);
   const p = v => String(v).padStart(2, '0');
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
+}
+// 엑셀(CSV)에 넣을 사진 주소를 절대 URL 로 만든다(클릭하면 바로 열림). 호스트를 알 수 없으면 경로만 둔다.
+function absUrl(req, path) {
+  const proto = String((req.headers && req.headers['x-forwarded-proto']) || req.protocol || 'https').split(',')[0].trim() || 'https';
+  const host = (req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
+  return host ? `${proto}://${host}${path}` : String(path || '');
+}
+function photoUrlCell(req, id) {
+  return id ? absUrl(req, `/api/attachments/${id}/view`) : '';
 }
 function activityLogView(r) {
   const action = String(r.action || '');
@@ -1223,6 +1239,49 @@ app.patch('/api/issues/:id/status', requireAuth, async (req, res) => {
   res.json({ ok: true, issue: issueView(await db.getIssue(id), req.user) });
 });
 
+/* ------------------------------------ 순회점검 · 이슈 엑셀(CSV) 내려받기 (관리자) */
+// 엑셀에서 바로 열리도록 UTF-8 BOM · CRLF · KST 일시. 사진은 눌러서 열 수 있는 주소로 넣는다.
+app.get('/api/patrol-inspections.csv', requireAdmin, async (req, res) => {
+  const rows = await db.listInspectionsForExport();
+  const header = ['번호', '등록일시', '구역', '점검내용', '작성자', '아이디', '사번', '기기', '점검전사진', '조치후사진'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    lines.push([
+      r.id, kstFull(r.createdAt), r.zone, r.content,
+      r.authorName, r.authorLoginId, r.authorSabun, r.deviceLabel,
+      photoUrlCell(req, r.beforeAttachmentId), photoUrlCell(req, r.afterAttachmentId)
+    ].map(csvCell).join(','));
+  }
+  await audit(req, 'patrol.export', null, { count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-patrol-inspections.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+
+app.get('/api/issues.csv', requireAdmin, async (req, res) => {
+  const raw = String(req.query.status == null || req.query.status === '' ? 'all' : req.query.status).trim().toLowerCase();
+  if (raw !== 'all' && !ISSUE_STATUS.includes(raw)) return err(res, 400, '상태는 all(전체)·open(미조치)·doing(조치중)·done(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  const status = raw === 'all' ? null : raw;
+  const rows = await db.listIssuesForExport(status);
+  const header = ['번호', '등록일시', '상태', '위치', '제목', '설명', '작성자', '아이디', '사번', '사진', '조치자', '수정일시'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    lines.push([
+      r.id, kstFull(r.createdAt), ISSUE_STATUS_LABEL[r.status] || r.status,
+      r.location, r.title, r.description,
+      r.authorName, r.authorLoginId, r.authorSabun,
+      photoUrlCell(req, r.photoAttachmentId),
+      r.resolvedByName || r.resolvedBy || '', kstFull(r.updatedAt || r.createdAt)
+    ].map(csvCell).join(','));
+  }
+  await audit(req, 'issue.export', null, { filter: status ? ISSUE_STATUS_LABEL[status] : '전체', count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-issues.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+
 /* -------------------------------------------------------- live comments */
 // 실시간 현장 톡: 로그인한 누구나 작성, 최근 100건 또는 ?after_id= 증분 조회,
 // 본인 또는 관리자만 삭제. 다른 기기에서 보낸 메시지도 같은 DB에서 조회된다.
@@ -1343,6 +1402,21 @@ app.post('/api/mail/test', requireAuth, async (req, res) => {
    ========================================================================== */
 
 // 본인 비밀번호 변경 (로그인한 누구나)
+app.post('/api/me/privacy-agree', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const agreed = parseBoolFlag(body.agreed);
+  if (agreed !== true) return err(res, 400, '개인정보 수집·이용에 동의한 뒤 계속해 주세요.', 'NOT_AGREED');
+  const now = nowIso();
+  await db.setPrivacyAgreed(req.user.id, now);
+  await audit(req, 'auth.privacy_agree', req.user.login_id, { agreed: true });
+  const u = await db.findUserById(req.user.id);
+  req.user = { ...req.user, privacy_agreed_at: now };
+  res.json({
+    ok: true, user: publicUser(u || { ...req.user, privacy_agreed_at: now }),
+    message: '개인정보 수집·이용에 동의했습니다. 시설보안 포털을 이용할 수 있습니다.'
+  });
+});
+
 app.post('/api/me/password', requireAuth, async (req, res) => {
   const body = req.body || {};
   const currentPassword = body.currentPassword !== undefined ? String(body.currentPassword)
