@@ -352,6 +352,27 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-hero::after { content: ""; position: absolute; inset: 0; opacity: .5; pointer-events: none;
   background: radial-gradient(340px 220px at 96% 4%, rgba(105,201,232,.5), transparent 62%); }
 .login-hero > * { position: relative; z-index: 1; }
+/* 로그인 히어로 배경 사진 — 홈 히어로 실사 3종 중 진입할 때마다 무작위 1장(JS applyLoginBg) */
+.login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
+.login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
+.login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
+.login-bg-img[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
+.login-bg-img[src="images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
+.login-bg-blur { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: blur(28px) brightness(.5) saturate(1.05); transform: scale(1.16); opacity: 0; transition: opacity .6s var(--ease); }
+.login-bg.is-ready .login-bg-img, .login-bg.is-ready .login-bg-blur { opacity: 1; }
+.login-scrim { pointer-events: none;
+  background: linear-gradient(158deg, rgba(7,32,68,.86) 0%, rgba(11,63,122,.64) 42%, rgba(15,85,150,.40) 68%, rgba(8,40,84,.66) 100%); }
+.login-hero h1, .login-hero .login-mark, .login-hero .lead, .login-clock { text-shadow: 0 1px 12px rgba(4,16,36,.45); }
+/* 데스크톱 카드처럼 히어로 칸이 세로로 길 때는 양옆 인물이 잘리지 않게
+   같은 사진을 블러로 깐 배경 위에 원본 16:9 구도 그대로(확대 없이) 띄운다. */
+@media (min-width: 760px) {
+  .login-bg-blur { display: block; }
+  .login-bg-img { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center 52%; transform: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%); }
+  .login-bg-img[src="images/hero-3d-couple.webp"], .login-bg-img[src="images/hero-3d-scanner.webp"] { object-position: center 52%; }
+  .login-scrim { background: linear-gradient(180deg, rgba(7,32,68,.82) 0%, rgba(11,63,122,.52) 40%, rgba(15,85,150,.34) 62%, rgba(6,32,70,.78) 100%); }
+}
 .login-mark { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); font-size: var(--fs-md); }
 .login-mark .shield { width: 26px; height: 26px; stroke-width: 1.9; color: #9FD6F7; }
 .login-hero h1 { margin-top: var(--sp-4); font-size: 26px; line-height: var(--lh-tight); letter-spacing: var(--ls-tight); font-weight: var(--fw-heavy); color: #fff; }

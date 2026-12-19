@@ -266,6 +266,7 @@ function buildSearchPanel(q) {
 function showLogin() {
   $("#login").hidden = false;
   $("#app").hidden = true;
+  applyLoginBg();
   const liq = window.__liquid; if (liq) { liq.resize(); liq.start(); }
   updateLoginClock();
   if (!state.loginTimer) state.loginTimer = setInterval(updateLoginClock, 1000);

@@ -258,6 +258,19 @@ check("home view flagged is-home (full-height hero)", view.classList.contains("i
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
 check("home hero slideshow 3 slides in order (team → couple → scanner)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 3 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp"));
 check("home hero first slide active, others inactive", /class="home-hero-img hero-slide is-active"[^>]*src="images\/hero-3d-team.webp"/.test(homeHtml.replace(/\n\s*/g, " ")) && (homeHtml.match(/is-active/g) || []).length === 1);
+// 로그인 히어로 배경 — 홈 히어로 실사 3종 중 진입·새로고침마다 무작위 1장
+const lbgPool = vm.runInContext('LOGIN_BG_POOL', sandbox);
+check("login hero bg pool = 3 hero images", lbgPool.length === 3 && lbgPool.includes("images/hero-3d-team.webp") && lbgPool.includes("images/hero-3d-couple.webp") && lbgPool.includes("images/hero-3d-scanner.webp"));
+check("login hero bg markup has pool + single photo img", /id="loginBg"[^>]*data-pool="images\/hero-3d-team\.webp,images\/hero-3d-couple\.webp,images\/hero-3d-scanner\.webp"/.test(html) && /id="loginPhoto"/.test(html));
+const lbgPicks = vm.runInContext('(function(){ const a = []; for (let i = 0; i < 40; i++) a.push(pickLoginBg()); return a; })()', sandbox);
+check("login hero bg pick is random from pool, never repeats previous", lbgPicks.every((s, i) => lbgPool.includes(s) && (i === 0 || s !== lbgPicks[i - 1])) && new Set(lbgPicks).size === 3);
+vm.runInContext('applyLoginBg()', sandbox);
+const lbgPhoto = sandbox.document.querySelector("#loginPhoto");
+if (lbgPhoto && typeof lbgPhoto.onload === "function") lbgPhoto.onload();
+check("login hero bg applied to photo img + ready fade", lbgPool.includes(lbgPhoto.src) && sandbox.document.querySelector("#loginBg").classList.contains("is-ready"));
+// 홈 히어로 시작 슬라이드도 매번 무작위(직전 시작 슬라이드는 피한다)
+const heroStarts = vm.runInContext('(function(){ const a = []; let p = -1; for (let i = 0; i < 40; i++) { p = pickRandomStart(3, p); a.push(p); } return a; })()', sandbox);
+check("home hero random start covers all 3 and never repeats previous", new Set(heroStarts).size === 3 && heroStarts.every((v, i) => v >= 0 && v < 3 && (i === 0 || v !== heroStarts[i - 1])));
 check("home hero autoplay timer is cleared on route change", vm.runInContext('state.heroTimer = 123; state.heroFadeTimer = 456; stopHeroSlides(); state.heroTimer === null && state.heroFadeTimer === null', sandbox));
 check("home branding + greeting only (no chips/buttons/numbers)", homeHtml.includes("HUMAN TSS · HS2 사업팀") && homeHtml.includes("님</h2>") && !homeHtml.includes("hero-actions") && !homeHtml.includes("hero-meta") && !homeHtml.includes("hero-lead") && !homeHtml.includes("hh-meta"));
 check("home has exactly one section (hero) and nothing after it", (homeHtml.match(/<section/g) || []).length === 1 && homeHtml.replace(/[\s\S]*<\/section>/, "").trim() === "</div>");

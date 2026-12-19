@@ -489,6 +489,7 @@ document.addEventListener("keydown", function (e) {
       await api("/api/login", { method: "POST", body: { id, pw: pw.trim(), keep } });
       await refreshBootstrap();
       state.authed = true;
+      loginBgShown = null;   // 다음에 로그인 화면을 다시 열 때는 새 사진으로
       if (window.__liquid) window.__liquid.stop();
       if (location.hash && location.hash !== "#/login" && location.hash !== "#/") render();
       else { location.hash = "#/"; render(); }
@@ -895,6 +896,47 @@ const HOME_HERO_SLIDES = [
   { src: "images/hero-3d-couple.webp", alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
   { src: "images/hero-3d-scanner.webp", alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" }
 ];
+/* 로그인 히어로 배경: 홈 히어로 실사 3종 중 화면에 들어올 때마다 무작위 1장.
+   직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로). */
+const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);
+let loginBgLast = null;
+let loginBgShown = null;   // 이번 페이지 진입에서 이미 고른 사진(로고인 화면이 여러 번 그려져도 같은 사진 유지)
+function pickLoginBg() {
+  let prev = loginBgLast;
+  try { const v = sessionStorage.getItem("gp.loginBg"); if (v) prev = v; } catch (e) {}
+  const others = LOGIN_BG_POOL.filter(s => s !== prev);
+  const list = others.length ? others : LOGIN_BG_POOL;
+  const src = list[Math.floor(Math.random() * list.length)];
+  loginBgLast = src;
+  try { sessionStorage.setItem("gp.loginBg", src); } catch (e) {}
+  return src;
+}
+function applyLoginBg() {
+  const box = $("#loginBg");
+  const img = $("#loginPhoto");
+  if (!box || !img) return;
+  // 로그인 화면을 열 때(페이지 진입·새로고침·로그아웃 후 재진입) 한 번만 무작위로 고른다.
+  if (!loginBgShown) loginBgShown = pickLoginBg();
+  const src = loginBgShown;
+  if (img.getAttribute("src") === src && box.classList.contains("is-ready")) return;
+  box.classList.remove("is-ready");
+  img.onload = function () { box.classList.add("is-ready"); };
+  img.onerror = function () { img.onerror = null; img.src = "assets/hero-team.svg"; box.classList.add("is-ready"); };
+  if (img.getAttribute("src") !== src) {
+    img.src = src;
+    img.setAttribute("data-src", src);
+  }
+  const blur = $("#loginBgBlur");
+  if (blur && blur.getAttribute("src") !== src) blur.src = src;
+  if (img.complete && img.naturalWidth > 0) box.classList.add("is-ready");
+}
+/* 홈 히어로 시작 슬라이드도 매번 무작위로 고른다 — 로그인 직후 메인 사진이 늘 3명 사진으로 시작하지 않게. */
+function pickRandomStart(count, prev) {
+  if (count < 2) return 0;
+  const pool = [];
+  for (let i = 0; i < count; i++) if (i !== prev) pool.push(i);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 function pageHome() {
   const n = nowParts();
   const u = AUTH.user || {};
@@ -929,6 +971,15 @@ function startHeroSlides() {
   if (slides.length < 2) return;
   let idx = slides.findIndex(s => s.classList.contains("is-active"));
   if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
+  let prevStart = -1;
+  try { const v = sessionStorage.getItem("gp.heroStart"); if (v !== null && v !== "") prevStart = parseInt(v, 10); } catch (e) {}
+  const startIdx = pickRandomStart(slides.length, Number.isInteger(prevStart) ? prevStart : -1);
+  if (startIdx !== idx) {
+    slides[idx].classList.remove("is-active");
+    slides[startIdx].classList.add("is-active");
+    idx = startIdx;
+  }
+  try { sessionStorage.setItem("gp.heroStart", String(idx)); } catch (e) {}
   if (hasBgs) bgs.forEach((b, i) => b.classList.toggle("is-active", i === idx));
   const fadeMs = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 0 : 900;
   state.heroTimer = setInterval(() => {
