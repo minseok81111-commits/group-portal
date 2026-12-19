@@ -241,6 +241,51 @@ function startServer(env, logFile) {
     else bad('2-6', `PG TBM 이상: create=${createRes.status}/${tid} p0=${p0} inv=${(detailAdmin.invites || []).length} other=${detailOther.status} sign=${signRes.status}/${signJ.invite && signJ.invite.signed} dup=${signDup.status}/${signDupJ.code} signOther=${signOther.status} song=${listSong.pendingCount}/${(listSong.items || []).length} phone=${listPhone.pendingCount} close=${closeRes.status} closed=${signClosed.status}/${signClosedJ.code} reopen=${reopenRes.status} csv=${csvRes.status}/${csvBom}/${csvText.slice(0, 40)} bk=${bc.tbmSessions}/${bc.tbmInvites}/${bkHas}/${bkSig}`);
   }
 
+  // 2-7 트리형 조직도 — PostgreSQL 모드에서 GET /api/org·부서 경로·상태 배지·TBM 초대 후보 org
+  {
+    const loginAs = async (id, pw) => {
+      const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pw, keep: false }) });
+      return (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    };
+    const ca = await loginAs('kim.dh', 'Tss-admin-2026!');
+    const cb = await loginAs('ms.song', 'Tss-user-2026!');
+    const meB = await (await fetch(BASE + '/api/me', { headers: { Cookie: cb } })).json().catch(() => ({}));
+    const bid = meB.user && meB.user.id;
+    const unauth = await fetch(BASE + '/api/org');
+    const orgRes = await fetch(BASE + '/api/org', { headers: { Cookie: cb } });
+    const orgText = await orgRes.text();
+    const oj = JSON.parse(orgText);
+    const byName = {}; const members = [];
+    (function walk(ns) { for (const n of (ns || [])) { byName[n.name] = n; for (const m of (n.members || [])) members.push({ path: n.path, m }); walk(n.children); } })(oj.tree);
+    const skeletonOk = ['대표이사', 'HS1사업팀', 'HS2사업팀', '나노1그룹', '나노2그룹', '화성1팀', '화성1_A1', '화성1_D1', '화성2팀', '화성3팀', '나노3그룹', '미래기술그룹', '2지원그룹', 'HS3사업팀', 'HS4사업팀', '휴먼티에스에스 노동조합'].every(k => byName[k]) && byName['화성1팀'].children.length === 7 && byName['HS2사업팀'].children.some(c => c.name === '2지원그룹');
+    const selfOk = members.some(x => x.m.isSelf === true && Number(x.m.id) === Number(bid));
+    const noLeak = !orgText.includes('password') && !orgText.includes('$2b$');
+    // 부서 경로 + 직책 + 상태(휴직) 계정을 만들고 조직도에 반영되는지
+    const cr = await fetch(BASE + '/api/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ca },
+      body: JSON.stringify({ empNo: '20269501', name: 'PG조직검증', team: 'HS2사업팀 > 나노2그룹 > 화성1팀', part: 'B1', position: '선임', empStatus: '휴직' }) });
+    const cj = await cr.json().catch(() => ({}));
+    const uid = cj.user && cj.user.id;
+    const oj2 = await (await fetch(BASE + '/api/org', { headers: { Cookie: cb } })).json().catch(() => ({}));
+    const b2 = {}; const mem2 = [];
+    (function walk(ns) { for (const n of (ns || [])) { b2[n.name] = n; for (const m of (n.members || [])) mem2.push({ path: n.path, m }); walk(n.children); } })(oj2.tree);
+    const placed = mem2.find(x => Number(x.m.id) === Number(uid));
+    const orgOk2 = cr.status === 201 && !!uid && placed && placed.path === 'HS2사업팀 > 나노2그룹 > 화성1팀 > 화성1_B1' && placed.m.empStatus === '휴직' && b2['HS2사업팀'].count >= 1 && b2['화성1_B1'].count === 1;
+    // TBM 초대 후보의 org 트리 → 화성1팀 하위 인원 일괄 id 로 TBM 개설
+    const invRes = await (await fetch(BASE + '/api/tbm/invitees', { headers: { Cookie: ca } })).json().catch(() => ({}));
+    const invBy = {};
+    (function walk(ns) { for (const n of (ns || [])) { invBy[n.path] = n; walk(n.children); } })(invRes.org || []);
+    const collect = n => [...((n && n.members) || []).map(m => Number(m.id)), ...(((n && n.children) || []).reduce((a, c) => a.concat(collect(c)), []))];
+    const h1ids = [...new Set(collect(invBy['HS2사업팀 > 나노2그룹 > 화성1팀']))];
+    const tbmCr = await fetch(BASE + '/api/tbm', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ca },
+      body: JSON.stringify({ title: '[PG검증] 부서 일괄 초대 TBM', tbmDate: '2026-12-19', zone: '검색대', workContent: '부서 초대', hazards: '혼잡', safetyMeasures: '유도선 보행', inviteUserIds: h1ids }) });
+    const tbmJ = await tbmCr.json().catch(() => ({}));
+    const invIds = (tbmJ.invites || []).map(i => Number(i.userId));
+    const okAll = unauth.status === 401 && orgRes.status === 200 && oj.ok === true && skeletonOk && selfOk && noLeak && orgOk2
+      && invRes.org && invRes.org.length > 0 && h1ids.includes(Number(uid)) && tbmCr.status === 201 && tbmJ.tbm && invIds.includes(Number(uid)) && invIds.length === h1ids.length;
+    if (okAll) ok('2-7', `PG 조직도: GET /api/org 200 · 전체 ${oj.total}명·부서 ${oj.departments}개 · HS2 골격·isSelf·해시 미노출 · 경로 계정 배치(화성1_B1·휴직) · TBM 부서 일괄 초대 ${invIds.length}명(TBM id=${tbmJ.tbm && tbmJ.tbm.id})`);
+    else bad('2-7', `PG 조직도 이상: unauth=${unauth.status} org=${orgRes.status}/${oj.ok} skeleton=${skeletonOk} self=${selfOk} leak=${!noLeak} c=${cr.status}/${uid} placed=${placed && placed.path}/${placed && placed.m.empStatus} org2=${orgOk2} h1ids=${JSON.stringify(h1ids)} tbm=${tbmCr.status}/${invIds.length}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {
@@ -326,7 +371,7 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS tbm_invites');
   await dbLegacy.query('DROP TABLE IF EXISTS tbm_sessions');
   // 구버전 스키마 모사: 계정 관리용 새 컬럼이 없던 배포 당시 users 테이블로 되돌린다.
-  for (const col of ['part', 'shift', 'active', 'must_change_password', 'privacy_agreed_at', 'updated_at']) {
+  for (const col of ['part', 'shift', 'active', 'must_change_password', 'privacy_agreed_at', 'updated_at', 'emp_status']) {
     await dbLegacy.query(`ALTER TABLE users DROP COLUMN IF EXISTS ${col}`);
   }
   // 시드 4개(최초 데모 계정)만 남기고 테스트 계정·검증용 계정을 모두 지워 배포 당시 상태를 만든다.
@@ -346,9 +391,9 @@ function startServer(env, logFile) {
     const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb, to_regclass('public.tbm_sessions') as ts, to_regclass('public.tbm_invites') as ti");
     if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb && t.rows[0].ts && t.rows[0].ti) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks · tbm_sessions · tbm_invites 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
-    const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','privacy_agreed_at','updated_at')");
+    const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','privacy_agreed_at','updated_at','emp_status')");
     const colNames = colsRes.rows.map(r => r.column_name).sort().join(',');
-    if (colNames === 'active,must_change_password,part,privacy_agreed_at,shift,updated_at') ok('6-1b', '구버전 users 테이블에 계정 관리·개인정보 동의 컬럼 6개 무중단 자동 추가(part·shift·active·must_change_password·privacy_agreed_at·updated_at)');
+    if (colNames === 'active,emp_status,must_change_password,part,privacy_agreed_at,shift,updated_at') ok('6-1b', '구버전 users 테이블에 계정 관리·개인정보 동의·조직도 상태 컬럼 7개 무중단 자동 추가(part·shift·active·must_change_password·privacy_agreed_at·updated_at·emp_status)');
     else bad('6-1b', 'users 새 컬럼 마이그레이션 실패: ' + colNames);
     const u2 = await dbLegacy.query('select count(*) n from users');
     const ids2 = await dbLegacy.query("select login_id from users where login_id like 'test.%' order by login_id");

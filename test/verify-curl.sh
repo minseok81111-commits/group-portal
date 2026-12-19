@@ -654,9 +654,10 @@ c_nonadmin_imp=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" -F "file=@$WORK
 check "12-12" "400|EXT_NOT_ALLOWED|400|BAD_IMPORT_FILE|400|BAD_IMPORT_FILE|403" "$c_bad_ext|$(jget "$WORK/imp_badext.json" "d.get('code','')")|$c_bad_xlsx|$(jget "$WORK/imp_badxlsx.json" "d.get('code','')")|$c_empty_csv|$(jget "$WORK/imp_empty.json" "d.get('code','')")|$c_nonadmin_imp" "허용 외 확장자 400 · 깨진 엑셀 400 · 빈 CSV 400 · 일반 계정 403"
 c_tpl=$(curl -s -D "$WORK/tpl.headers" -o "$WORK/tpl.csv" -w "%{http_code}" -b "$A" "$BASE/api/admin/users/import-template.csv")
 tpl_ct=$(grep -i '^content-type:' "$WORK/tpl.headers" | tr -d '\r' | grep -c 'text/csv')
-tpl_head=$(grep -c '사번,성명,부서,파트,근무조,권한' "$WORK/tpl.csv")
+tpl_head=$(grep -c '사번,성명,부서,파트,근무조,직책,상태,권한' "$WORK/tpl.csv")
+tpl_path=$(grep -c 'HS2사업팀 > 나노2그룹 > 화성1팀' "$WORK/tpl.csv")
 c_tpl_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$NA" "$BASE/api/admin/users/import-template.csv")
-check "12-12b" "200|1|1|403" "$c_tpl|$tpl_ct|$tpl_head|$c_tpl_user" "샘플 양식 CSV 다운로드(관리자 200 · text/csv · 머리글 포함 · 일반 계정 403)"
+check "12-12b" "200|1|1|1|403" "$c_tpl|$tpl_ct|$tpl_head|$tpl_path|$c_tpl_user" "샘플 양식 CSV 다운로드(관리자 200 · text/csv · 새 머리글(직책·상태) 포함 · > 부서 경로 예시 포함 · 일반 계정 403)"
 
 # 12-13 감사로그 기록 확인
 curl -s -b "$A" "$BASE/api/audit?limit=500" -o "$WORK/audit_accounts.json"
@@ -1367,6 +1368,172 @@ print(('ok' if ok else 'bad') + f"|{it.get('signedCount')}/{it.get('inviteCount'
 PY
 )
 check "18-15" "ok" "$(echo "$tbm_a1" | cut -d'|' -f1)" "관리자 TBM 목록: 초대 $(echo "$tbm_a1" | cut -d'|' -f2)·$(echo "$tbm_a1" | cut -d'|' -f3)% · 비초대 관리자 pending 제외"
+
+echo "=== [19] 트리형 조직도(GET /api/org) — 기본 부서 골격·경로 파싱·상태 배지 · TBM 부서 일괄 초대 · CSV 직책/상태 ==="
+# 19-1 접근 제어 — 비로그인 401 · 일반 계정 200
+c_org_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/org")
+c_org_b=$(curl -s -o "$WORK/org_b.json" -w "%{http_code}" -b "$B" "$BASE/api/org")
+org1=$(python3 - "$WORK/org_b.json" "$BUID" <<'PY'
+import json,sys
+raw=open(sys.argv[1],encoding='utf-8').read(); d=json.loads(raw)
+tree=d.get('tree') or []
+names={}
+def walk(ns, parent=None, depth=0):
+    for n in ns:
+        names[n.get('name')] = n
+        walk(n.get('children') or [], n, depth+1)
+walk(tree)
+need=['대표이사','HS1사업팀','HS2사업팀','나노1그룹','나노2그룹','화성1팀','화성1_A1','화성1_A2','화성1_B1','화성1_B2','화성1_C1','화성1_C2','화성1_D1','화성2팀','화성3팀','나노3그룹','미래기술그룹','2지원그룹','HS3사업팀','HS4사업팀','휴먼티에스에스 노동조합']
+missing=[x for x in need if x not in names]
+# 2지원그룹은 HS2사업팀 바로 아래
+hs2=names.get('HS2사업팀') or {}; hs2kids=[c.get('name') for c in (hs2.get('children') or [])]
+structure=(set(['나노1그룹','나노2그룹','나노3그룹','미래기술그룹','2지원그룹']) <= set(hs2kids))
+nano2=names.get('나노2그룹') or {}; n2kids=[c.get('name') for c in (nano2.get('children') or [])]
+n2ok=(set(['화성1팀','화성2팀','화성3팀']) <= set(n2kids))
+h1=names.get('화성1팀') or {}; h1kids=[c.get('name') for c in (h1.get('children') or [])]
+h1ok=(len([x for x in h1kids if x.startswith('화성1_')])==7)
+leak=('password' in raw.lower()) or ('$2b$' in raw)
+self_ok=any(m.get('isSelf') is True and str(m.get('id'))==sys.argv[2] for m in (names.get('주간조') or {}).get('members',[]))
+consist=[True]
+def chk(ns):
+    for n in ns:
+        if n.get('count') != len(n.get('members') or []) + sum(c.get('count',0) for c in (n.get('children') or [])): consist[0]=False
+        chk(n.get('children') or [])
+chk(tree)
+zero_ok=(names.get('대표이사',{}).get('count')==0 and names.get('화성1_A1',{}).get('count')==0 and names.get('화성2팀',{}).get('count')==0)
+auto_ok=(names.get('나노1그룹',{}).get('count',0)>=1 and any(m.get('name')=='테스트다' for m in (names.get('나노1그룹') or {}).get('members',[])))
+hs2count=(names.get('HS2사업팀') or {}).get('count',0)
+print('|'.join([('ok' if (d.get('ok') is True and not missing and structure and n2ok and h1ok and not leak and self_ok and zero_ok and auto_ok and consist[0] and d.get('total',0)>=7) else 'bad'), str(d.get('total')), str(d.get('departments')), (','.join(missing) if missing else 'none'), ('leak' if leak else 'noleak'), ('self' if self_ok else 'noself'), str(hs2count)]))
+PY
+)
+HS2BEFORE=$(echo "$org1" | cut -d'|' -f7)
+check "19-1" "401|200|ok|noleak|self" "$c_org_unauth|$c_org_b|$(echo "$org1" | cut -d'|' -f1,5,6)" "조직도 API: 비로그인 401 · 일반 200 · 전체 $(echo "$org1" | cut -d'|' -f2)명 · 부서 $(echo "$org1" | cut -d'|' -f3)개 · HS2 골격(나노1~3·화성1팀 7파트·화성2/3팀·미래기술·2지원) · 인원 합산 일치 · 기존 계정 '나노1그룹' 자동 편입 · 해시 미노출 · 본인 isSelf"
+
+# 19-2 계정 등록: `>` 부서 경로 + 파트 코드 + 직책 + 상태(휴직) → 세부 파트로 자동 배치·인원 합산
+c_ou=$(curl -s -o "$WORK/org_u1.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20269401","name":"조직검증","team":"HS2사업팀 > 나노2그룹 > 화성1팀","part":"A1","position":"선임","shift":"주간","empStatus":"휴직","role":"user"}' "$BASE/api/admin/users")
+OID=$(jget "$WORK/org_u1.json" "d['user']['id']")
+curl -s -b "$B" "$BASE/api/org" -o "$WORK/org_b2.json"
+org2=$(python3 - "$WORK/org_b2.json" "$OID" "$HS2BEFORE" <<'PY'
+import json,sys
+raw=open(sys.argv[1],encoding='utf-8').read(); d=json.loads(raw)
+by={}
+def walk(ns, trail=()):
+    for n in ns:
+        p=trail+(n.get('name'),)
+        by[n.get('name')]=n
+        for m in n.get('members',[]): by.setdefault('#m',[]).append((p,m))
+        walk(n.get('children') or [], p)
+walk(d.get('tree') or [])
+hs2=int(sys.argv[3])+1
+ok=(by.get('나노2그룹',{}).get('count')==1 and by.get('화성1팀',{}).get('count')==1 and by.get('화성1_A1',{}).get('count')==1 and by.get('화성1_A2',{}).get('count')==0 and by.get('HS2사업팀',{}).get('count')==hs2)
+mem=[(p,m) for p,m in by.get('#m',[]) if str(m.get('id'))==sys.argv[2]]
+mem_ok=len(mem)==1 and mem[0][0]==('HS2사업팀','나노2그룹','화성1팀','화성1_A1') and mem[0][1].get('empStatus')=='휴직' and mem[0][1].get('position')=='선임'
+print('|'.join([('ok' if (ok and mem_ok) else 'bad'), str(by.get('HS2사업팀',{}).get('count')), str(by.get('화성1_A1',{}).get('count'))]))
+PY
+)
+check "19-2" "201|ok" "$c_ou|$(echo "$org2" | cut -d'|' -f1)" "계정 추가(부서 경로 'HS2사업팀 > 나노2그룹 > 화성1팀' + 파트 A1 + 직책 선임 + 상태 휴직) → id=$OID · 화성1_A1 배치 · 상위 부서 인원 자동 합산(HS2사업팀 $HS2BEFORE→$(echo "$org2" | cut -d'|' -f2)·화성1_A1 $(echo "$org2" | cut -d'|' -f3)) · [휴직] 상태 배지"
+
+# 19-3 부서 경로 파싱: 공백 없는 `A>B>C` 경로 · 전체 파트명 · 기존 소속/파트 방식(팀 + 파트 코드)
+curl -s -o /dev/null -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"team":"HS2사업팀>나노2그룹>화성2팀","part":""}' "$BASE/api/admin/users/$OID"
+curl -s -b "$A" --get --data-urlencode "q=20269401" "$BASE/api/admin/users" -o "$WORK/org_u1_list.json"
+org3a=$(python3 - "$WORK/org_u1_list.json" <<'PY'
+import json,sys
+u=[x for x in json.load(open(sys.argv[1],encoding='utf-8')).get('users',[]) if x['sabun']=='20269401'][0]
+print('|'.join([str(u.get('team')), str(u.get('part')), str(u.get('empStatus'))]))
+PY
+)
+curl -s -o /dev/null -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"team":"화성1팀","part":"C2","empStatus":"","position":"팀장"}' "$BASE/api/admin/users/$OID"
+curl -s -b "$B" "$BASE/api/org" -o "$WORK/org_b3.json"
+org3b=$(python3 - "$WORK/org_b3.json" "$OID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+by={}; mem=[]
+def walk(ns, trail=()):
+    for n in ns:
+        p=trail+(n.get('name'),); by[n.get('name')]=n
+        for m in n.get('members',[]):
+            if str(m.get('id'))==sys.argv[2]: mem.append((p,m))
+        walk(n.get('children') or [], p)
+walk(d.get('tree') or [])
+ok=(len(mem)==1 and mem[0][0]==('HS2사업팀','나노2그룹','화성1팀','화성1_C2') and mem[0][1].get('empStatus')=='' and mem[0][1].get('position')=='팀장' and by.get('화성2팀',{}).get('count')==0 and by.get('화성1_C2',{}).get('count')==1 and by.get('화성1_A1',{}).get('count')==0)
+print(('ok' if ok else 'bad') + '|' + str(by.get('화성1_C2',{}).get('count')))
+PY
+)
+check "19-3" "HS2사업팀 > 나노2그룹 > 화성2팀||휴직|ok" "$org3a|$(echo "$org3b" | cut -d'|' -f1)" "부서 경로 파싱: 'A>B>C' 정리 저장 · 전체 파트명 · 기존 팀+파트('화성1팀'+'C2') → 화성1_C2 배치 · 화성2팀 인원 되돌림(0) · 상태 재직('')·직책 팀장 반영($(echo "$org3b" | cut -d'|' -f2))"
+
+# 19-4 TBM 초대 후보의 조직 트리 → 부서 체크로 하위 파트 인원 일괄 초대
+curl -s -b "$A" "$BASE/api/tbm/invitees" -o "$WORK/tbm_inv_org.json"
+tbm_org=$(python3 - "$WORK/tbm_inv_org.json" "$OID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); org=d.get('org') or []
+by={}
+def walk(ns, trail=()):
+    for n in ns:
+        by[n.get('path')]=n; walk(n.get('children') or [], trail)
+walk(org)
+def ids(n):
+    out=[m.get('id') for m in n.get('members',[])]
+    for c in n.get('children',[]): out+=ids(c)
+    return out
+h1=by.get('HS2사업팀 > 나노2그룹 > 화성1팀') or {}
+leaf=by.get('HS2사업팀 > 나노2그룹 > 화성1팀 > 화성1_C2') or {}
+top=by.get('HS2사업팀') or {}
+print('|'.join([('ok' if (org and int(sys.argv[2]) in ids(h1) and int(sys.argv[2]) in ids(leaf) and len(set(ids(h1)))>=1 and len(set(ids(top)))>=len(set(ids(h1))) and h1.get('count')==len(set(ids(h1)))) else 'bad'), ','.join(map(str, sorted(set(ids(h1))))), str(h1.get('count')), str(top.get('count'))]))
+PY
+)
+H1IDS=$(echo "$tbm_org" | cut -d'|' -f2)
+c_tbm_dept=$(curl -s -o "$WORK/tbm_dept_new.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d "{\"title\":\"[검증] 부서 일괄 초대 TBM\",\"tbmDate\":\"2026-12-19\",\"zone\":\"검색대\",\"workContent\":\"부서 단위 초대 검증\",\"hazards\":\"혼잡\",\"safetyMeasures\":\"유도선 보행\",\"inviteUserIds\":[$H1IDS]}" "$BASE/api/tbm")
+tbm_dept_chk=$(python3 - "$WORK/tbm_dept_new.json" "$OID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+inv=[i.get('userId') for i in d.get('invites',[])]
+print(('ok' if (d.get('tbm') and int(sys.argv[2]) in inv and d.get('progress',{}).get('total')==len(inv)) else 'bad') + '|' + str(len(inv)))
+PY
+)
+check "19-4" "ok|201|ok" "$(echo "$tbm_org" | cut -d'|' -f1)|$c_tbm_dept|$(echo "$tbm_dept_chk" | cut -d'|' -f1)" "TBM 초대 후보 조직 트리: 화성1팀 일괄 ids=[$(echo "$tbm_org" | cut -d'|' -f2)](count $(echo "$tbm_org" | cut -d'|' -f3)·HS2사업팀 $(echo "$tbm_org" | cut -d'|' -f4)) · 그 id들로 TBM 개설 201 · 초대 $(echo "$tbm_dept_chk" | cut -d'|' -f2)명"
+
+# 19-5 CSV 일괄 등록: 부서 `>` 경로 · 직책 · 상태 컬럼 → 조직도 자동 반영(신규·업데이트)
+cat > "$WORK/org_import.csv" <<'CSV'
+사번,성명,부서,파트,근무조,직책,상태,권한
+20269402,율곡,HS2사업팀 > 나노2그룹 > 화성3팀,,주간,팀장,휴직,일반
+CSV
+c_oi=$(curl -s -o "$WORK/org_imp1.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/org_import.csv;filename=조직도명단.csv" -F "duplicate=skip" "$BASE/api/admin/users/import")
+curl -s -b "$B" "$BASE/api/org" -o "$WORK/org_b4.json"
+org5a=$(python3 - "$WORK/org_b4.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+by={}; mem=[]
+def walk(ns, trail=()):
+    for n in ns:
+        by[n.get('name')]=n
+        for m in n.get('members',[]): mem.append((n.get('path'), m))
+        walk(n.get('children') or [], trail)
+walk(d.get('tree') or [])
+ms=[(p,m) for p,m in mem if m.get('name')=='율곡']
+ok=(by.get('화성3팀',{}).get('count')==1 and len(ms)==1 and ms[0][0]=='HS2사업팀 > 나노2그룹 > 화성3팀' and ms[0][1].get('empStatus')=='휴직' and ms[0][1].get('position')=='팀장')
+print(('ok' if ok else 'bad') + '|' + str(by.get('화성1팀',{}).get('count')) + '|' + str(by.get('화성3팀',{}).get('count')))
+PY
+)
+cat > "$WORK/org_import2.csv" <<'CSV'
+사번,성명,부서,파트,근무조,직책,상태,권한
+20269402,율곡,HS2사업팀 > 나노2그룹 > 화성3팀,,주간,팀장,재직,일반
+CSV
+c_oi2=$(curl -s -o "$WORK/org_imp2.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/org_import2.csv;filename=조직도명단2.csv" -F "duplicate=update" "$BASE/api/admin/users/import")
+curl -s -b "$B" "$BASE/api/org" -o "$WORK/org_b5.json"
+org5b=$(python3 - "$WORK/org_b5.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+ms=[]
+def walk(ns):
+    for n in ns:
+        for m in n.get('members',[]):
+            if m.get('name')=='율곡': ms.append(m)
+        walk(n.get('children') or [])
+walk(d.get('tree') or [])
+print(('ok' if len(ms)==1 and ms[0].get('empStatus')=='' else 'bad'))
+PY
+)
+check "19-5" "200|1|ok|ok|200|1|ok" "$c_oi|$(jget "$WORK/org_imp1.json" "d.get('created')")|$(echo "$org5a" | cut -d'|' -f1)|$(echo "$org5b" | cut -d'|' -f1)|$c_oi2|$(jget "$WORK/org_imp2.json" "d.get('updated')")|$(echo "$org5b" | cut -d'|' -f1)" "CSV 일괄 등록: 부서 '>' 경로·직책·상태(휴직) → 화성3팀 인원 $(echo "$org5a" | cut -d'|' -f3)명 · 휴직 배지 · 재등록(상태=재직) 업데이트 1명 → 상태 배지 해제"
 
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"

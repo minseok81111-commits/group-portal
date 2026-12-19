@@ -25,8 +25,13 @@ let TBM = {            // 모바일 TBM (#/tbm) — 목록·상세·개설·자�
   detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0,
   candidates: null, candidatesLoading: false, candidatesErr: "",
   inviteFilter: { team: "all", shift: "all", q: "" }, inviteSel: {},
+  deptCollapsed: {}, deptInit: false,
   creating: false,
   pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+};
+let ORG = {            // 조직도 (#/about/org) — 부서 트리 · 이름 목록 · 검색
+  loaded: false, loading: false, err: "", data: null,
+  tab: "dept", q: "", collapsed: {}, init: false
 };
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
@@ -38,7 +43,7 @@ let ISSUE_FILTER = "all"; // 이슈 상태 필터
 let ADMIN_USERS = {       // 관리자 계정·직원 관리 화면 상태
   items: [], summary: { total: 0, active: 0, inactive: 0, mustChange: 0, admins: 0, teams: [] },
   total: 0, filtered: 0, loaded: false, loading: false, err: "",
-  q: "", team: "", filter: "all", limit: 80, importRes: null
+  q: "", team: "", filter: "all", limit: 80, importRes: null, editId: null
 };
 
 const ROLE_LABEL = { user: "일반", admin: "관리자", superadmin: "최고관리자" };

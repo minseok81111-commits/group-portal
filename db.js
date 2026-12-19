@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS users (
   part            TEXT NOT NULL DEFAULT '',          -- 파트 (예: A1)
   shift           TEXT NOT NULL DEFAULT '',          -- 근무조 (예: 주간 / 교대-A)
   position        TEXT NOT NULL DEFAULT '',          -- 직책
+  emp_status      TEXT NOT NULL DEFAULT '',          -- 재직 상태 표시 ('' = 재직, '휴직' 등 → 조직도 배지)
   role            TEXT NOT NULL CHECK (role IN ('user','admin','superadmin')), -- 권한
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')), -- 상태
   active          INTEGER NOT NULL DEFAULT 1,        -- 1=사용, 0=비활성(퇴사자·사용 중지)
@@ -352,6 +353,7 @@ async function migrateUserColumns(s) {
   const addCols = [
     ["part", "TEXT NOT NULL DEFAULT ''"],
     ["shift", "TEXT NOT NULL DEFAULT ''"],
+    ["emp_status", "TEXT NOT NULL DEFAULT ''"],
     ["active", 'INTEGER NOT NULL DEFAULT 1'],
     ["must_change_password", 'INTEGER NOT NULL DEFAULT 0'],
     ["privacy_agreed_at", 'TEXT'],
@@ -488,14 +490,14 @@ async function findUserById(id) {
 function userInsertParams(u) {
   const active = u.active !== undefined ? (u.active ? 1 : 0) : (u.status === 'disabled' ? 0 : 1);
   return [
-    u.login_id, u.sabun, u.name, u.team || '', u.part || '', u.shift || '', u.position || '',
+    u.login_id, u.sabun, u.name, u.team || '', u.part || '', u.shift || '', u.position || '', u.emp_status || '',
     u.role, u.status || 'active', active, u.password_hash,
     u.must_change_password !== undefined ? (u.must_change_password ? 1 : 0) : (u.mustChangePassword ? 1 : 0),
     u.member_id ?? null, u.created_at, u.updated_at || u.created_at
   ];
 }
-const USER_INSERT_COLS = 'login_id, sabun, name, team, part, shift, position, role, status, active, password_hash, must_change_password, member_id, created_at, updated_at';
-const USER_INSERT_MARKS = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const USER_INSERT_COLS = 'login_id, sabun, name, team, part, shift, position, emp_status, role, status, active, password_hash, must_change_password, member_id, created_at, updated_at';
+const USER_INSERT_MARKS = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 
 async function insertUser(u) {
   return insert(`INSERT INTO users (${USER_INSERT_COLS}) VALUES ${USER_INSERT_MARKS}`, userInsertParams(u));
@@ -536,15 +538,15 @@ async function countUsers() {
 }
 
 /* 계정 관리(관리자 화면)용: 비밀번호 해시는 절대 내보내지 않는다. */
-const USER_ADMIN_COLS = 'id, login_id, sabun, name, team, part, shift, position, role, status, active, must_change_password, failed_attempts, locked_until, member_id, created_at, updated_at, last_login_at';
+const USER_ADMIN_COLS = 'id, login_id, sabun, name, team, part, shift, position, emp_status, role, status, active, must_change_password, failed_attempts, locked_until, member_id, created_at, updated_at, last_login_at';
 
 async function listUsers(opts = {}) {
   const where = [];
   const params = [];
   if (opts.q) {
     const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
-    where.push("(LOWER(login_id) LIKE ? ESCAPE '\\' OR LOWER(sabun) LIKE ? ESCAPE '\\' OR LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(team,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(part,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(shift,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(position,'')) LIKE ? ESCAPE '\\')");
-    params.push(like, like, like, like, like, like, like);
+    where.push("(LOWER(login_id) LIKE ? ESCAPE '\\' OR LOWER(sabun) LIKE ? ESCAPE '\\' OR LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(team,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(part,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(shift,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(position,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(emp_status,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like, like, like, like);
   }
   if (opts.team) { where.push('team = ?'); params.push(String(opts.team)); }
   if (opts.active === true) where.push("active = 1 AND status <> 'disabled'");
@@ -570,15 +572,15 @@ async function usersSummary() {
   };
 }
 async function updateUserFields(id, fields) {
-  const allowed = ['name', 'team', 'part', 'shift', 'position', 'role', 'status', 'active', 'must_change_password', 'password_hash', 'failed_attempts', 'locked_until', 'updated_at'];
+  const allowed = ['name', 'team', 'part', 'shift', 'position', 'emp_status', 'role', 'status', 'active', 'must_change_password', 'password_hash', 'failed_attempts', 'locked_until', 'updated_at'];
   const keys = Object.keys(fields || {}).filter(k => allowed.includes(k));
   if (!keys.length) return 0;
   const sets = keys.map(k => `${k} = ?`).join(', ');
   return (await run(`UPDATE users SET ${sets} WHERE id = ?`, [...keys.map(k => fields[k]), id])).changes;
 }
 async function updateUserProfile(id, u, nowIso) {
-  return (await run('UPDATE users SET name = ?, team = ?, part = ?, shift = ?, position = ?, updated_at = ? WHERE id = ?',
-    [u.name, u.team || '', u.part || '', u.shift || '', u.position || '', nowIso, id])).changes;
+  return (await run('UPDATE users SET name = ?, team = ?, part = ?, shift = ?, position = ?, emp_status = ?, updated_at = ? WHERE id = ?',
+    [u.name, u.team || '', u.part || '', u.shift || '', u.position || '', u.emp_status || '', nowIso, id])).changes;
 }
 // 개인정보 수집·이용 동의 시각을 저장한다(최초 1회 · 다시 동의하면 최신 시각으로 갱신).
 async function setPrivacyAgreed(id, agreedAt) {

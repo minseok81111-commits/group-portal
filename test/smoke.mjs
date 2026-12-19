@@ -146,7 +146,9 @@ const routes = [
 let fail = 0;
 let routeOk = 0;
 // 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
+// 조직도(#/about/org)는 준비중 8곳→7곳으로 줄고 실제 동작 화면이 되었다.
 const SOON_ROUTE = /^#\/(shift|gates|access|safety|reports|about)(\/|$|\?)/;
+const isSoonRoute = h => SOON_ROUTE.test(h) && !/^#\/about\/org(\/|\?|$)/.test(h);
 for (const h of routes) {
   location.hash = h;
   try {
@@ -166,7 +168,7 @@ for (const h of routes) {
   if (Math.abs(open) > 0) bad.push(`div imbalance ${open}`);
   const t = (out.match(/<table/g) || []).length - (out.match(/<\/table>/g) || []).length;
   if (t) bad.push(`table imbalance ${t}`);
-  if (SOON_ROUTE.test(h)) {
+  if (isSoonRoute(h)) {
     if (!out.includes("🚧") || !out.includes("준비 중입니다") || !out.includes("홈으로") || !out.includes("전체메뉴")) bad.push("soon screen missing");
     if (out.includes('id="listBody"') || out.includes('class="tb"') || out.includes('class="gate-list"')) bad.push("soon route still shows sample data");
   } else if (h !== "#/nope" && out.includes("soon-card")) {
@@ -176,7 +178,7 @@ for (const h of routes) {
   if (bad.length) fail++; else routeOk++;
   if (!nav.innerHTML.includes("tab-item")) { console.log("   ! tabbar not rendered"); fail++; }
   if (!crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
-  if ((h.endsWith("/list") || h.includes("/list?")) && !SOON_ROUTE.test(h)) {
+  if ((h.endsWith("/list") || h.includes("/list?")) && !isSoonRoute(h)) {
     const rows = (listBody.innerHTML.match(/class="li[ "]/g) || []).length + (listBody.innerHTML.match(/class="card hoverable res/g) || []).length;
     if (listBody.innerHTML.length < 600 || rows === 0) { console.log(`   ! list body empty (${listBody.innerHTML.length}b, ${rows} rows)`); fail++; }
     else console.log(`      list: ${rows} rows, pager ${pagerEl.innerHTML.length}b`);
@@ -311,7 +313,7 @@ const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#
 check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
 const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "모바일 TBM", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
 check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "17/17");
-check("menu accordion marks demo menus 준비중 (8)", (menuHtml.match(/class="acc-soon"/g) || []).length === 8 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>'));
+check("menu accordion marks demo menus 준비중 (7) · 조직도 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 7 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">준비중</span></a>'));
 check("menu accordion TBM renamed 모바일 TBM (no TBM 일지)", menuHtml.includes(">모바일 TBM</span>") && !menuHtml.includes("TBM 일지") && menuHtml.includes('href="#/tbm"'));
 check("menu accordion real menus have no 준비중 badge", menuHtml.includes('href="#/live"><span class="acc-link-t">실시간 현장 톡</span></a>') && menuHtml.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>') && menuHtml.includes('href="#/me"><span class="acc-link-t">내 계정 · 설정</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
@@ -542,18 +544,84 @@ location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
 
-// ===== 시안·데모 메뉴 → 준비중 전환 =====
-for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports", "#/about", "#/about/org"]) {
+// ===== 시안·데모 메뉴 → 준비중 전환 (조직도 제외 7개) =====
+for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports", "#/about"]) {
   location.hash = h; sandbox.render();
   const out = view.innerHTML;
   check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
 }
 location.hash = "#/shift/table"; sandbox.render();
-check("soon screen names the menu + title/crumb", view.innerHTML.includes("주간 근무표") && sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("준비 중") && vm.runInContext('titleFor(["shift","table"])', sandbox).includes("주간 근무표") && vm.runInContext('titleFor(["about","org"])', sandbox).includes("조직도"));
+check("soon screen names the menu + title/crumb", view.innerHTML.includes("주간 근무표") && sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("준비 중") && vm.runInContext('titleFor(["shift","table"])', sandbox).includes("주간 근무표"));
+location.hash = "#/about/org"; sandbox.render();
+check("조직도(#/about/org) is not soon screen", !view.innerHTML.includes("soon-card") && !view.innerHTML.includes("준비 중입니다") && sandbox.document.title.includes("조직도") && !sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("조직도") && vm.runInContext('soonInfo(["about","org"])', sandbox) === null);
 for (const h of ["#/", "#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#/tbm", "#/me", "#/admin/overview", "#/admin/users"]) {
   location.hash = h; sandbox.render();
   check("real route kept " + h, !view.innerHTML.includes("soon-card"));
 }
+
+// ===== 트리형 조직도 (#/about/org) — 부서 탭 · 이름 탭 · 검색 · 접기/펼치기 =====
+location.hash = "#/about/org"; sandbox.render();
+const orgPageHtml = view.innerHTML;
+check("org page shell: tabs + search + expand/collapse buttons", orgPageHtml.includes('id="orgTabDept"') && orgPageHtml.includes('id="orgTabName"') && orgPageHtml.includes('id="orgQ"') && orgPageHtml.includes("검색어를 입력하세요.") && orgPageHtml.includes('id="orgBody"') && orgPageHtml.includes("모두 펼치기") && orgPageHtml.includes("모두 접기") && orgPageHtml.includes(">부서</button>") && orgPageHtml.includes(">이름</button>") && orgPageHtml.includes('data-act="orgExpandAll"') && orgPageHtml.includes('data-act="orgCollapseAll"'));
+check("org page title/crumb", sandbox.document.title === "조직도 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("조직도"));
+check("org page loading state", vm.runInContext('ORG.loaded = false; ORG.data = null; ORG.err = ""; orgBodyHtml()', sandbox).includes("조직도를 불러오는 중입니다"));
+vm.runInContext('ORG.err = "조직도를 불러오지 못했습니다."; orgBodyHtml()', sandbox);
+check("org page error state + retry", vm.runInContext('ORG.err = "연결 실패"; orgBodyHtml()', sandbox).includes('data-act="orgRetry"') && vm.runInContext('orgBodyHtml()', sandbox).includes("org-err"));
+
+const mkMem = (id, name, position, extra) => Object.assign({ id, loginId: "u" + id, sabun: "TSS-000" + id, name, team: "", part: "", shift: "", position, role: "user", empStatus: "", isSelf: false }, extra || {});
+const orgFixture = {
+  total: 4, departments: 5,
+  tree: [{
+    name: "HS2사업팀", path: "HS2사업팀", count: 4, directCount: 1, children: [
+      { name: "나노2그룹", path: "HS2사업팀 > 나노2그룹", count: 3, directCount: 1, children: [
+        { name: "화성1팀", path: "HS2사업팀 > 나노2그룹 > 화성1팀", count: 2, directCount: 0, children: [
+          { name: "화성1_A1", path: "HS2사업팀 > 나노2그룹 > 화성1팀 > 화성1_A1", count: 2, directCount: 2, children: [], members: [ mkMem(3, "이상희", "주임", { empStatus: "휴직", sabun: "TSS-2020-0001" }), mkMem(4, "송민석", "선임", { isSelf: true, sabun: "TSS-2019-0417" }) ] }
+        ], members: [] }
+      ], members: [ mkMem(2, "강호석", "그룹장") ] },
+      { name: "2지원그룹", path: "HS2사업팀 > 2지원그룹", count: 0, directCount: 0, children: [], members: [] }
+    ], members: [ mkMem(1, "김성천", "사업팀장") ]
+  }]
+};
+vm.runInContext('ORG.data = ' + JSON.stringify(orgFixture) + '; ORG.loaded = true; ORG.loading = false; ORG.err = ""; ORG.init = true; ORG.tab = "dept"; ORG.q = ""; ORG.collapsed = orgDefaultCollapsed(ORG.data.tree);', sandbox);
+let orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org tree default: HS2 open, member rows, blue counts, folder +/- icons", ["org-tree", 'data-act="orgToggle"', "HS2사업팀", "김성천", "사업팀장", "나노2그룹", "강호석", "화성1팀", "화성1_A1", "이상희", "[휴직]", "송민석", "is-self", 'class="org-count">4<', 'class="org-count">3<', 'class="org-count">2<', "#i-folder-minus", "#i-folder-plus", "org-kids"].every(t => orgTree.includes(t)));
+check("org tree collapsed zero-count dept (2지원그룹) has no kids", !orgTree.includes("HS2사업팀 > 2지원그룹") && orgTree.includes("2지원그룹"));
+check("org member row: icon + name + position + status badge + self highlight", orgTree.includes('class="org-row org-member is-self"') && orgTree.includes("org-member-ic") && orgTree.includes("[휴직]") && orgTree.includes('class="org-status"'));
+// 접기·펼치기
+vm.runInContext('orgTogglePath("HS2사업팀")', sandbox);
+orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org toggle collapse hides members/children + aria-expanded=false", !orgTree.includes("김성천") && !orgTree.includes("나노2그룹") && orgTree.includes('aria-expanded="false"') && orgTree.includes("#i-folder-plus"));
+vm.runInContext('orgTogglePath("HS2사업팀")', sandbox);
+check("org toggle expand shows members again", vm.runInContext('orgTreeHtml()', sandbox).includes("김성천"));
+vm.runInContext('orgExpandAll()', sandbox);
+orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org expand all shows every dept + member", ["김성천", "강호석", "이상희", "송민석", "2지원그룹", "화성1_A1"].every(t => orgTree.includes(t)));
+vm.runInContext('orgCollapseAll()', sandbox);
+orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org collapse all keeps top-level rows only", orgTree.includes("HS2사업팀") && !orgTree.includes("나노2그룹") && !orgTree.includes("김성천") && orgTree.includes("#i-folder-plus"));
+// 검색: 구성원 이름/직책/사번 · 부서명 → 자동 펼침
+vm.runInContext('ORG.q = "이상희";', sandbox);
+orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org search member: matches + auto-expands ancestors, hides non-matches", orgTree.includes("이상희") && !orgTree.includes("김성천") && !orgTree.includes("강호석") && !orgTree.includes("2지원그룹") && orgTree.includes("나노2그룹") && orgTree.includes("화성1팀") && orgTree.includes("화성1_A1") && orgTree.includes("org-kids"));
+vm.runInContext('ORG.q = "사업팀장";', sandbox);
+check("org search position", vm.runInContext('orgTreeHtml()', sandbox).includes("김성천") && !vm.runInContext('orgTreeHtml()', sandbox).includes("강호석"));
+vm.runInContext('ORG.q = "TSS-2019-0417";', sandbox);
+check("org search sabun", vm.runInContext('orgTreeHtml()', sandbox).includes("송민석") && !vm.runInContext('orgTreeHtml()', sandbox).includes("이상희"));
+vm.runInContext('ORG.collapsed = orgCollapseStateAll(ORG.data.tree); ORG.q = "화성1_A1";', sandbox);
+orgTree = vm.runInContext('orgTreeHtml()', sandbox);
+check("org search dept: auto-expands matching dept even if collapsed + is-hit", orgTree.includes("송민석") && orgTree.includes("이상희") && orgTree.includes("org-dept is-hit") && !orgTree.includes("김성천"));
+vm.runInContext('ORG.q = "없는사람zzz";', sandbox);
+check("org search no match empty state", vm.runInContext('orgTreeHtml()', sandbox).includes("org-state") && vm.runInContext('orgTreeHtml()', sandbox).includes("일치하는 부서·구성원이 없습니다"));
+// 이름 탭
+vm.runInContext('ORG.q = ""; ORG.tab = "name";', sandbox);
+const orgNamesHtml = vm.runInContext('orgNameListHtml()', sandbox);
+const nameOrder = ["강호석", "김성천", "송민석", "이상희"].map(n => orgNamesHtml.indexOf(">" + n + "</b>"));
+check("org name tab: 가나다 order + dept path + position + sabun + status + self", nameOrder.every(i => i > 0) && nameOrder[0] < nameOrder[1] && nameOrder[1] < nameOrder[2] && nameOrder[2] < nameOrder[3] && orgNamesHtml.includes("HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀 &gt; 화성1_A1") && orgNamesHtml.includes("사번 TSS-2019-0417") && orgNamesHtml.includes("주임") && orgNamesHtml.includes("[휴직]") && orgNamesHtml.includes("org-name-row is-self"));
+vm.runInContext('ORG.q = "TSS-2019-0417";', sandbox);
+check("org name tab search", vm.runInContext('orgNameListHtml()', sandbox).includes("송민석") && !vm.runInContext('orgNameListHtml()', sandbox).includes("김성천"));
+// 탭 전환 (paintOrg)
+vm.runInContext('ORG.q = ""; ORG.tab = "dept"; location.hash = "#/about/org"; render(); ORG.tab = "name"; paintOrg();', sandbox);
+check("org tab switch paints name list + hides expand buttons + total", sandbox.document.querySelector("#orgBody").innerHTML.includes("org-name-row") && sandbox.document.querySelector("#orgBarBtns").hidden === true && sandbox.document.querySelector("#orgTotal").textContent === "전체 4명" && vm.runInContext('ORG.tab = "dept"; paintOrg(); document.querySelector("#orgBarBtns").hidden', sandbox) === false && sandbox.document.querySelector("#orgBody").innerHTML.includes("org-tree"));
 
 // ===== 모바일 TBM (#/tbm) — 개설·초대·자필 서명·서명부 인쇄·CSV =====
 vm.runInContext('AUTH.user.role = "superadmin"; TBM.pendingCount = 0; TBM.loaded = false; TBM.loading = false; TBM.items = []; TBM.err = ""; TBM.detail = null; TBM.detailErr = ""; TBM.detailStatus = 0; location.hash = "#/tbm"; render();', sandbox);
@@ -611,7 +679,53 @@ vm.runInContext('TBM.inviteFilter = { team: "all", shift: "all", q: "" }; TBM.in
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/tbm/new"; render();', sandbox);
 check("tbm new blocked for staff", view.innerHTML.includes("관리자만 TBM을 개설할 수 있습니다"));
 vm.runInContext('AUTH.user.role = "superadmin"; TBM.loaded = false; TBM.items = []; TBM.pendingCount = 0; location.hash = "#/tbm"; render();', sandbox);
-check("tbm functions exist", vm.runInContext('typeof loadTbmList === "function" && typeof loadTbmDetail === "function" && typeof loadTbmCandidates === "function" && typeof onTbmCreate === "function" && typeof onTbmSign === "function" && typeof onTbmStatus === "function" && typeof initTbmPad === "function" && typeof clearTbmPad === "function" && typeof tbmPadDataUrl === "function" && typeof tbmPrintHtml === "function"', sandbox));
+check("tbm functions exist", vm.runInContext('typeof loadTbmList === "function" && typeof loadTbmDetail === "function" && typeof loadTbmCandidates === "function" && typeof onTbmCreate === "function" && typeof onTbmSign === "function" && typeof onTbmStatus === "function" && typeof initTbmPad === "function" && typeof clearTbmPad === "function" && typeof tbmPadDataUrl === "function" && typeof tbmPrintHtml === "function" && typeof tbmDeptSetChecked === "function" && typeof tbmDeptTreeHtml === "function" && typeof tbmDeptInitState === "function"', sandbox));
+
+// ===== 모바일 TBM 부서·파트별 일괄 초대 (#/tbm/new) =====
+const tbmOrgFixture = [{
+  name: "HS2사업팀", path: "HS2사업팀", count: 4, directCount: 1, children: [
+    { name: "나노2그룹", path: "HS2사업팀 > 나노2그룹", count: 3, directCount: 1, children: [
+      { name: "화성1팀", path: "HS2사업팀 > 나노2그룹 > 화성1팀", count: 2, directCount: 0, children: [
+        { name: "화성1_A1", path: "HS2사업팀 > 나노2그룹 > 화성1팀 > 화성1_A1", count: 2, directCount: 2, children: [], members: [ mkMem(3, "이상희", "주임"), mkMem(4, "송민석", "선임") ] }
+      ], members: [] }
+    ], members: [ mkMem(2, "강호석", "그룹장") ] },
+    { name: "2지원그룹", path: "HS2사업팀 > 2지원그룹", count: 0, directCount: 0, children: [], members: [] }
+  ], members: [ mkMem(1, "김성천", "사업팀장") ]
+}];
+const tbmUsersFixture = [ mkMem(1, "김성천", "사업팀장"), mkMem(2, "강호석", "그룹장"), mkMem(3, "이상희", "주임"), mkMem(4, "송민석", "선임") ].map(u => ({ id: u.id, loginId: u.loginId, sabun: u.sabun, name: u.name, team: "", part: "", shift: "", position: u.position, role: "user", roleLabel: "일반" }));
+
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.candidates = null; TBM.candidatesErr = ""; TBM.candidatesLoading = false; TBM.inviteSel = {}; TBM.inviteFilter = { team: "all", shift: "all", q: "" }; TBM.deptCollapsed = {}; TBM.deptInit = false; location.hash = "#/tbm/new"; render();', sandbox);
+const tbmNewDeptHtml = view.innerHTML;
+check("tbm new page has dept bulk picker box", tbmNewDeptHtml.includes('id="tbmDeptBox"') && tbmNewDeptHtml.includes('id="tbmDeptTree"') && tbmNewDeptHtml.includes("부서·파트별 한 번에 선택") && tbmNewDeptHtml.includes("하위 파트 인원"));
+vm.runInContext('TBM.candidates = { users: ' + JSON.stringify(tbmUsersFixture) + ', teams: [], shifts: [], total: 4, org: ' + JSON.stringify(tbmOrgFixture) + ' }; TBM.deptCollapsed = {}; TBM.deptInit = false; tbmDeptInitState(TBM.candidates.org); paintTbmInvList();', sandbox);
+const deptTreeHtml = sandbox.document.querySelector("#tbmDeptTree").innerHTML;
+check("tbm dept tree rows: checkbox + dept name + count + collapse toggle", deptTreeHtml.includes('data-tbm-dept="HS2사업팀"') && deptTreeHtml.includes('data-tbm-dept="HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀 &gt; 화성1_A1"') && deptTreeHtml.includes("화성1_A1") && deptTreeHtml.includes('class="tbm-dept-n">4<') && deptTreeHtml.includes('data-act="tbmDeptToggle"') && deptTreeHtml.includes("#i-folder-minus") && deptTreeHtml.includes("2지원그룹"));
+check("tbm dept tree: zero-count dept checkbox disabled + collapsed by default", deptTreeHtml.includes('data-tbm-dept="HS2사업팀 &gt; 2지원그룹"') && /data-tbm-dept="HS2사업팀 &gt; 2지원그룹"[^>]*disabled/.test(deptTreeHtml) && sandbox.document.querySelector("#tbmDeptBox").hidden === false);
+// 하위 파트 체크 → 해당 파트 인원 일괄 선택
+vm.runInContext('tbmDeptSetChecked("HS2사업팀 > 나노2그룹 > 화성1팀 > 화성1_A1", true)', sandbox);
+check("tbm dept bulk check: part selects only its members (2명)", vm.runInContext('JSON.stringify(Object.keys(TBM.inviteSel).sort())', sandbox) === '["3","4"]' && vm.runInContext('tbmInvCountText()', sandbox) === "2명 선택");
+const deptTreePart = sandbox.document.querySelector("#tbmDeptTree").innerHTML;
+check("tbm dept tree shows partial/all states (is-part + is-all + n/total)", deptTreePart.includes("tbm-dept-row is-part") && deptTreePart.includes("tbm-dept-row is-all") && deptTreePart.includes("2/2") && deptTreePart.includes("data-state=\"part\"") && deptTreePart.includes("data-state=\"all\""));
+// 상위 부서 체크 → 부서·하위 파트 전원 선택 · 해제
+vm.runInContext('tbmDeptSetChecked("HS2사업팀 > 나노2그룹", false)', sandbox);
+check("tbm dept bulk uncheck clears subtree", vm.runInContext('Object.keys(TBM.inviteSel).length', sandbox) === 0 && vm.runInContext('tbmInvCountText()', sandbox) === "0명 선택");
+check("tbm dept bulk check: team selects all descendants (4명)", vm.runInContext('tbmDeptSetChecked("HS2사업팀", true)', sandbox) === 4 && vm.runInContext('JSON.stringify(Object.keys(TBM.inviteSel).sort())', sandbox) === '["1","2","3","4"]' && vm.runInContext('tbmInvCountText()', sandbox) === "4명 선택");
+// 개별 체크 해제 → 상위 부서가 부분 선택 상태로 바뀜
+vm.runInContext('delete TBM.inviteSel["2"]; paintTbmInvList();', sandbox);
+check("tbm dept tree reacts to individual uncheck (partial)", sandbox.document.querySelector("#tbmDeptTree").innerHTML.includes("tbm-dept-row is-part") && sandbox.document.querySelector("#tbmDeptTree").innerHTML.includes("3/4"));
+// 부서 트리 접기/펼치기
+vm.runInContext('TBM.deptCollapsed["HS2사업팀"] = true; paintTbmDeptTree();', sandbox);
+check("tbm dept tree collapse hides children", !sandbox.document.querySelector("#tbmDeptTree").innerHTML.includes("나노2그룹") && sandbox.document.querySelector("#tbmDeptTree").innerHTML.includes("HS2사업팀"));
+check("tbm dept tree no org → box hidden", vm.runInContext('TBM.candidates = { users: [], teams: [], shifts: [], total: 0 }; paintTbmInvList(); document.querySelector("#tbmDeptBox").hidden', sandbox) === true);
+vm.runInContext('TBM.candidates = null; TBM.deptCollapsed = {}; TBM.deptInit = false; TBM.inviteSel = {}; TBM.inviteFilter = { team: "all", shift: "all", q: "" };', sandbox);
+// 관리자 계정 관리 — 수정 폼 · 새 필드
+const adminEditCard = vm.runInContext('ADMIN_USERS.editId = 7; adminUserCardHtml({ id: 7, loginId: "20261234", sabun: "20261234", name: "홍길동", team: "HS2사업팀 > 나노2그룹 > 화성1팀", part: "화성1_A1", shift: "주간", position: "선임", empStatus: "휴직", role: "user", active: true, locked: false, mustChangePassword: false, lastLoginLabel: null })', sandbox);
+check("admin user card edit form: fields + status options + save/cancel", adminEditCard.includes('id="adminEditForm"') && adminEditCard.includes('id="aeName"') && adminEditCard.includes('id="aeTeam"') && adminEditCard.includes("HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀") && adminEditCard.includes('id="aePosition"') && adminEditCard.includes('id="aeStatus"') && adminEditCard.includes('<option value="휴직" selected>휴직</option>') && adminEditCard.includes('data-act="adminEditCancel"') && adminEditCard.includes("저장") && adminEditCard.includes('<span class="badge info">휴직</span>') && adminEditCard.includes("선임"));
+vm.runInContext('ADMIN_USERS.editId = null;', sandbox);
+const adminCardEditBtn = vm.runInContext('adminUserCardHtml({ id: 7, loginId: "20261234", sabun: "20261234", name: "홍길동", team: "화성1팀", part: "화성1_A1", shift: "", position: "선임", empStatus: "", role: "user", active: true, locked: false, mustChangePassword: false, lastLoginLabel: null })', sandbox);
+check("admin user card has 정보 수정 button + no status badge when 재직", adminCardEditBtn.includes('data-act="adminEdit" data-id="7"') && adminCardEditBtn.includes("정보 수정") && !adminCardEditBtn.includes('<span class="badge info">휴직</span>') && !adminCardEditBtn.includes('id="adminEditForm"'));
+location.hash = "#/admin/users"; sandbox.render();
+check("admin users add form: position + status + dept path fields", ["auPosition", "auStatus", "auTeam", "auPart", "부서 경로", "화성1_A1", "재직", "휴직", "파견", "교육"].every(t => view.innerHTML.includes(t)) && view.innerHTML.includes("HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀"));
 
 console.log("\n--- interaction ---");
 for (const [n, ok, extra] of ix) console.log(`${ok ? " ok " : "FAIL"} ${n}${extra ? "  (" + extra + ")" : ""}`);

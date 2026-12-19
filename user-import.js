@@ -14,6 +14,7 @@
    ========================================================================== */
 
 const zlib = require('zlib');
+const { normalizeTeamInput, normalizeEmpStatus } = require('./org');
 
 /* -------------------------------------------------------------- XML helpers */
 
@@ -254,6 +255,7 @@ const ALIASES = {
   part: ['파트', '파트명', '세부팀', 'part', '반'],
   shift: ['근무조', '근무조명', '근무형태', '조', '교대', '조구분', 'shift'],
   position: ['직책', '직위', '직급', 'position', 'title'],
+  empStatus: ['상태', '재직상태', '근무상태', '직원상태', '고용상태', '재직여부', 'status', 'empstatus', 'employeestatus'],
   role: ['권한', '권한구분', '계정권한', 'role', '등급']
 };
 const ALIAS_LOOKUP = (() => {
@@ -287,8 +289,9 @@ function cleanCell(v, max = 80) {
 }
 
 // 부서 칸이 "기흥1_B1", "TU_D1" 처럼 팀_파트로 합쳐져 있고 별도 파트 칸이 없으면 나눈다.
+// 단 `HS2사업팀 > 나노2그룹 > 화성1팀` 처럼 `>` 로 쓴 부서 경로는 나누지 않는다.
 function splitTeamPart(team, part) {
-  if (!part && team && team.includes('_')) {
+  if (!part && team && team.includes('_') && !team.includes('>')) {
     const i = team.indexOf('_');
     const t = team.slice(0, i).trim();
     const p = team.slice(i + 1).trim();
@@ -372,9 +375,12 @@ function parseImportFile(buf, filename) {
       let part = cols.part !== undefined ? cleanCell(row[cols.part], 60) : '';
       let shift = cols.shift !== undefined ? cleanCell(row[cols.shift], 60) : '';
       let position = cols.position !== undefined ? cleanCell(row[cols.position], 60) : '';
+      // 상태 컬럼이 아예 없는 명단이면 null (기존 상태 유지) · 있으면 정리한 값('' = 재직, '휴직' 등)
+      let empStatus = cols.empStatus !== undefined ? normalizeEmpStatus(cleanCell(row[cols.empStatus], 20)) : null;
       let loginId = cols.loginId !== undefined ? cleanCell(row[cols.loginId], 30).replace(/\s+/g, '') : '';
       if (loginId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/.test(loginId)) loginId = '';
       if (cols.part === undefined) { const sp = splitTeamPart(team, part); team = sp.team; part = sp.part; }
+      if (team && team.includes('>')) team = normalizeTeamInput(team);
       const role = cols.role !== undefined ? parseRole(row[cols.role]) : 'user';
 
       const key = sabun.toUpperCase();
@@ -386,10 +392,11 @@ function parseImportFile(buf, filename) {
         if (!p.part && part) p.part = part;
         if (!p.shift && shift) p.shift = shift;
         if (!p.position && position) p.position = position;
+        if ((p.empStatus === null || p.empStatus === '') && empStatus !== null) p.empStatus = empStatus;
         if (!p.loginId && loginId) p.loginId = loginId;
         if (role === 'admin') p.role = 'admin';
       } else {
-        map.set(key, { sabun, loginId, name, team, part, shift, position, role });
+        map.set(key, { sabun, loginId, name, team, part, shift, position, empStatus, role });
       }
     }
   }

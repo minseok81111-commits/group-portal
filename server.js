@@ -22,6 +22,7 @@ const db = require('./db');
 const mailer = require('./mailer');
 const r2 = require('./r2');
 const { parseImportFile } = require('./user-import');
+const org = require('./org');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 
 /* ------------------------------------------------------------------ .env */
@@ -387,7 +388,7 @@ function publicUser(u) {
   const agreedAt = u.privacyAgreedAt !== undefined ? (u.privacyAgreedAt || null) : (u.privacy_agreed_at || null);
   return {
     id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name, team: u.team || '',
-    part: u.part || '', shift: u.shift || '', position: u.position || '', role: u.role, memberId: u.member_id,
+    part: u.part || '', shift: u.shift || '', position: u.position || '', empStatus: u.emp_status || '', role: u.role, memberId: u.member_id,
     mustChangePassword: must,
     privacyAgreed: !!agreedAt,
     privacyAgreedAt: agreedAt
@@ -401,6 +402,7 @@ function adminUserView(r) {
     id: Number(r.id), loginId: r.login_id, sabun: r.sabun, name: r.name,
     team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '',
     role: r.role, active: r.status !== 'disabled' && Number(r.active) !== 0,
+    empStatus: r.emp_status || '',
     mustChangePassword: Number(r.must_change_password) === 1,
     locked, failedAttempts: Number(r.failed_attempts || 0),
     lastLoginAt: r.last_login_at || null, lastLoginLabel: r.last_login_at ? kstShort(r.last_login_at) : null,
@@ -1042,6 +1044,15 @@ app.get('/api/members', requireAuth, async (req, res) => {
   res.json({ ok: true, members: await db.listMembers() });
 });
 
+/* --------------------------------------------------- 조직도 (#/about/org) */
+// 활성 계정(비밀번호 해시 제외)을 부서 경로(team / part 또는 `>` 구분 경로) 기준으로 계층 트리화한다.
+// 사진의 HS2사업팀 기본 부서 골격은 계정이 없어도 인원 0 으로 내려가고, 계정이 생기면 자동으로 합산된다.
+app.get('/api/org', requireAuth, async (req, res) => {
+  const users = await db.listUsers({ active: true });
+  const d = org.buildOrgTree(users, { selfId: req.user.id });
+  res.json({ ok: true, generatedAt: nowIso(), total: d.total, departments: d.departmentCount, tree: d.tree });
+});
+
 function addDays(iso, n) {
   const d = new Date(iso + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
@@ -1663,15 +1674,18 @@ function tbmCreateErr(msg, code) { return { error: msg, code }; }
 
 // 초대 대상자 후보(활성 사용자) — 관리자 개설 화면의 체크리스트·소속/근무조 필터용
 app.get('/api/tbm/invitees', requireAdmin, async (req, res) => {
-  const rows = (await db.listUsers({ active: true })).map(u => ({
+  const raw = await db.listUsers({ active: true });
+  const rows = raw.map(u => ({
     id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
-    team: u.team || '', part: u.part || '', shift: u.shift || '', position: u.position || '',
+    team: u.team || '', part: u.part || '', shift: u.shift || '', position: u.position || '', empStatus: u.emp_status || '',
     role: u.role, roleLabel: ROLE_LABEL[u.role] || u.role
   }));
   const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   res.json({
     ok: true, users: rows, total: rows.length, zones: TBM_ZONES,
-    teams: uniq(rows.map(u => u.team)), shifts: uniq(rows.map(u => u.shift || u.part))
+    teams: uniq(rows.map(u => u.team)), shifts: uniq(rows.map(u => u.shift || u.part)),
+    // 부서·파트별 일괄 선택용 조직 트리 (구성원 id 포함 · 활성 계정만)
+    org: org.buildOrgTree(raw, { selfId: req.user.id }).tree
   });
 });
 
@@ -1991,7 +2005,9 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
 
 // 샘플 양식 CSV 다운로드
 app.get('/api/admin/users/import-template.csv', requireAdmin, (req, res) => {
-  const csv = '\uFEFF사번,성명,부서,파트,근무조,권한\r\n20260001,홍길동,기흥1팀,A1,교대-A,일반\r\n20260002,김영희,기흥2팀,C1,주간,관리자\r\n';
+  const csv = '\uFEFF사번,성명,부서,파트,근무조,직책,상태,권한\r\n'
+    + '20260001,홍길동,HS2사업팀 > 나노2그룹 > 화성1팀,화성1_A1,교대-A,선임,,일반\r\n'
+    + '20260002,김영희,HS2사업팀 > 나노2그룹 > 화성2팀,,주간,팀장,휴직,관리자\r\n';
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="employees-sample.csv"; filename*=UTF-8''${encodeURIComponent('직원_일괄등록_샘플.csv')}`);
   res.send(csv);
@@ -2009,7 +2025,8 @@ app.post('/api/admin/users', requireAdmin, async (req, res) => {
   if (!name) return err(res, 400, '이름을 입력해 주세요.', 'EMPTY_NAME');
   const role = cleanUserField(body.role || 'user', 20) || 'user';
   if (!['user', 'admin'].includes(role)) return err(res, 400, '권한은 user(일반) 또는 admin(관리자)만 지정할 수 있습니다.', 'BAD_ROLE');
-  const team = cleanUserField(body.team, 60), part = cleanUserField(body.part, 60), shift = cleanUserField(body.shift, 60), position = cleanUserField(body.position, 60);
+  const team = org.normalizeTeamInput(cleanUserField(body.team, 120)), part = cleanUserField(body.part, 60), shift = cleanUserField(body.shift, 60), position = cleanUserField(body.position, 60);
+  const empStatus = org.normalizeEmpStatus(body.empStatus !== undefined ? body.empStatus : body.emp_status);
 
   const dup = (await db.findUserByLoginId(empNo)) || (username.toLowerCase() !== empNo.toLowerCase() ? await db.findUserByLoginId(username) : null);
   if (dup) return err(res, 409, '이미 같은 사번 또는 아이디의 계정이 있습니다.', 'DUPLICATE_USER');
@@ -2026,11 +2043,11 @@ app.post('/api/admin/users', requireAdmin, async (req, res) => {
   const mustChange = mc === null ? 1 : (mc ? 1 : 0);
   const now = nowIso();
   const id = await db.insertUser({
-    login_id: username, sabun: empNo, name, team, part, shift, position, role,
+    login_id: username, sabun: empNo, name, team, part, shift, position, emp_status: empStatus, role,
     status: 'active', active: 1, password_hash: bcrypt.hashSync(initial, 10),
     must_change_password: mustChange, member_id: null, created_at: now, updated_at: now
   });
-  await audit(req, 'user.create', username, { targetId: id, sabun: empNo, name, team, part, shift, role, autoPassword });
+  await audit(req, 'user.create', username, { targetId: id, sabun: empNo, name, team, part, shift, position, empStatus, role, autoPassword });
   const created = await db.findUserById(id);
   res.status(201).json({
     ok: true, user: adminUserView(created), autoPassword,
@@ -2075,10 +2092,11 @@ app.post('/api/admin/users/import', requireAdmin, (req, res, next) => {
         if (ex) {
           if (dupMode !== 'update') { skipped.push({ sabun: p.sabun, name: p.name, reason: '이미 등록된 사번' }); continue; }
           if (ex.role === 'superadmin') { skipped.push({ sabun: p.sabun, name: p.name, reason: '최고관리자 계정은 변경하지 않음' }); continue; }
-          const cur = { name: ex.name || '', team: ex.team || '', part: ex.part || '', shift: ex.shift || '', position: ex.position || '' };
+          const cur = { name: ex.name || '', team: ex.team || '', part: ex.part || '', shift: ex.shift || '', position: ex.position || '', emp_status: ex.emp_status || '' };
           const nxt = {
-            name: p.name || cur.name, team: p.team || cur.team, part: p.part || cur.part,
-            shift: p.shift || cur.shift, position: p.position || cur.position
+            name: p.name || cur.name, team: p.team ? org.normalizeTeamInput(p.team) : cur.team, part: p.part || cur.part,
+            shift: p.shift || cur.shift, position: p.position || cur.position,
+            emp_status: p.empStatus !== null && p.empStatus !== undefined ? p.empStatus : cur.emp_status
           };
           const changed = Object.keys(nxt).some(k => String(nxt[k] || '') !== String(cur[k] || ''));
           if (!changed) { skipped.push({ sabun: p.sabun, name: p.name, reason: '이미 등록됨 · 변경 내용 없음' }); continue; }
@@ -2094,7 +2112,7 @@ app.post('/api/admin/users/import', requireAdmin, (req, res, next) => {
         bySabun.set(key, { login_id: login, sabun: p.sabun });
         toCreate.push({
           login_id: login, sabun: p.sabun, name: p.name, team: p.team || '', part: p.part || '', shift: p.shift || '',
-          position: p.position || '', role: p.role === 'admin' ? 'admin' : 'user', status: 'active', active: 1,
+          position: p.position || '', emp_status: p.empStatus || '', role: p.role === 'admin' ? 'admin' : 'user', status: 'active', active: 1,
           must_change_password: 1, member_id: null, created_at: now, updated_at: now
         });
       }
@@ -2128,7 +2146,7 @@ app.post('/api/admin/users/import', requireAdmin, (req, res, next) => {
         created: toCreate.length, updated: toUpdate.length, skipped: skipped.length,
         invalid: parsed.stats.invalidCount,
         skippedList: skipped.slice(0, 30), invalidList: parsed.stats.invalid,
-        createdSample: toCreate.slice(0, 5).map(u => ({ sabun: u.sabun, name: u.name, team: u.team, part: u.part, shift: u.shift })),
+        createdSample: toCreate.slice(0, 5).map(u => ({ sabun: u.sabun, name: u.name, team: u.team, part: u.part, shift: u.shift, position: u.position, empStatus: u.emp_status })),
         message: `신규 ${toCreate.length}명 · 업데이트 ${toUpdate.length}명 · 건너뜀 ${skipped.length}명`
       });
     })().catch(next);
@@ -2149,9 +2167,15 @@ app.patch('/api/admin/users/:id', requireAdmin, async (req, res) => {
   const detail = {};
   for (const f of ['name', 'team', 'part', 'shift', 'position']) {
     if (body[f] === undefined) continue;
-    const v = cleanUserField(body[f], f === 'name' ? 40 : 60);
+    let v = cleanUserField(body[f], f === 'name' ? 40 : (f === 'team' ? 120 : 60));
+    if (f === 'team') v = org.normalizeTeamInput(v);
     if (f === 'name' && !v) return err(res, 400, '이름은 비울 수 없습니다.', 'EMPTY_NAME');
     if (v !== String(target[f] || '')) { updates[f] = v; detail[f] = { from: target[f] || '', to: v }; }
+  }
+  const empRaw = body.empStatus !== undefined ? body.empStatus : body.emp_status;
+  if (empRaw !== undefined) {
+    const v = org.normalizeEmpStatus(empRaw);
+    if (v !== String(target.emp_status || '')) { updates.emp_status = v; detail.empStatus = { from: target.emp_status || '', to: v }; }
   }
   if (body.role !== undefined) {
     const role = String(body.role).trim();

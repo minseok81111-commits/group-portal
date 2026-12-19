@@ -338,6 +338,19 @@ document.addEventListener("click", function (e) {
 
     case "closeInstall": { e.preventDefault(); closeInstallGuide(); break; }
 
+    case "orgTab": orgSetTab(el.dataset.tab); break;
+    case "orgToggle": orgTogglePath(el.dataset.path); break;
+    case "orgExpandAll": orgExpandAll(); break;
+    case "orgCollapseAll": orgCollapseAll(); break;
+    case "orgRetry": ORG.loaded = false; ORG.data = null; ORG.init = false; loadOrg(true); break;
+    case "adminEdit": ADMIN_USERS.editId = Number(el.dataset.id) || null; paintAdminUsers(); break;
+    case "adminEditCancel": ADMIN_USERS.editId = null; paintAdminUsers(); break;
+    case "tbmDeptToggle": {
+      const path = el.dataset.path; if (!path) break;
+      if (TBM.deptCollapsed[path]) delete TBM.deptCollapsed[path]; else TBM.deptCollapsed[path] = true;
+      paintTbmDeptTree();
+      break;
+    }
     case "adminMore": ADMIN_USERS.limit += 80; paintAdminUsers(); break;
     case "adminRetry": loadAdminUsers(); break;
     case "ovCat": OV_ACT.cat = el.dataset.cat || "all"; loadActivity(true); break;
@@ -502,6 +515,7 @@ document.addEventListener("submit", function (e) {
   if (t.id === "adminSearchForm") { e.preventDefault(); onAdminSearch(); return; }
   if (t.id === "adminImportForm") { e.preventDefault(); onAdminImport(); return; }
   if (t.id === "adminAddForm") { e.preventDefault(); onAdminAdd(); return; }
+  if (t.id === "adminEditForm") { e.preventDefault(); onAdminEditSave(t); return; }
   if (t.id === "ovActForm") { e.preventDefault(); onActivitySearch(); return; }
   if (t.id === "handoverForm") { e.preventDefault(); onHandoverSubmit(); return; }
   if (t.id === "feedbackForm") { e.preventDefault(); onFeedbackSubmit(); return; }
@@ -509,14 +523,19 @@ document.addEventListener("submit", function (e) {
   if (t.id === "tbmSignForm") { e.preventDefault(); onTbmSign(); return; }
 });
 
-/* ---------- 모바일 TBM 개설 화면: 초대 대상자 체크 · 소속/근무조 필터 · 이름/사번 검색 ---------- */
+/* ---------- 모바일 TBM 개설 화면: 부서 일괄 선택 · 초대 대상자 체크 · 소속/근무조 필터 · 이름/사번 검색 ---------- */
 document.addEventListener("change", function (e) {
   const t = e.target; if (!t) return;
+  if (t.matches && t.matches("[data-tbm-dept]")) {
+    tbmDeptSetChecked(t.dataset.tbmDept, !!t.checked);
+    return;
+  }
   if (t.matches && t.matches("[data-tbm-uid]")) {
     const id = String(t.dataset.tbmUid);
     if (t.checked) TBM.inviteSel[id] = true; else delete TBM.inviteSel[id];
     const cnt = $("#tbmInvCount"); if (cnt) cnt.textContent = tbmInvCountText();
     const row = t.closest ? t.closest(".tbm-inv-row") : null; if (row) row.classList.toggle("is-sel", !!t.checked);
+    paintTbmDeptTree();
     return;
   }
   if (t.id === "tbmFTeam") { TBM.inviteFilter.team = t.value || "all"; paintTbmInvList(); return; }
@@ -524,7 +543,8 @@ document.addEventListener("change", function (e) {
 });
 document.addEventListener("input", function (e) {
   const t = e.target; if (!t) return;
-  if (t.id === "tbmFQ") { TBM.inviteFilter.q = t.value || ""; paintTbmInvList(); }
+  if (t.id === "tbmFQ") { TBM.inviteFilter.q = t.value || ""; paintTbmInvList(); return; }
+  if (t.id === "orgQ") { ORG.q = t.value || ""; paintOrg(); }
 });
 
 /* ---------- 키보드 ---------- */
@@ -962,7 +982,7 @@ function menuGroups() {
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
       { to: "#/about", t: "HS2 사업팀 소개", soon: true },
-      { to: "#/about/org", t: "조직도", soon: true },
+      { to: "#/about/org", t: "조직도" },
       { to: "#/me", t: "내 계정 · 설정" },
       ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
     ] }
@@ -1658,7 +1678,7 @@ function soonInfo(segs) {
   if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
   if (first === "reports") return { key: "reports", label: "보고서 · 통계", group: "안전 · 교육 자료" };
   if (first === "about") {
-    if (second === "org") return { key: "about-org", label: "조직도", group: "사업팀 · 계정 관리" };
+    if (second === "org") return null;   // 조직도는 실제 동작 화면(준비중 아님)
     if (second === "member") return { key: "about-member", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
     return { key: "about", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
   }
@@ -1678,6 +1698,201 @@ function pageSoon(segs) {
       </div>
     </div>
   </div>`;
+}
+
+/* ---------- 조직도 (#/about/org) — 부서 트리 · 이름 목록 · 검색 ---------- */
+function orgIsSearch() { return String(ORG.q || "").trim().length > 0; }
+function orgSelfHit(node, q) { return `${node.name || ""} ${node.path || ""}`.toLowerCase().includes(q); }
+function orgMemberHit(u, q) {
+  return [u.name, u.sabun, u.position, u.team, u.part].filter(Boolean).join(" ").toLowerCase().includes(q);
+}
+function orgNodeSubtreeHit(node, q) {
+  if (orgSelfHit(node, q)) return true;
+  if ((node.members || []).some(u => orgMemberHit(u, q))) return true;
+  return (node.children || []).some(c => orgNodeSubtreeHit(c, q));
+}
+function orgCollectMembers(node, out) {
+  for (const u of node.members || []) out.push(Object.assign({ deptPath: node.path }, u));
+  for (const c of node.children || []) orgCollectMembers(c, out);
+  return out;
+}
+function orgAllMembers() {
+  const out = [];
+  ((ORG.data && ORG.data.tree) || []).forEach(n => orgCollectMembers(n, out));
+  return out;
+}
+function orgDefaultCollapsed(tree) {
+  const open = { "HS2사업팀": true };
+  (function walk(nodes) {
+    for (const n of nodes) {
+      if (Number(n.count) > 0) open[n.path] = true;
+      walk(n.children || []);
+    }
+  })(tree || []);
+  const col = {};
+  (function mark(nodes) {
+    for (const n of nodes) {
+      if (!open[n.path]) col[n.path] = true;
+      mark(n.children || []);
+    }
+  })(tree || []);
+  return col;
+}
+function orgCollapseStateAll(tree) {
+  const col = {};
+  (function mark(nodes) { for (const n of nodes) { col[n.path] = true; mark(n.children || []); } })(tree || []);
+  return col;
+}
+function orgMemberRowHtml(u, depth) {
+  const pos = u.position || "";
+  return `<div class="org-row org-member${u.isSelf ? " is-self" : ""}" style="--d:${depth}" data-org-uid="${Number(u.id) || ""}">
+    <span class="org-member-ic" aria-hidden="true">${icon("user", "sm")}</span>
+    <span class="org-member-name">${esc(u.name || "-")}</span>
+    ${pos ? `<span class="org-member-pos">${esc(pos)}</span>` : ""}
+    ${u.empStatus ? `<span class="org-status">[${esc(u.empStatus)}]</span>` : ""}
+  </div>`;
+}
+function orgDeptNodeHtml(node, depth, q, forceAll) {
+  const active = !!q;
+  const selfHit = active && orgSelfHit(node, q);
+  const force = forceAll || selfHit;
+  const membersHit = active && !force && (node.members || []).some(u => orgMemberHit(u, q));
+  const kidsHit = active && !force && (node.children || []).some(c => orgNodeSubtreeHit(c, q));
+  if (active && !force && !membersHit && !kidsHit) return "";
+  let members = node.members || [];
+  let children = node.children || [];
+  if (active && !force) {
+    members = membersHit ? members.filter(u => orgMemberHit(u, q)) : [];
+    children = kidsHit ? children.filter(c => orgNodeSubtreeHit(c, q)) : [];
+  }
+  const expanded = active ? true : !ORG.collapsed[node.path];
+  const hasKids = members.length + children.length > 0;
+  const kidsHtml = expanded && hasKids
+    ? `<div class="org-kids" role="group">${members.map(u => orgMemberRowHtml(u, depth + 1)).join("")}${children.map(c => orgDeptNodeHtml(c, depth + 1, q, force)).join("")}</div>`
+    : "";
+  return `<div class="org-node" role="treeitem" aria-expanded="${expanded ? "true" : "false"}">
+    <div class="org-row org-dept${selfHit ? " is-hit" : ""}" style="--d:${depth}">
+      <button type="button" class="org-tog" data-act="orgToggle" data-path="${esc(node.path)}" aria-expanded="${expanded ? "true" : "false"}" aria-label="${esc(node.name)} ${expanded ? "접기" : "펼치기"}">${icon(expanded ? "folder-minus" : "folder-plus", "sm")}</button>
+      <span class="org-dept-name">${esc(node.name)}</span>
+      <span class="org-count">${Number(node.count) || 0}</span>
+    </div>
+    ${kidsHtml}
+  </div>`;
+}
+function orgTreeHtml() {
+  const q = String(ORG.q || "").trim().toLowerCase();
+  const tree = (ORG.data && ORG.data.tree) || [];
+  if (!tree.length) return `<div class="org-state">${icon("users", "sm")}<span>표시할 부서가 없습니다.</span></div>`;
+  const html = tree.map(n => orgDeptNodeHtml(n, 0, q, false)).join("");
+  if (!html.trim()) return `<div class="org-state">${icon("search", "sm")}<span>검색어와 일치하는 부서·구성원이 없습니다.</span></div>`;
+  return `<div class="org-tree" role="tree">${html}</div>`;
+}
+function orgNameRowHtml(m) {
+  return `<div class="org-name-row${m.isSelf ? " is-self" : ""}" data-org-uid="${Number(m.id) || ""}">
+    <span class="org-name-av" aria-hidden="true">${esc((m.name || "?").slice(0, 1))}</span>
+    <span class="org-name-main">
+      <span class="org-name-top"><b>${esc(m.name || "-")}</b>${m.position ? `<span class="org-name-pos">${esc(m.position)}</span>` : ""}${m.empStatus ? `<span class="org-status">[${esc(m.empStatus)}]</span>` : ""}</span>
+      <span class="org-name-sub">${esc(m.deptPath || "소속 미지정")}${m.sabun ? ` · 사번 ${esc(m.sabun)}` : ""}</span>
+    </span>
+  </div>`;
+}
+function orgNameListHtml() {
+  const q = String(ORG.q || "").trim().toLowerCase();
+  let all = orgAllMembers();
+  if (q) all = all.filter(m => [m.name, m.sabun, m.position, m.team, m.part, m.deptPath].filter(Boolean).join(" ").toLowerCase().includes(q));
+  if (!all.length) {
+    return `<div class="org-state">${icon("search", "sm")}<span>${q ? "검색어와 일치하는 구성원이 없습니다." : "표시할 구성원이 없습니다."}</span></div>`;
+  }
+  all.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ko") || Number(a.id) - Number(b.id));
+  return `<div class="org-names">${all.map(orgNameRowHtml).join("")}</div>`;
+}
+function orgBodyHtml() {
+  if (ORG.err) return `<div class="org-state org-err">${icon("alert", "sm")}<span>${esc(ORG.err)}</span><button type="button" class="btn ghost sm" data-act="orgRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  if (!ORG.loaded || !ORG.data) return `<div class="org-state">${icon("clock", "sm")}<span>조직도를 불러오는 중입니다…</span></div>`;
+  return ORG.tab === "name" ? orgNameListHtml() : orgTreeHtml();
+}
+function orgTotalText() {
+  if (!ORG.data) return ORG.err ? "" : "불러오는 중…";
+  const total = Number(ORG.data.total || 0).toLocaleString();
+  if (ORG.tab === "name") return `전체 ${total}명`;
+  return `전체 ${total}명 · 부서 ${Number(ORG.data.departments || 0).toLocaleString()}개`;
+}
+function pageOrg() {
+  const deptOn = ORG.tab !== "name";
+  return `<div class="page org-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("users", "sm")}사업팀 · 계정 관리</div>
+        <h2 class="ptitle">조직도</h2>
+        <p class="desc">부서별 구성원과 이름·직책·사번을 확인합니다.</p>
+      </div>
+    </div>
+    <div class="card org-card">
+      <div class="org-top">
+        <div class="org-tabs" role="tablist" aria-label="조직도 보기">
+          <button type="button" role="tab" class="org-tab${deptOn ? " on" : ""}" id="orgTabDept" data-act="orgTab" data-tab="dept" aria-selected="${deptOn ? "true" : "false"}">부서</button>
+          <button type="button" role="tab" class="org-tab${deptOn ? "" : " on"}" id="orgTabName" data-act="orgTab" data-tab="name" aria-selected="${deptOn ? "false" : "true"}">이름</button>
+        </div>
+        <div class="org-search">
+          <span class="org-search-ic" aria-hidden="true">${icon("search", "sm")}</span>
+          <input class="input org-q" id="orgQ" type="search" placeholder="검색어를 입력하세요." aria-label="조직도 검색 (이름·사번·부서·직책)" value="${esc(ORG.q || "")}" autocomplete="off">
+        </div>
+        <div class="org-bar">
+          <span class="org-total" id="orgTotal">${esc(orgTotalText())}</span>
+          <div class="org-bar-btns" id="orgBarBtns"${deptOn ? "" : " hidden"}>
+            <button type="button" class="btn ghost sm" data-act="orgExpandAll">모두 펼치기</button>
+            <button type="button" class="btn ghost sm" data-act="orgCollapseAll">모두 접기</button>
+          </div>
+        </div>
+      </div>
+      <div class="org-body" id="orgBody">${orgBodyHtml()}</div>
+    </div>
+  </div>`;
+}
+function paintOrg() {
+  const body = $("#orgBody"); if (body) body.innerHTML = orgBodyHtml();
+  const total = $("#orgTotal"); if (total) total.textContent = orgTotalText();
+  const td = $("#orgTabDept"), tn = $("#orgTabName");
+  if (td) { const on = ORG.tab !== "name"; td.classList.toggle("on", on); td.setAttribute("aria-selected", on ? "true" : "false"); }
+  if (tn) { const on = ORG.tab === "name"; tn.classList.toggle("on", on); tn.setAttribute("aria-selected", on ? "true" : "false"); }
+  const btns = $("#orgBarBtns"); if (btns) btns.hidden = ORG.tab === "name";
+}
+async function loadOrg(force) {
+  if (ORG.loading) return;
+  if (ORG.loaded && !force) { paintOrg(); return; }
+  ORG.loading = true; ORG.err = "";
+  if (!ORG.data) paintOrg();
+  try {
+    const res = await api("/api/org");
+    ORG.data = { tree: res.tree || [], total: Number(res.total || 0), departments: Number(res.departments || 0) };
+    ORG.loaded = true;
+    if (!ORG.init) { ORG.collapsed = orgDefaultCollapsed(ORG.data.tree); ORG.init = true; }
+  } catch (err) {
+    ORG.err = err.message || "조직도를 불러오지 못했습니다.";
+  } finally {
+    ORG.loading = false;
+    const { segs } = parseHash();
+    if (segs[0] === "about" && segs[1] === "org") paintOrg();
+  }
+}
+function orgSetTab(tab) {
+  ORG.tab = tab === "name" ? "name" : "dept";
+  paintOrg();
+}
+function orgTogglePath(path) {
+  if (!path) return;
+  if (ORG.collapsed[path]) delete ORG.collapsed[path]; else ORG.collapsed[path] = true;
+  paintOrg();
+}
+function orgExpandAll() {
+  if (!ORG.data) return;
+  ORG.collapsed = {};
+  paintOrg();
+}
+function orgCollapseAll() {
+  if (!ORG.data) return;
+  ORG.collapsed = orgCollapseStateAll(ORG.data.tree);
+  paintOrg();
 }
 
 /* ---------- 모바일 TBM (#/tbm) — 개설 · 초대 · 자필 서명 ---------- */
@@ -2091,6 +2306,13 @@ function pageTbmNew() {
         <textarea class="input" id="tbmMeasures" rows="2" maxlength="1000" placeholder="예: 유도선 안쪽 보행, 2인 1조 순찰, 미끄럼 방지 매트 확인"></textarea></div>
       <fieldset class="tbm-invite-box">
         <legend>초대 대상자 <span class="tbm-inv-count" id="tbmInvCount">${tbmInvCountText()}</span></legend>
+        <div class="tbm-dept-box" id="tbmDeptBox">
+          <div class="tbm-dept-head">
+            <b>부서·파트별 한 번에 선택</b>
+            <span>부서를 체크하면 해당 부서와 하위 파트 인원이 모두 선택·해제됩니다.</span>
+          </div>
+          <div class="tbm-dept-tree" id="tbmDeptTree" role="group" aria-label="부서별 초대 대상 선택">${tbmDeptTreeHtml()}</div>
+        </div>
         <div class="tbm-inv-tools">
           <select class="select tbm-inv-sel" id="tbmFTeam" aria-label="소속 필터">${tbmFilterOptionsHtml("team")}</select>
           <select class="select tbm-inv-sel" id="tbmFShift" aria-label="근무조 필터">${tbmFilterOptionsHtml("shift")}</select>
@@ -2152,9 +2374,86 @@ function tbmInvListHtml() {
   if (!rows.length) return `<div class="tbm-inv-state">${icon("search", "sm")}<span>조건에 맞는 근무자가 없습니다. 필터나 검색어를 바꿔 보세요.</span></div>`;
   return rows.map(tbmInvRowHtml).join("");
 }
+/* ---------- TBM 초대: 부서·파트별 일괄 선택 트리 ---------- */
+function tbmDeptFind(tree, path) {
+  for (const n of tree || []) {
+    if (n.path === path) return n;
+    const hit = tbmDeptFind(n.children, path);
+    if (hit) return hit;
+  }
+  return null;
+}
+function tbmDeptCollectIds(node, acc) {
+  for (const u of node.members || []) acc.push(Number(u.id));
+  for (const c of node.children || []) tbmDeptCollectIds(c, acc);
+  return acc;
+}
+function tbmDeptReady() { return !!(TBM.candidates && Array.isArray(TBM.candidates.org) && TBM.candidates.org.length); }
+function tbmDeptInitState(tree) {
+  TBM.deptCollapsed = {};
+  (function mark(nodes) {
+    for (const n of nodes) {
+      const keepOpen = n.path === "HS2사업팀" || Number(n.count) > 0;
+      if (!keepOpen) TBM.deptCollapsed[n.path] = true;
+      mark(n.children || []);
+    }
+  })(tree || []);
+  TBM.deptInit = true;
+}
+function tbmDeptRowHtml(node) {
+  const ids = tbmDeptCollectIds(node, []);
+  const selCount = ids.filter(id => TBM.inviteSel[String(id)]).length;
+  const allSel = ids.length > 0 && selCount === ids.length;
+  const someSel = selCount > 0 && !allSel;
+  const hasKids = (node.children || []).length > 0;
+  const collapsed = !!TBM.deptCollapsed[node.path];
+  const kids = hasKids && !collapsed
+    ? `<div class="tbm-dept-kids">${node.children.map(tbmDeptRowHtml).join("")}</div>` : "";
+  const tog = hasKids
+    ? `<button type="button" class="tbm-dept-tog" data-act="tbmDeptToggle" data-path="${esc(node.path)}" aria-expanded="${collapsed ? "false" : "true"}" aria-label="${esc(node.name)} ${collapsed ? "펼치기" : "접기"}">${icon(collapsed ? "folder-plus" : "folder-minus", "sm")}</button>`
+    : `<span class="tbm-dept-leaf-ic" aria-hidden="true">${icon("folder", "sm")}</span>`;
+  return `<div class="tbm-dept-node">
+    <div class="tbm-dept-row${allSel ? " is-all" : someSel ? " is-part" : ""}">
+      ${tog}
+      <label class="tbm-dept-lab">
+        <input type="checkbox" class="tbm-dept-check" data-tbm-dept="${esc(node.path)}" data-state="${allSel ? "all" : someSel ? "part" : "none"}"${allSel ? " checked" : ""}${ids.length === 0 ? " disabled" : ""}>
+        <span class="tbm-dept-name">${esc(node.name)}</span>
+        <span class="tbm-dept-n">${selCount ? `${selCount}/` : ""}${Number(node.count) || 0}</span>
+      </label>
+    </div>
+    ${kids}
+  </div>`;
+}
+function tbmDeptTreeHtml() {
+  if (TBM.candidatesErr) return `<div class="tbm-inv-state">${icon("alert", "sm")}<span>${esc(TBM.candidatesErr)}</span></div>`;
+  if (!TBM.candidates) return `<div class="tbm-inv-state">${icon("clock", "sm")}<span>${TBM.candidatesLoading ? "부서 정보를 불러오는 중입니다…" : "부서 정보를 불러오지 못했습니다."}</span></div>`;
+  const tree = TBM.candidates.org || [];
+  if (!tree.length) return "";
+  return tree.map(tbmDeptRowHtml).join("");
+}
+function paintTbmDeptTree() {
+  const box = $("#tbmDeptBox");
+  if (box) box.hidden = !(tbmDeptReady() || TBM.candidatesErr || !TBM.candidates);
+  const tree = $("#tbmDeptTree"); if (tree) tree.innerHTML = tbmDeptTreeHtml();
+  if (typeof document !== "undefined" && document.querySelectorAll) {
+    document.querySelectorAll(".tbm-dept-check").forEach(cb => {
+      if (typeof HTMLInputElement !== "undefined" && cb instanceof HTMLInputElement) cb.indeterminate = cb.dataset.state === "part";
+    });
+  }
+}
+function tbmDeptSetChecked(path, on) {
+  const tree = (TBM.candidates && TBM.candidates.org) || [];
+  const node = tbmDeptFind(tree, path);
+  if (!node) return 0;
+  const ids = tbmDeptCollectIds(node, []);
+  ids.forEach(id => { const k = String(id); if (on) TBM.inviteSel[k] = true; else delete TBM.inviteSel[k]; });
+  paintTbmInvList();
+  return ids.length;
+}
 function paintTbmInvList() {
   const list = $("#tbmInvList"); if (list) list.innerHTML = tbmInvListHtml();
   const cnt = $("#tbmInvCount"); if (cnt) cnt.textContent = tbmInvCountText();
+  paintTbmDeptTree();
 }
 async function loadTbmCandidates() {
   if (TBM.candidates && !TBM.candidatesErr) { paintTbmInvList(); return; }
@@ -2162,7 +2461,9 @@ async function loadTbmCandidates() {
   paintTbmInvList();
   try {
     const res = await api("/api/tbm/invitees");
-    TBM.candidates = { users: res.users || [], teams: res.teams || [], shifts: res.shifts || [], total: res.total || 0 };
+    const orgTree = Array.isArray(res.org) ? res.org : [];
+    TBM.candidates = { users: res.users || [], teams: res.teams || [], shifts: res.shifts || [], total: res.total || 0, org: orgTree };
+    if (orgTree.length && !TBM.deptInit) tbmDeptInitState(orgTree);
   } catch (err) {
     TBM.candidatesErr = err.message || "초대 대상자를 불러오지 못했습니다.";
   } finally {
@@ -2198,6 +2499,7 @@ async function onTbmCreate() {
   try {
     const res = await api("/api/tbm", { method: "POST", body: payload });
     TBM.inviteSel = {}; TBM.inviteFilter = { team: "all", shift: "all", q: "" };
+    TBM.deptCollapsed = {}; TBM.deptInit = false;
     TBM.detail = res; TBM.detailId = String(res.tbm.id); TBM.detailErr = "";
     TBM.loaded = false;
     toast("TBM을 개설했습니다. 초대한 근무자에게 서명 대기가 표시됩니다", "check");
@@ -2399,19 +2701,44 @@ function adminImportResHtml() {
   }
   return html;
 }
+function adminEmpStatusOptionsHtml(cur) {
+  const opts = ["", "휴직", "파견", "교육"];
+  if (cur && !opts.includes(cur)) opts.push(cur);
+  return opts.map(v => `<option value="${esc(v)}"${v === (cur || "") ? " selected" : ""}>${v ? esc(v) : "재직"}</option>`).join("");
+}
+function adminUserEditHtml(u) {
+  return `<form class="auser-edit" id="adminEditForm" data-id="${Number(u.id)}" autocomplete="off" novalidate>
+    <div class="admin-form-grid">
+      <div class="fld"><label for="aeName">이름 *</label><input class="input" id="aeName" type="text" maxlength="40" value="${esc(u.name || "")}"></div>
+      <div class="fld"><label for="aePosition">직책</label><input class="input" id="aePosition" type="text" maxlength="60" placeholder="예: 선임 · 팀장" value="${esc(u.position || "")}"></div>
+      <div class="fld"><label for="aeTeam">소속 (부서 경로)</label><input class="input" id="aeTeam" type="text" maxlength="120" placeholder="예: HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀" value="${esc(u.team || "")}"></div>
+      <div class="fld"><label for="aePart">파트</label><input class="input" id="aePart" type="text" maxlength="60" placeholder="예: A1 또는 화성1_A1" value="${esc(u.part || "")}"></div>
+      <div class="fld"><label for="aeShift">근무조</label><input class="input" id="aeShift" type="text" maxlength="60" placeholder="예: 주간 · 교대-A" value="${esc(u.shift || "")}"></div>
+      <div class="fld"><label for="aeStatus">상태</label><select class="select" id="aeStatus">${adminEmpStatusOptionsHtml(u.empStatus)}</select></div>
+    </div>
+    <div class="form-msg" id="adminEditMsg" role="alert"></div>
+    <div class="auser-acts">
+      <button type="submit" class="btn solid sm" id="adminEditBtn">${icon("check", "sm")}저장</button>
+      <button type="button" class="btn ghost sm" data-act="adminEditCancel">취소</button>
+    </div>
+  </form>`;
+}
 function adminUserCardHtml(u) {
   const self = !!(AUTH.user && Number(u.id) === Number(AUTH.user.id));
+  const editing = Number(ADMIN_USERS.editId) === Number(u.id);
   const tags = [];
   if (u.role === "superadmin") tags.push(badge("최고관리자", "warn"));
   else if (u.role === "admin") tags.push(badge("관리자", "info"));
   if (self) tags.push(badge("나", "neutral", true));
   if (!u.active) tags.push(badge("비활성", "bad"));
+  if (u.empStatus) tags.push(badge(u.empStatus, "info"));
   if (u.locked) tags.push(badge("잠김", "warn"));
   if (u.mustChangePassword) tags.push(badge("초기 비밀번호 미변경", "warn", true));
-  const meta = [u.team, u.part, u.shift].filter(Boolean).join(" · ");
+  const meta = [u.position, u.team, u.part, u.shift].filter(Boolean).join(" · ");
   const idLine = `${esc(u.sabun)}${u.loginId && u.loginId !== u.sabun ? ` · 아이디 ${esc(u.loginId)}` : ""}`;
   const loginLine = u.lastLoginLabel ? `최근 로그인 ${esc(u.lastLoginLabel)}` : "로그인 기록 없음";
   const acts = [];
+  acts.push(`<button type="button" class="btn ghost sm" data-act="adminEdit" data-id="${u.id}">${icon("cog", "sm")}정보 수정</button>`);
   if (!self) {
     acts.push(`<button type="button" class="btn ghost sm" data-act="adminResetPw" data-id="${u.id}" data-name="${esc(u.name)}">${icon("refresh", "sm")}비밀번호 초기화</button>`);
   }
@@ -2426,7 +2753,7 @@ function adminUserCardHtml(u) {
   if (u.locked) {
     acts.push(`<button type="button" class="btn ghost sm" data-act="adminUnlock" data-id="${u.id}" data-name="${esc(u.name)}">${icon("checkc", "sm")}잠금 해제</button>`);
   }
-  return `<article class="card auser${u.active ? "" : " off"}">
+  return `<article class="card auser${u.active ? "" : " off"}" data-auser-id="${Number(u.id) || ""}">
     <div class="auser-top">
       <span class="auser-av">${esc((u.name || "?").slice(0, 1))}</span>
       <span class="auser-name">${esc(u.name || "-")}</span>
@@ -2434,7 +2761,7 @@ function adminUserCardHtml(u) {
     </div>
     <div class="auser-sub"><span class="mono">${idLine}</span>${meta ? ` · ${esc(meta)}` : ""}</div>
     <div class="auser-sub">${loginLine}</div>
-    <div class="auser-acts">${acts.join("")}</div>
+    ${editing ? adminUserEditHtml(u) : `<div class="auser-acts">${acts.join("")}</div>`}
   </article>`;
 }
 function adminListHtml() {
@@ -2473,7 +2800,7 @@ function pageAdminUsers() {
           </select>
           <button class="btn solid sm" type="submit" id="adminImportBtn">${icon("up", "sm")}일괄 등록</button>
         </div>
-        <div class="ai-hint">사번·이름·팀·파트·근무조·권한 컬럼을 자동으로 인식합니다. <a href="/api/admin/users/import-template.csv" download>샘플 CSV 내려받기</a></div>
+        <div class="ai-hint">사번·이름·부서·파트·직책·상태·근무조·권한 컬럼을 자동으로 인식합니다. 부서는 <b>HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀</b>처럼 <b>&gt;</b>로 계층을 적을 수 있습니다. <a href="/api/admin/users/import-template.csv" download>샘플 CSV 내려받기</a></div>
         <div class="ai-res${s.importRes ? " on" : ""}" id="adminImportRes">${adminImportResHtml()}</div>
       </form>
     </div>
@@ -2484,9 +2811,11 @@ function pageAdminUsers() {
           <div class="fld"><label for="auEmpNo">사번 *</label><input class="input" id="auEmpNo" type="text" maxlength="30" placeholder="예: 20261234"></div>
           <div class="fld"><label for="auName">이름 *</label><input class="input" id="auName" type="text" maxlength="40" placeholder="예: 홍길동"></div>
           <div class="fld"><label for="auLogin">아이디 (선택)</label><input class="input" id="auLogin" type="text" maxlength="30" placeholder="비우면 사번"></div>
-          <div class="fld"><label for="auTeam">팀</label><input class="input" id="auTeam" type="text" maxlength="40" placeholder="예: 기흥1팀"></div>
-          <div class="fld"><label for="auPart">파트</label><input class="input" id="auPart" type="text" maxlength="40" placeholder="예: A1"></div>
+          <div class="fld"><label for="auTeam">소속 (부서 경로)</label><input class="input" id="auTeam" type="text" maxlength="120" placeholder="예: HS2사업팀 &gt; 나노2그룹 &gt; 화성1팀"></div>
+          <div class="fld"><label for="auPart">파트</label><input class="input" id="auPart" type="text" maxlength="60" placeholder="예: A1 또는 화성1_A1"></div>
+          <div class="fld"><label for="auPosition">직책</label><input class="input" id="auPosition" type="text" maxlength="60" placeholder="예: 선임 · 팀장"></div>
           <div class="fld"><label for="auShift">근무조</label><input class="input" id="auShift" type="text" maxlength="40" placeholder="예: 주간 · 교대-A"></div>
+          <div class="fld"><label for="auStatus">상태</label><select class="select" id="auStatus"><option value="">재직</option><option value="휴직">휴직</option><option value="파견">파견</option><option value="교육">교육</option></select></div>
           <div class="fld"><label for="auRole">권한</label><select class="select" id="auRole"><option value="user">일반</option><option value="admin">관리자</option></select></div>
           <div class="fld"><label for="auPw">초기 비밀번호 (선택)</label><input class="input" id="auPw" type="text" maxlength="72" placeholder="비우면 사번"></div>
         </div>
@@ -2573,6 +2902,7 @@ async function onAdminImport() {
 async function onAdminAdd() {
   const val = id => (($(`#${id}`) && $(`#${id}`).value) || "").trim();
   const empNo = val("auEmpNo"), name = val("auName"), username = val("auLogin"), team = val("auTeam"), part = val("auPart"), shift = val("auShift"), role = val("auRole") || "user", pw = ($("#auPw") && $("#auPw").value) || "";
+  const position = val("auPosition"), empStatus = val("auStatus");
   const msg = $("#adminAddMsg"), btn = $("#adminAddBtn");
   const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
   if (msg) msg.classList.remove("on");
@@ -2580,17 +2910,40 @@ async function onAdminAdd() {
   if (!name) return showErr("이름을 입력해 주세요.");
   if (btn) { btn.disabled = true; btn.textContent = "추가 중…"; }
   try {
-    const body = { empNo, name, username: username || empNo, team, part, shift, role };
+    const body = { empNo, name, username: username || empNo, team, part, shift, position, empStatus, role };
     if (pw) body.initialPassword = pw;
     const res = await api("/api/admin/users", { method: "POST", body });
     toast(res.message || `${name} 계정을 추가했습니다.`, "check");
-    ["auEmpNo", "auName", "auLogin", "auTeam", "auPart", "auShift", "auPw"].forEach(id => { const el = $(`#${id}`); if (el) el.value = ""; });
+    ["auEmpNo", "auName", "auLogin", "auTeam", "auPart", "auPosition", "auShift", "auStatus", "auPw"].forEach(id => { const el = $(`#${id}`); if (el) el.value = ""; });
     ADMIN_USERS.limit = 80;
     await loadAdminUsers();
   } catch (err) {
     showErr(err.message || "계정을 추가하지 못했습니다.");
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = `${icon("plus", "sm")}계정 추가`; }
+  }
+}
+async function onAdminEditSave(form) {
+  const id = Number((form && (form.dataset ? form.dataset.id : null)) || (form && form.getAttribute ? form.getAttribute("data-id") : 0));
+  const val = k => (($("#" + k) && $("#" + k).value) || "").trim();
+  const msg = $("#adminEditMsg"), btn = $("#adminEditBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!id) return showErr("수정할 계정을 찾지 못했습니다.");
+  const name = val("aeName");
+  if (!name) return showErr("이름을 입력해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+  try {
+    await api(`/api/admin/users/${id}`, {
+      method: "PATCH",
+      body: { name, team: val("aeTeam"), part: val("aePart"), shift: val("aeShift"), position: val("aePosition"), empStatus: val("aeStatus") }
+    });
+    ADMIN_USERS.editId = null;
+    toast("계정 정보를 수정했습니다", "check");
+    await loadAdminUsers();
+  } catch (err) {
+    showErr(err.message || "계정 정보를 수정하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}저장`; }
   }
 }
 
@@ -3048,6 +3401,7 @@ function titleFor(segs) {
   if (first === "admin") return (segs[1] === "overview" ? "운영 현황·활동 이력" : "계정·직원 관리") + " · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
+  if (first === "about" && segs[1] === "org") return "조직도 · 휴먼TSS 시설·안전 포털";
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
@@ -3064,6 +3418,7 @@ function hydrate(segs) {
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
   if (first === "handover") loadHandovers(true);
+  if (first === "about" && segs[1] === "org") loadOrg();
   if (first === "tbm") {
     if (segs[1] === "new") { if (isAdmin()) loadTbmCandidates(); }
     else if (segs[1] === "p" && segs[2]) loadTbmDetail(segs[2]);
