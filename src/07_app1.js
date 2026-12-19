@@ -617,6 +617,10 @@ function render() {
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
   const { segs, q } = parseHash();
   const first = segs[0] || "";
+  // 비로그인 현장 서명(#/tbm/sign/:code · /tbm-sign/:code) — 포털 로그인으로 튕기지 않고 바로 서명 화면을 보여 준다.
+  const gcode = guestSignCode(segs);
+  if (gcode) { hideBootSplash(); try { document.title = "모바일 TBM 현장 서명 · 휴먼TSS 시설·안전 포털"; } catch (e) {} showGuestSign(gcode); return; }
+  hideGuestSign();
   // 앱을 새로 열어 세션(/api/me)을 확인하는 동안에는 로그인 화면을 먼저 보여 주지 않는다(스플래시만).
   if (state.booting) { showBootSplash(); return; }
   hideBootSplash();
@@ -823,8 +827,8 @@ function pageDashboard() {
     <section class="brand-hero" aria-label="휴먼TSS 시설보안그룹 배너">
       <div class="hero-media">
         <!-- [사진 교체 슬롯] 실제 팀·현장 사진으로 바꾸려면 이 img 의 src 만 바꾸면 됩니다.
-             예: public/images/hero-3d-team.jpg (또는 png) 를 넣고 src="images/hero-3d-team.jpg" -->
-        <img class="hero-img" id="heroPhoto" src="images/hero-3d-team.webp" onerror="this.onerror=null;this.src='assets/hero-team.svg'"
+             예: public/images/hero-3d-team.jpg (또는 png) 를 넣고 src="/images/hero-3d-team.jpg" -->
+        <img class="hero-img" id="heroPhoto" src="/images/hero-3d-team.webp" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
           alt="다크 네이비 정장과 흰 셔츠, 명찰을 착용한 시설보안 근무자 3명이 스피드게이트와 검색대가 있는 로비에 서 있는 모습"
           loading="eager" decoding="async">
         <div class="hero-scrim"></div>

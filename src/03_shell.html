@@ -70,6 +70,8 @@
     <symbol id="i-wx-snow" viewBox="0 0 24 24"><path d="M6.5 14.5h10.8a3.6 3.6 0 0 0 .4-7.2 5.2 5.2 0 0 0-10-1.1A4.2 4.2 0 0 0 6.5 14.5z"/><circle cx="8.5" cy="18.2" r="1"/><circle cx="12" cy="20.2" r="1"/><circle cx="15.5" cy="18.2" r="1"/></symbol>
     <symbol id="i-wx-storm" viewBox="0 0 24 24"><path d="M6.5 14h10.8a3.6 3.6 0 0 0 .4-7.2 5.2 5.2 0 0 0-10-1.1A4.2 4.2 0 0 0 6.5 14z"/><path d="M12.6 14l-2 3.6h3l-1.8 3.8"/></symbol>
     <symbol id="i-wx-drizzle" viewBox="0 0 24 24"><path d="M6.5 14.5h10.8a3.6 3.6 0 0 0 .4-7.2 5.2 5.2 0 0 0-10-1.1A4.2 4.2 0 0 0 6.5 14.5z"/><path d="M9 17.6l-.6 1.8M12.4 17.6l-.6 1.8M15.8 17.6l-.6 1.8"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 20.5h.01M20.5 14h.01"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></symbol>
   </defs>
 </svg>
 
@@ -91,9 +93,9 @@
   <div class="login-wrap">
     <div class="login-card">
       <div class="login-hero">
-        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="images/hero-3d-team.webp,images/hero-3d-couple.webp,images/hero-3d-scanner.webp,images/hero-3d-lobby-portrait.webp">
-          <img class="login-bg-blur" id="loginBgBlur" src="images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async">
-          <img class="login-bg-img" id="loginPhoto" src="images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='assets/hero-team.svg'">
+        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="/images/hero-3d-team.webp,/images/hero-3d-couple.webp,/images/hero-3d-scanner.webp,/images/hero-3d-lobby-portrait.webp">
+          <img class="login-bg-blur" id="loginBgBlur" src="/images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async">
+          <img class="login-bg-img" id="loginPhoto" src="/images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='/assets/hero-team.svg'">
         </div>
         <div class="login-scrim" aria-hidden="true"></div>
         <div>
@@ -238,4 +240,8 @@
     <button class="btn solid" style="width:100%;margin-top:12px" data-act="closeReads">확인</button>
   </div>
 </div>
+<!-- ================= 비로그인 현장 서명 (#/tbm/sign/:code · /tbm-sign/:code) ================= -->
+<section class="gsign" id="guestSign" hidden></section>
+<!-- ================= TBM 공유 QR 모달 ================= -->
+<div class="modal" id="tbmQrModal" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

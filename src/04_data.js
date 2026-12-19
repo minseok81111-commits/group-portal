@@ -19,15 +19,23 @@ let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 �
 let NOTICE_STATS = {};   // notice_id -> { read, total } (공지 읽음 N / 전체 M명)
 let HANDOVERS = { items: [], zones: ["정문", "서문", "검색대", "주차장", "계단실·옥상", "기타"], shifts: ["주간", "야간", "교대"], zone: "all", loaded: false, loading: false, err: "", sending: false };
 let ADMIN_FEEDBACKS = { items: [], summary: { total: 0, open: 0, done: 0 }, loaded: false, loading: false, err: "" };
-let TBM = {            // 모바일 TBM (#/tbm) — 목록·상세·개설·자필 서명 패드
+let TBM = {            // 모바일 TBM (#/tbm) — 목록·상세·개설·자필 서명 패드·QR·현장 서명
   items: [], loaded: false, loading: false, err: "", isAdmin: false, pendingCount: 0,
+  summary: null,
   zones: ["정문", "서문", "검색대", "주차장", "계단실·옥상", "기타"],
   detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0,
   candidates: null, candidatesLoading: false, candidatesErr: "",
   inviteFilter: { team: "all", shift: "all", q: "" }, inviteSel: {},
   deptCollapsed: {}, deptInit: false,
   creating: false,
-  pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+  allowGuest: true,      // 개설 화면 'QR · 링크 비로그인 서명 허용' 토글 (기본 켜짐)
+  qrModal: null,         // { id, code, title } — QR 모달 상태
+  pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 },
+  guest: {               // 비로그인 현장 서명 (#/tbm/sign/:code) 상태
+    code: "", state: "", data: null, guestCount: 0, err: "", errCode: "", errStatus: 0,
+    signed: null, submitting: false, form: { teamName: "", empNo: "", name: "" },
+    pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+  }
 };
 let ORG = {            // 조직도 (#/about/org) — 부서 트리 · 이름 목록 · 검색
   loaded: false, loading: false, err: "", data: null,

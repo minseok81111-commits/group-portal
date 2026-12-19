@@ -275,14 +275,14 @@ check("login chrome (liquid rAF + clock interval) stopped in app", vm.runInConte
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
 check("home hero slideshow 4 slides in order (team → couple → scanner → lobby)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 4 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp") && homeHtml.indexOf("hero-3d-scanner.webp") < homeHtml.indexOf("hero-3d-lobby-portrait.webp"));
 // 모바일(390px)은 세로형(9:16) 사진을 <picture><source> 로 내려 줘 위아래 빈 공간 없이 채운다
-const heroPics = homeHtml.match(/<picture><source media="\(max-width: 699px\)" srcset="images\/hero-3d-[a-z-]+\.webp">/g) || [];
-check("home hero 4 slides wrapped in <picture> with mobile portrait source", heroPics.length === 4 && heroPics.some(p => p.includes("hero-3d-team-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-couple-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-scanner-portrait.webp")) && heroPics.some(p => p.includes("srcset=\"images/hero-3d-lobby-portrait.webp\"")));
-check("home hero desktop keeps landscape 16:9 sources", homeHtml.includes('src="images/hero-3d-team.webp"') && homeHtml.includes('src="images/hero-3d-couple.webp"') && homeHtml.includes('src="images/hero-3d-scanner.webp"'));
-check("home hero first slide active, others inactive", /class="home-hero-img hero-slide is-active"[^>]*src="images\/hero-3d-team.webp"/.test(homeHtml.replace(/\n\s*/g, " ")) && (homeHtml.match(/is-active/g) || []).length === 1);
+const heroPics = homeHtml.match(/<picture><source media="\(max-width: 699px\)" srcset="\/images\/hero-3d-[a-z-]+\.webp">/g) || [];
+check("home hero 4 slides wrapped in <picture> with mobile portrait source", heroPics.length === 4 && heroPics.some(p => p.includes("hero-3d-team-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-couple-portrait.webp")) && heroPics.some(p => p.includes("hero-3d-scanner-portrait.webp")) && heroPics.some(p => p.includes("srcset=\"/images/hero-3d-lobby-portrait.webp\"")));
+check("home hero desktop keeps landscape 16:9 sources", homeHtml.includes('src="/images/hero-3d-team.webp"') && homeHtml.includes('src="/images/hero-3d-couple.webp"') && homeHtml.includes('src="/images/hero-3d-scanner.webp"'));
+check("home hero first slide active, others inactive", /class="home-hero-img hero-slide is-active"[^>]*src="\/images\/hero-3d-team.webp"/.test(homeHtml.replace(/\n\s*/g, " ")) && (homeHtml.match(/is-active/g) || []).length === 1);
 // 로그인 히어로 배경 — 홈 히어로 실사 4종 중 진입·새로고침마다 무작위 1장
 const lbgPool = vm.runInContext('LOGIN_BG_POOL', sandbox);
-check("login hero bg pool = 4 hero images", lbgPool.length === 4 && lbgPool.includes("images/hero-3d-team.webp") && lbgPool.includes("images/hero-3d-couple.webp") && lbgPool.includes("images/hero-3d-scanner.webp") && lbgPool.includes("images/hero-3d-lobby-portrait.webp"));
-check("login hero bg markup has pool + single photo img", /id="loginBg"[^>]*data-pool="images\/hero-3d-team\.webp,images\/hero-3d-couple\.webp,images\/hero-3d-scanner\.webp,images\/hero-3d-lobby-portrait\.webp"/.test(html) && /id="loginPhoto"/.test(html));
+check("login hero bg pool = 4 hero images", lbgPool.length === 4 && lbgPool.includes("/images/hero-3d-team.webp") && lbgPool.includes("/images/hero-3d-couple.webp") && lbgPool.includes("/images/hero-3d-scanner.webp") && lbgPool.includes("/images/hero-3d-lobby-portrait.webp"));
+check("login hero bg markup has pool + single photo img", /id="loginBg"[^>]*data-pool="\/images\/hero-3d-team\.webp,\/images\/hero-3d-couple\.webp,\/images\/hero-3d-scanner\.webp,\/images\/hero-3d-lobby-portrait\.webp"/.test(html) && /id="loginPhoto"/.test(html));
 const lbgPicks = vm.runInContext('(function(){ const a = []; for (let i = 0; i < 40; i++) a.push(pickLoginBg()); return a; })()', sandbox);
 check("login hero bg pick is random from pool, never repeats previous", lbgPicks.every((s, i) => lbgPool.includes(s) && (i === 0 || s !== lbgPicks[i - 1])) && new Set(lbgPicks).size === 4);
 vm.runInContext('applyLoginBg()', sandbox);
@@ -680,6 +680,79 @@ vm.runInContext('AUTH.user.role = "user"; location.hash = "#/tbm/new"; render();
 check("tbm new blocked for staff", view.innerHTML.includes("관리자만 TBM을 개설할 수 있습니다"));
 vm.runInContext('AUTH.user.role = "superadmin"; TBM.loaded = false; TBM.items = []; TBM.pendingCount = 0; location.hash = "#/tbm"; render();', sandbox);
 check("tbm functions exist", vm.runInContext('typeof loadTbmList === "function" && typeof loadTbmDetail === "function" && typeof loadTbmCandidates === "function" && typeof onTbmCreate === "function" && typeof onTbmSign === "function" && typeof onTbmStatus === "function" && typeof initTbmPad === "function" && typeof clearTbmPad === "function" && typeof tbmPadDataUrl === "function" && typeof tbmPrintHtml === "function" && typeof tbmDeptSetChecked === "function" && typeof tbmDeptTreeHtml === "function" && typeof tbmDeptInitState === "function"', sandbox));
+
+// ===== v23: 모바일 TBM 고도화 — 상단 현황 요약 · 프리셋 칩 · QR 모달 · 비로그인 현장 서명 =====
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.summary = { today: 2, open: 3, pending: 1, signed: 7 };', sandbox);
+const tbmSumHtml = vm.runInContext('tbmSummaryHtml()', sandbox);
+check("tbm summary 4 tiles: 오늘 개설·진행 중·내 서명 대기·총 서명 완료", tbmSumHtml.includes('id="tbmSummary"') && ["data-sum=\"today\"", "data-sum=\"open\"", "data-sum=\"pending\"", "data-sum=\"signed\"", "오늘 개설", "진행 중", "내 서명 대기", "총 서명 완료"].every(t => tbmSumHtml.includes(t)) && tbmSumHtml.includes(">2<") && tbmSumHtml.includes(">3<") && tbmSumHtml.includes(">1<") && tbmSumHtml.includes(">7<"));
+vm.runInContext('TBM.summary = null; TBM.items = [ { id: 3, tbmDate: tbmTodayStr(), status: "open", pending: false, signedCount: 1, guestCount: 1, inviteCount: 2 }, { id: 4, tbmDate: "2020-01-01", status: "closed", pending: true } ];', sandbox);
+check("tbm summary fallback computed from items", vm.runInContext('(function(){ var s = tbmComputeSummary(); return s.today + "/" + s.open + "/" + s.pending + "/" + s.signed; })()', sandbox) === "1/1/1/2");
+const tbmCardShare = vm.runInContext('tbmCardHtml({id:3,title:"검색대 TBM",tbmDate:"2026-12-19",zone:"검색대",status:"open",statusLabel:"진행 중",createdByName:"김도현",inviteCount:2,signedCount:1,guestCount:1,shareCode:"ABCD2345",allowGuestSign:true,myInvited:false,mySigned:false,canSign:false,pending:false})', sandbox);
+check("tbm admin card: QR button + guest count in progress (서명 2 / 3명 · 현장 서명 1명)", tbmCardShare.includes('data-act="tbmQrOpen"') && tbmCardShare.includes('data-code="ABCD2345"') && tbmCardShare.includes('class="tbm-qr-btn"') && tbmCardShare.includes("서명 2 / 3명") && tbmCardShare.includes("현장 서명 1명"));
+const tbmStaffCard = vm.runInContext('tbmCardHtml({id:4,title:"정문 TBM",tbmDate:"2026-12-19",zone:"정문",status:"open",statusLabel:"진행 중",createdByName:"김도현",myInvited:true,mySigned:false,canSign:true,pending:true,shareCode:"WXYZ6789"})', sandbox);
+check("tbm staff card has no QR button", !tbmStaffCard.includes('tbmQrOpen'));
+
+const tbmV23Detail = JSON.parse(JSON.stringify(tbmDetailFixture));
+tbmV23Detail.tbm.shareCode = "ABCD2345"; tbmV23Detail.tbm.allowGuestSign = true;
+tbmV23Detail.progress = { total: 3, signed: 2, unsigned: 1, pct: 67, inviteTotal: 2, inviteSigned: 1, guestCount: 1 };
+tbmV23Detail.guestSignatures = [ { id: 1, teamName: "협력사 A", empNo: "C-1001", name: "현장원", signedAt: "2026-12-19T01:20:00.000Z", signedLabel: "12/19 10:20", signatureData: "data:image/png;base64,iVBORw0KGgo=" } ];
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmV23Detail) + '; TBM.detailErr = ""; TBM.detailStatus = 0;', sandbox);
+const tbmV23Html = vm.runInContext('tbmDetailHtml()', sandbox);
+check("tbm detail v23: combined progress + guest signature card + QR share card", ["서명 2 / 3명", "67%", "현장원", "C-1001", "협력사 A", "현장", "tbm-sign-card is-guest", 'id="tbmShareCard"', '/api/tbm/3/qr.svg?size=240', 'data-act="tbmQrOpen"', 'id="tbmCopyBtn"', 'data-act="tbmCopyLink"', 'id="tbmGuestToggleBtn"', 'data-act="tbmGuestToggle"', "외부 서명 차단", "초대 1 · 현장 1"].every(t => tbmV23Html.includes(t)));
+check("tbm detail v23: share link uses /tbm-sign/CODE", tbmV23Html.includes("http://x/tbm-sign/ABCD2345"));
+const tbmV23Print = vm.runInContext('tbmPrintHtml(TBM.detail)', sandbox);
+check("tbm print v23: 구분 column + 현장(QR) row", tbmV23Print.includes("<th>구분</th>") && tbmV23Print.includes("<td class=\"tb-c\">초대</td>") && tbmV23Print.includes("현장(QR)") && tbmV23Print.includes("현장원") && tbmV23Print.includes("C-1001") && tbmV23Print.includes("tbm-print-guest"));
+const tbmV23Closed = JSON.parse(JSON.stringify(tbmV23Detail));
+tbmV23Closed.tbm.allowGuestSign = false;
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmV23Closed) + ';', sandbox);
+const tbmV23OffHtml = vm.runInContext('tbmDetailHtml()', sandbox);
+check("tbm detail v23: guest signing disabled → 차단됨 badge + 외부 서명 허용 button", tbmV23OffHtml.includes("차단됨") && tbmV23OffHtml.includes("외부 서명 허용") && tbmV23OffHtml.includes('data-allow="1"'));
+vm.runInContext('TBM.detail = null;', sandbox);
+
+// QR 모달
+vm.runInContext('TBM.qrModal = null;', sandbox);
+vm.runInContext('openTbmQrModal(3, "ABCD2345", "검색대 TBM")', sandbox);
+const tbmQrModalEl = sandbox.document.querySelector("#tbmQrModal");
+check("tbm QR modal: big QR 640 · link · copy button · open link", tbmQrModalEl.hidden === false && tbmQrModalEl.innerHTML.includes('/api/tbm/3/qr.svg?size=640') && tbmQrModalEl.innerHTML.includes("http://x/tbm-sign/ABCD2345") && tbmQrModalEl.innerHTML.includes('data-act="tbmCopyLink"') && tbmQrModalEl.innerHTML.includes('id="tbmQrUrl"') && tbmQrModalEl.innerHTML.includes("공유 링크 복사") && tbmQrModalEl.innerHTML.includes('data-act="tbmQrClose"') && tbmQrModalEl.innerHTML.includes("서명 페이지 열기"));
+vm.runInContext('closeTbmQrModal()', sandbox);
+check("tbm QR modal closes", tbmQrModalEl.hidden === true && tbmQrModalEl.innerHTML === "");
+
+// 개설 화면 — 프리셋 칩 + 비로그인 서명 토글
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.allowGuest = true; location.hash = "#/tbm/new"; render();', sandbox);
+const tbmNewV23 = view.innerHTML;
+check("tbm new v23: preset chips for work/hazards/measures", tbmNewV23.includes('class="tbm-presets"') && (tbmNewV23.match(/data-act="tbmPreset"/g) || []).length >= 15 && ["검색대 입출입 통제", "방문자 차량·보행자 동선 겹침", "2인 1조 순찰", "야간 순찰 · 계단실 미끄럼 방지", "비상구 · 방화셔터 점검", "유도선 안쪽 보행 · 안전거리 유지"].every(t => tbmNewV23.includes(t)) && tbmNewV23.includes('data-target="tbmWork"') && tbmNewV23.includes('data-target="tbmHazards"') && tbmNewV23.includes('data-target="tbmMeasures"'));
+check("tbm new v23: QR · 링크 비로그인 서명 허용 toggle (default on)", tbmNewV23.includes('id="tbmAllowGuest"') && /id="tbmAllowGuest"[^>]*checked/.test(tbmNewV23) && tbmNewV23.includes("QR · 링크 비로그인 서명 허용"));
+vm.runInContext('var __ta = document.querySelector("#tbmWork"); __ta.value = ""; var __btn = { dataset: { target: "tbmWork", text: "검색대 입출입 통제" }, classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } }, setAttribute(){} }; var __btn2 = { dataset: { target: "tbmWork", text: "2인 1조 순찰" }, classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } }, setAttribute(){} }; onTbmPreset(__btn);', sandbox);
+check("tbm preset chip fills textarea", vm.runInContext('document.querySelector("#tbmWork").value', sandbox) === "검색대 입출입 통제");
+vm.runInContext('onTbmPreset(__btn2);', sandbox);
+check("tbm preset chip appends with separator", vm.runInContext('document.querySelector("#tbmWork").value', sandbox) === "검색대 입출입 통제 · 2인 1조 순찰");
+vm.runInContext('onTbmPreset(__btn);', sandbox);
+check("tbm preset chip removes text on re-tap", vm.runInContext('document.querySelector("#tbmWork").value', sandbox) === "2인 1조 순찰");
+vm.runInContext('TBM.allowGuest = true;', sandbox);
+
+// 비로그인 현장 서명 페이지
+check("guestSignCode parses #/tbm/sign/:code", vm.runInContext('guestSignCode(["tbm","sign","abcd2345"]) === "ABCD2345" && guestSignCode(["tbm","sign"]) === "" && guestSignCode(["tbm","p","3"]) === "" && titleFor(["tbm","sign","ABCD2345"]).includes("현장 서명")', sandbox));
+const guestData = { title: "검색대 TBM", tbmDate: "2026-12-19", zone: "검색대", workContent: "출입통제", hazards: "동선 겹침", safetyMeasures: "유도선 보행", status: "open", closed: false, allowGuestSign: true, guestSignCount: 1 };
+vm.runInContext('TBM.guest.code = "ABCD2345"; TBM.guest.state = "ready"; TBM.guest.data = ' + JSON.stringify(guestData) + '; TBM.guest.guestCount = 1; TBM.guest.signed = null;', sandbox);
+const guestFormHtml = vm.runInContext('pageGuestSignHtml()', sandbox);
+check("guest sign page: TBM content + 소속·사번·성명 + canvas pad + submit", ["검색대 TBM", "작업·근무 내용", "출입통제", "위험요인", "동선 겹침", "안전대책", "유도선 보행", "로그인 없이 서명", 'id="tbmGuestForm"', 'id="tbmGTeam"', 'id="tbmGEmp"', 'id="tbmGName"', 'id="tbmGuestPad"', "<canvas", 'data-act="tbmGuestPadClear"', 'id="tbmGuestSubmit"', "현장 자필 서명"].every(t => guestFormHtml.includes(t)));
+vm.runInContext('TBM.guest.state = "done"; TBM.guest.signed = { teamName: "협력사 A", empNo: "C-1001", name: "현장원", signedLabel: "12/19 10:20", signatureData: "data:image/png;base64,iVBORw0KGgo=" }; TBM.guest.guestCount = 2;', sandbox);
+const guestDoneHtml = vm.runInContext('pageGuestSignHtml()', sandbox);
+check("guest sign done page: submitted + count + 다음 사람 서명하기", guestDoneHtml.includes('id="tbmGuestDone"') && guestDoneHtml.includes("자필 서명을 제출했습니다") && guestDoneHtml.includes("현장원") && guestDoneHtml.includes("협력사 A") && guestDoneHtml.includes("12/19 10:20") && guestDoneHtml.includes("2명") && guestDoneHtml.includes('data-act="tbmGuestNext"') && guestDoneHtml.includes("다음 사람 서명하기"));
+vm.runInContext('TBM.guest.state = "ready"; TBM.guest.data = ' + JSON.stringify(Object.assign({}, guestData, { status: "closed", closed: true })) + ';', sandbox);
+check("guest sign page: closed TBM shows 마감 note (no form)", (function(){ const h = vm.runInContext('pageGuestSignHtml()', sandbox); return h.includes("마감된 TBM입니다") && !h.includes('id="tbmGuestForm"'); })());
+vm.runInContext('TBM.guest.state = "err"; TBM.guest.errCode = "GUEST_SIGN_DISABLED"; TBM.guest.err = "";', sandbox);
+check("guest sign page: disabled link message", vm.runInContext('pageGuestSignHtml()', sandbox).includes("외부 서명이 허용되지 않은 TBM입니다"));
+vm.runInContext('TBM.guest.state = "err"; TBM.guest.errCode = "NOT_FOUND";', sandbox);
+check("guest sign page: not found message + retry", vm.runInContext('pageGuestSignHtml()', sandbox).includes("TBM을 찾을 수 없습니다") && vm.runInContext('pageGuestSignHtml()', sandbox).includes('data-act="tbmGuestRetry"'));
+// 로그아웃 상태에서 #/tbm/sign/:code 로 들어가도 로그인 화면으로 튕기지 않는다.
+vm.runInContext('TBM.guest.code = ""; TBM.guest.state = ""; state.authed = false; AUTH.user = null; location.hash = "#/tbm/sign/ABCD2345"; render();', sandbox);
+check("guest route renders without login (no login screen)", sandbox.document.querySelector("#guestSign").hidden === false && sandbox.document.querySelector("#login").hidden === true && sandbox.document.querySelector("#app").hidden === true && sandbox.document.querySelector("#guestSign").innerHTML.includes("불러오는 중"));
+vm.runInContext('location.hash = "#/login"; render();', sandbox);
+check("leaving guest route hides guest page", sandbox.document.querySelector("#guestSign").hidden === true);
+// 이후 테스트를 위해 로그인 상태 복구
+vm.runInContext('AUTH.user = __fixture.user; state.authed = true; state.booting = false; if (AUTH.user) AUTH.user.privacyAgreed = true; location.hash = "#/tbm"; render();', sandbox);
+check("tbm v23 functions exist", vm.runInContext('typeof tbmSummaryHtml === "function" && typeof tbmSummaryHtml === "function" && typeof tbmGuestCardHtml === "function" && typeof tbmShareCardHtml === "function" && typeof tbmShareLink === "function" && typeof openTbmQrModal === "function" && typeof closeTbmQrModal === "function" && typeof paintTbmQrModal === "function" && typeof onTbmPreset === "function" && typeof onTbmCopyLink === "function" && typeof onTbmGuestToggle === "function" && typeof guestSignCode === "function" && typeof guestCodeFromPath === "function" && typeof showGuestSign === "function" && typeof reloadGuestSign === "function" && typeof paintGuestSign === "function" && typeof pageGuestSignHtml === "function" && typeof initGuestPad === "function" && typeof onGuestSign === "function" && typeof onGuestNext === "function" && typeof tbmPadSetup === "function" && typeof tbmPadDataUrlGeneric === "function"', sandbox));
 
 // ===== 모바일 TBM 부서·파트별 일괄 초대 (#/tbm/new) =====
 const tbmOrgFixture = [{

@@ -106,6 +106,7 @@ projects/group-portal/
 ├─ scripts/
 │  ├─ make-icons.py   홈 화면 아이콘 생성(Pillow) — npm run icons
 │  ├─ verify-org.py   조직도·TBM 부서 일괄 초대 실브라우저(Playwright) 전수 점검 + 스크린샷
+│  ├─ verify-tbm-v23.py  모바일 TBM 고도화(QR·프리셋·비로그인 현장 서명·메뉴/탭바) 실브라우저 점검 + 스크린샷
 │  ├─ backup.js       백업 스크립트
 │  └─ set-password.js 샘플 계정 비밀번호 변경(관리용)
 ├─ uploads/           첨부 저장소 (정적 공개 X, .gitignore)
@@ -172,13 +173,19 @@ projects/group-portal/
 | POST | `/api/feedback` | 로그인 | `{category, content}` — 분류 `오류`/`건의`, 1000자 이하 → `feedbacks` 접수(`open`), 감사로그 `feedback.create` |
 | GET | `/api/admin/feedbacks?status=open|done` | 관리자·최고관리자(일반 403) | 포털 오류·건의 접수 목록 + 요약(접수/처리완료) |
 | PATCH | `/api/admin/feedbacks/:id` | 관리자·최고관리자(일반 403) | `{status: done|open}` — 처리완료 전환 시 `resolved_at` 기록, 감사로그 `feedback.status` |
-| GET | `/api/tbm` | 로그인 | 모바일 TBM 목록 — 관리자는 전체(초대 `inviteCount`·서명 `signedCount`·`pct`·내 미서명 여부 `pending`), 일반 근무자는 본인이 초대된 TBM만(`mySigned`·`canSign`), `pendingCount`·`zones` |
+| GET | `/api/tbm` | 로그인 | 모바일 TBM 목록 — 관리자는 전체(초대 `inviteCount`·서명 `signedCount`·현장 서명 `guestCount`·`signedTotal`·`pct`·내 미서명 여부 `pending`), 일반 근무자는 본인이 초대된 TBM만(`mySigned`·`canSign`), `pendingCount`·`summary`(오늘 개설·진행 중·내 서명 대기·총 서명 완료)·`zones` |
+| GET | `/api/tbm/public/:code` | 비로그인(공개) | 공유 코드 TBM 의 제목·일자·구역·작업내용·위험요인·안전대책·상태·`guestSignCount` 만(초대자·개설자 정보 없음) — 비허용 403 `GUEST_SIGN_DISABLED`, 없음 404 |
+| POST | `/api/tbm/public/:code/sign` | 비로그인(공개) | `{teamName, empNo, name, signatureData}` — 현장(QR·링크) 자필 서명. 마감 400 `TBM_CLOSED` · 비허용 403 · 중복 `(empNo,name)` 400 `ALREADY_SIGNED`, 감사로그 `tbm.guest_sign` |
+| GET | `/api/tbm/:id/qr.svg` | 관리자·최고관리자 | TBM 공유 QR코드 SVG(외부 패키지 0 · `/tbm-sign/<share_code>` 인코딩) |
+| PATCH | `/api/tbm/:id/guest-sign` | 관리자·최고관리자 | `{allowGuestSign}` — QR·링크 비로그인 서명 허용/차단 전환 |
+| GET | `/api/tbm/:id` | 로그인 | TBM 상세 — 관리자는 초대자 전원(`invites`·`signatureData`·`signedLabel`·미서명자·현장 서명 `guestSignatures`·합산 `progress`), 일반은 본인 초대/서명 정보만(`invite`·`canSign`), 비초대 일반 403 |
 | GET | `/api/tbm/invitees` | 관리자·최고관리자(일반 403) | TBM 초대 대상자 후보 — 활성 계정 목록(`id·name·sabun·loginId·team·part·shift·position·empStatus·role`) + 소속(`teams`)·근무조(`shifts`) 필터 + 부서·파트별 일괄 선택용 조직 트리(`org`, `/api/org`와 같은 노드 구조·구성원 id 포함) |
 | POST | `/api/tbm` | 관리자·최고관리자(일반 403) | `{title, tbmDate, zone, workContent, hazards, safetyMeasures, inviteUserIds[]}` — 구역(정문·서문·검색대·주차장·계단실·옥상·기타), 활성 계정만 초대, 201 + 상세 응답, 감사로그 `tbm.create` |
 | GET | `/api/tbm/:id` | 로그인 | TBM 상세 — 관리자는 초대자 전원(`invites`·`signatureData`·`signedLabel`·미서명자·`progress`), 일반은 본인 초대/서명 정보만(`invite`·`canSign`), 비초대 일반 403 |
 | POST | `/api/tbm/:id/sign` | 로그인(초대된 근무자) | `{signatureData}` — `data:image/png;base64,...`(360×160 자필 서명 PNG DataURL, 200KB 이하) 제출. 미초대 403 · 마감 400 `TBM_CLOSED` · 중복 400 `ALREADY_SIGNED` · 잘못된 서명 400 `BAD_SIGNATURE`/`EMPTY_SIGNATURE`/`SIGNATURE_TOO_LARGE`, 감사로그 `tbm.sign` |
+| GET | `/api/tbm/:id/qr.svg` | 관리자·최고관리자 | TBM 공유 QR코드 SVG(외부 패키지 없는 로컬 생성 · `/tbm-sign/<share_code>` 인코딩 · `?size=120~720`) |
 | PATCH | `/api/tbm/:id/status` | 관리자·최고관리자(일반 403) | `{status: open|closed}` — 마감 ↔ 다시 열기(같은 상태 `unchanged:true`), 감사로그 `tbm.status` |
-| GET | `/api/tbm/:id/export.csv` | 관리자·최고관리자(일반 403) | TBM 참석·서명부 CSV(UTF-8 BOM, `hs2-tbm-<id>-signatures.csv`) — 번호·TBM제목·TBM일자·구역·이름·사번·아이디·소속·파트·근무조·서명여부·서명시각(미서명 먼저), 감사로그 `tbm.export` |
+| GET | `/api/tbm/:id/export.csv` | 관리자·최고관리자(일반 403) | TBM 참석·서명부 CSV(UTF-8 BOM, `hs2-tbm-<id>-signatures.csv`) — 번호·구분(초대 직원 / 현장 서명(QR))·TBM제목·TBM일자·구역·이름·사번·아이디·소속·파트·근무조·서명여부·서명시각(미서명 먼저, 이어서 현장 서명), 감사로그 `tbm.export` |
 | GET | `/api/admin/backup.json` | 관리자·최고관리자(일반 403) | 전체 데이터 백업 JSON 파일(`hs2-portal-backup-YYYYMMDD.json`) — 공지·읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·모바일 TBM(`tbmSessions`·`tbmInvites`, 자필 서명 이미지 포함)·계정 목록(비밀번호 해시·세션 토큰·잠금 정보 제외), 감사로그 `admin.backup`('전체 데이터 백업') |
 | POST | `/api/uploads` | 관리자·최고관리자 | multipart `file` 1개, 10MB 이하, 허용 확장자만 |
 | GET | `/api/attachments/:id/download` | 로그인 | 첨부 다운로드(attachment 헤더) |
@@ -238,8 +245,9 @@ projects/group-portal/
 - `notice_reads`: notice_id, user_id, read_at, PRIMARY KEY(notice_id, user_id) — 공지 상세 진입 시 자동 읽음 기록(처음 읽은 시각 유지). `post_reads`(확인 버튼)와 별개
 - `handovers`: id, zone, shift, content, author_id, author_name, created_at, ack_by_id, ack_by_name, ack_at — 구역별 교대 인수인계
 - `feedbacks`: id, category(오류/건의), content, user_id, user_name, status(open/done), created_at, resolved_at — 포털 오류·건의함
-- `tbm_sessions`: id, title, tbm_date(YYYY-MM-DD), zone, work_content, hazards, safety_measures, created_by, created_by_name, status(open/closed), created_at — 모바일 TBM 일지
+- `tbm_sessions`: id, title, tbm_date(YYYY-MM-DD), zone, work_content, hazards, safety_measures, created_by, created_by_name, status(open/closed), created_at, share_code(고유 8자리 영숫자), allow_guest_sign(1=비로그인 서명 허용) — 모바일 TBM 일지
 - `tbm_invites`: tbm_id, user_id, signed_at, signature_data(자필 서명 PNG DataURL 360×160), PRIMARY KEY(tbm_id, user_id) — TBM 초대·서명 기록
+- `tbm_guest_signatures`: id, tbm_id, team_name, emp_no, name, signed_at, signature_data, created_at — TBM 현장(QR·링크) 외부 서명(유니크 `tbm_id, emp_no, name`)
 - 위 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
 - `users`: login_id, sabun, name, team, part, shift, position, emp_status('' = 재직 · '휴직' 등은 조직도 `[휴직]` 배지), role(user/admin/superadmin), status, active(1/0), password_hash(bcrypt), must_change_password(1=초기 비번 사용 중), failed_attempts, locked_until, member_id, created_at, updated_at
   - 기존 운영 DB(SQLite·PostgreSQL)에는 서버 시작 시 `part`, `shift`, `emp_status`, `active`, `must_change_password`, `privacy_agreed_at`, `updated_at` 컬럼을 자동으로 추가(무중단 마이그레이션)
@@ -419,6 +427,11 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
+- 2026-12-19: **모바일 TBM 고도화 — QR·링크 비로그인 현장 서명 · 프리셋 칩 · 상단 현황 요약 · 메뉴/탭바 정돈 · SW v23** —
+  (1) **DB** — `tbm_sessions.share_code`(고유 8자리 영숫자, 기존 행은 서버 기동 시 자동 백필)·`allow_guest_sign`(기본 1) 컬럼과 `tbm_guest_signatures(id, tbm_id, team_name, emp_no, name, signed_at, signature_data, created_at)` 테이블 추가(SQLite·PostgreSQL 공통 무중단 마이그레이션, `(tbm_id, emp_no, name)` 중복 방지 유니크 인덱스).
+  (2) **API** — `GET /api/tbm/public/:code`(비로그인: 제목·일자·구역·내용·상태·외부 서명 수만 — 초대자·개설자 정보 미노출, 비허용 403 `GUEST_SIGN_DISABLED`), `POST /api/tbm/public/:code/sign`(비로그인 `{teamName, empNo, name, signatureData}` — 마감 400 `TBM_CLOSED` · 비허용 403 · 중복 400 `ALREADY_SIGNED`, 감사로그 `tbm.guest_sign`), `GET /api/tbm/:id/qr.svg`(관리자, 외부 패키지 없는 `qr.js` 로컬 SVG QR 생성), `PATCH /api/tbm/:id/guest-sign`(허용/차단 전환), `GET /api/tbm` 응답에 `summary`(오늘 개설·진행 중·내 서명 대기·총 서명 완료)·`shareCode`·`guestCount`·`signedTotal`, `GET /api/tbm/:id` 에 `guestSignatures`, CSV 에 `구분` 열(초대 직원 / 현장 서명(QR)), 백업 JSON 에 `tbmGuestSignatures`, `/tbm-sign/:code` 직링크 라우트.
+  (3) **화면** — `#/tbm` 상단 4칸 현황 요약·관리자 카드 QR 버튼, `#/tbm/new` 작업내용/위험요인/안전대책 프리셋 칩 + `QR · 링크 비로그인 서명 허용` 토글(기본 켜짐), `#/tbm/p/:id` QR 공유 카드·큰 QR 모달·`공유 링크 복사`·초대/현장 서명 합산 진행률·현장 서명 카드·인쇄 서명부 `구분` 열, `#/tbm/sign/:code` 및 `/tbm-sign/:code` 비로그인 현장 서명 페이지(소속·사번·성명 + 손가락 `<canvas>` 자필 서명 → 완료 화면 + `다음 사람 서명하기`). 전체메뉴 아코디언(대분류 14.5px·하위 링크 12.5px)·사이드바 네비·하단 탭바 라벨(9.5px)을 한 단계 작고 정갈하게 정돈.
+  테스트: `test/verify-curl.sh` 18-16~18-21(공유 코드·QR SVG·공개 조회·비로그인 서명·중복/마감/비허용 차단·CSV/백업/감사로그 통합), `test/smoke.mjs`(현황 요약·프리셋 칩·토글·QR 모달·현장 서명 페이지·인쇄 구분 열), `test/pg-smoke.cjs` 2-6(PG 현장 서명·토글)·6-1t(`tbm_sessions` 컬럼 자동 추가·공유코드 백필·`tbm_guest_signatures` 자동 생성). 실브라우저 Playwright(`scripts/verify-tbm-v23.py`) 390×844 다크/라이트·1280×800 — 개설→QR 모달(QR 실제 디코드 일치)→`/tbm-sign/:code` 비로그인 터치 서명→관리자 취합·인쇄/PDF·CSV→차단/마감→전체 라우트 순회(콘솔/네트워크 오류 0 · 가로 넘침 0 · 탭바 가림 0). 스크린샷 `downloads/group-portal-overview/v23-*.png`. `npm test`·`npm run test:pg` 전체 PASS. SW 캐시 `htss-portal-v23`.
 - 2026-12-19: **트리형 조직도(`#/about/org`) 정식 오픈 + 모바일 TBM 부서·파트별 일괄 초대 · SW v22** —
   (1) **DB·조직도 모듈** — `users.emp_status` 컬럼 추가(빈값 = 재직, `휴직` 등은 조직도 배지 · 기존 운영 DB 무중단 자동 마이그레이션). `org.js` 신설: 사진의 HS2사업팀 기본 부서 골격(대표이사·HS1사업팀·HS2사업팀 아래 나노1/2/3그룹·화성1팀(화성1_A1~D1 7파트)·화성2/3팀·미래기술그룹·2지원그룹·HS3/4사업팀·휴먼티에스에스 노동조합) + 부서 경로 파싱(`A > B > C`, 기존 `team`/`part` → `화성1_A1`식 파트 노드, 골격 이름은 자동 편입) + 계층 트리·하위 인원 합산.
   (2) **API** — `GET /api/org`(로그인): 활성 계정(비번 해시 제외) 트리 `{total,departments,tree}` — 구성원 `empStatus`·`isSelf` 포함, 계정이 없어도 골격 인원 0, 계정 등록/수정 시 상위 부서 인원 자동 합산. `GET /api/tbm/invitees`에 부서 일괄 선택용 `org` 트리 추가. `POST /api/admin/users`·`PATCH /api/admin/users/:id`·CSV/엑셀 일괄 등록이 `>` 부서 경로 정리 저장·`직책(position)`·`상태(empStatus)` 입력/수정 지원(샘플 CSV 머리글 `사번,성명,부서,파트,근무조,직책,상태,권한`).

@@ -356,8 +356,8 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
 .login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
 .login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
-.login-bg-img[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
-.login-bg-img[src="images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
+.login-bg-img[src="/images/hero-3d-couple.webp"] { object-position: 53% 22%; }
+.login-bg-img[src="/images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
 /* 세로형(9:16) 사진은 로그인 히어로의 가로 칸에서 크게 확대되어 보이므로 사진마다 얼굴선에 초점을 둔다. */
 .login-bg-img[src$="hero-3d-team-portrait.webp"] { object-position: 50% 56%; }
 .login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 50%; }
@@ -375,7 +375,7 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
   .login-bg-img { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center 52%; transform: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%); }
-  .login-bg-img[src="images/hero-3d-couple.webp"], .login-bg-img[src="images/hero-3d-scanner.webp"] { object-position: center 52%; }
+  .login-bg-img[src="/images/hero-3d-couple.webp"], .login-bg-img[src="/images/hero-3d-scanner.webp"] { object-position: center 52%; }
   /* 세로형 사진은 위/아래가 아니라 좌우를 남기는 게 아니라, 영역을 채우고 얼굴선을 지킨다. */
   .login-bg-img[src$="-portrait.webp"] { object-fit: cover; object-position: 50% 58%; -webkit-mask-image: none; mask-image: none; }
   .login-scrim { background: linear-gradient(180deg, rgba(7,32,68,.82) 0%, rgba(11,63,122,.52) 40%, rgba(15,85,150,.34) 62%, rgba(6,32,70,.78) 100%); }

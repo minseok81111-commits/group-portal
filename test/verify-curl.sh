@@ -1309,8 +1309,8 @@ import sys
 b=open(sys.argv[1],'rb').read(); t=b.decode('utf-8')
 lines=[x for x in t.replace('\ufeff','').split('\r\n') if x.strip()]
 hdr=lines[0] if lines else ''
-want='번호,TBM제목,TBM일자,구역,이름,사번,아이디,소속,파트,근무조,서명여부,서명시각'
-ok=(b.startswith(b'\xef\xbb\xbf') and hdr==want and len(lines)==3 and any('ms.song' in l and ',서명 완료,' in l for l in lines[1:]) and any('test.phone' in l and ',미서명,' in l for l in lines[1:]))
+want='번호,구분,TBM제목,TBM일자,구역,이름,사번,아이디,소속,파트,근무조,서명여부,서명시각'
+ok=(b.startswith(b'\xef\xbb\xbf') and hdr==want and len(lines)==3 and any('ms.song' in l and ',초대 직원,' in l and ',서명 완료,' in l for l in lines[1:]) and any('test.phone' in l and ',미서명,' in l for l in lines[1:]))
 print(('ok' if ok else 'bad') + f"|{len(lines)-1}|{hdr[:24]}")
 PY
 )
@@ -1368,6 +1368,100 @@ print(('ok' if ok else 'bad') + f"|{it.get('signedCount')}/{it.get('inviteCount'
 PY
 )
 check "18-15" "ok" "$(echo "$tbm_a1" | cut -d'|' -f1)" "관리자 TBM 목록: 초대 $(echo "$tbm_a1" | cut -d'|' -f2)·$(echo "$tbm_a1" | cut -d'|' -f3)% · 비초대 관리자 pending 제외"
+
+# ===== v23: TBM 공유 코드 · QR SVG · 비로그인 현장 서명 =====
+# 18-16 상세의 공유 코드·외부 서명 허용 + QR SVG(관리자 200 · 비로그인 401)
+curl -s -b "$A" "$BASE/api/tbm/$TBMID" -o "$WORK/tbm_detail_v23.json"
+c_qr_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/tbm/$TBMID/qr.svg")
+c_qr=$(curl -s -D "$WORK/tbm_qr.headers" -o "$WORK/tbm_qr.svg" -w "%{http_code}" -b "$A" "$BASE/api/tbm/$TBMID/qr.svg?size=260")
+SHARE_CODE=$(jget "$WORK/tbm_detail_v23.json" "d['tbm']['shareCode']")
+tbm_v23=$(python3 - "$WORK/tbm_detail_v23.json" "$WORK/tbm_qr.svg" "$WORK/tbm_qr.headers" "$SHARE_CODE" <<'PY'
+import json,sys,re
+d=json.load(open(sys.argv[1],encoding='utf-8')); t=d.get('tbm',{})
+svg=open(sys.argv[2],encoding='utf-8').read(); hdr=open(sys.argv[3],encoding='utf-8').read().lower()
+code=sys.argv[4]
+ok=(bool(re.fullmatch(r'[A-Z0-9]{8}', code)) and t.get('allowGuestSign') is True and d.get('guestSignatures')==[] and 'image/svg+xml' in hdr and svg.startswith('<svg') and '<path' in svg and 'viewBox' in svg and 'http' not in svg.split('aria-label')[0].split('xmlns="http://www.w3.org/2000/svg"')[1][:20])
+print(('ok' if ok else 'bad') + f"|{code}|{len(svg)}")
+PY
+)
+check "18-16" "401|200|ok" "$c_qr_unauth|$c_qr|$(echo "$tbm_v23" | cut -d'|' -f1)" "TBM 공유 코드·QR SVG: 코드 $(echo "$tbm_v23" | cut -d'|' -f2)(8자리 영숫자) · 비로그인 401 · 관리자 200 image/svg+xml ($(echo "$tbm_v23" | cut -d'|' -f3)B · 오프라인 SVG · allowGuestSign 기본 켜짐)"
+
+# 18-17 공개 조회 GET /api/tbm/public/:code — 로그인 없이 200 · 초대자 명단/개설자 개인정보 미노출 · 없는 코드 404
+curl -s -o "$WORK/tbm_pub.json" -w "%{http_code}" "$BASE/api/tbm/public/$SHARE_CODE" > "$WORK/tbm_pub.code"
+curl -s -o "$WORK/tbm_pub_lower.json" -w "%{http_code}" "$BASE/api/tbm/public/$(echo "$SHARE_CODE" | tr 'A-Z' 'a-z')" > "$WORK/tbm_pub_lower.code"
+c_pub_none=$(curl -s -o "$WORK/tbm_pub_none.json" -w "%{http_code}" "$BASE/api/tbm/public/ZZZZ9999")
+tbm_pub=$(python3 - "$WORK/tbm_pub.json" "$WORK/tbm_pub.code" "$WORK/tbm_pub_lower.code" <<'PY'
+import json,sys
+raw=open(sys.argv[1],encoding='utf-8').read(); d=json.loads(raw); t=d.get('tbm',{})
+c1=open(sys.argv[2]).read().strip(); c2=open(sys.argv[3]).read().strip()
+leak=any(k in raw for k in ('ms.song','test.phone','김도현','createdByName','invites','loginId','sabun','kim.dh'))
+ok=(c1=='200' and c2=='200' and d.get('ok') is True and t.get('title')=='[검증] 검색대 근무 전 모바일 TBM' and t.get('zone')=='검색대' and t.get('status')=='open' and t.get('closed') is False and t.get('workContent') and t.get('hazards') and t.get('safetyMeasures') and d.get('guestSignCount')==0 and not leak)
+print(('ok' if ok else 'bad') + f"|{len(list(t.keys()))}|{d.get('guestSignCount')}")
+PY
+)
+check "18-17" "200|200|404|NOT_FOUND|ok" "$(cat "$WORK/tbm_pub.code")|$(cat "$WORK/tbm_pub_lower.code")|$c_pub_none|$(jget "$WORK/tbm_pub_none.json" "d.get('code','')")|$(echo "$tbm_pub" | cut -d'|' -f1)" "비로그인 공개 조회(GET /api/tbm/public/:code): 200 · 소문자 코드도 200 · 없는 코드 404 NOT_FOUND · 제목/일자/구역/작업내용/위험요인/안전대책/상태만($(echo "$tbm_pub" | cut -d'|' -f2)필드) · 초대자·개설자 정보 없음"
+
+# 18-18 공개 서명 검증 — 필수값 누락 400 · 서명 형식 오류 400 · 정상 201 · 중복 400 ALREADY_SIGNED
+c_g_empty=$(curl -s -o "$WORK/tbm_g_empty.json" -w "%{http_code}" -H "Content-Type: application/json" -d '{"empNo":"","name":"","signatureData":""}' "$BASE/api/tbm/public/$SHARE_CODE/sign")
+c_g_badsig=$(curl -s -o "$WORK/tbm_g_badsig.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 A\",\"empNo\":\"C-1001\",\"name\":\"현장원\",\"signatureData\":\"notadata\"}" "$BASE/api/tbm/public/$SHARE_CODE/sign")
+c_g_ok=$(curl -s -o "$WORK/tbm_g_ok.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 A\",\"empNo\":\"C-1001\",\"name\":\"현장원\",\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/public/$SHARE_CODE/sign")
+c_g_dup=$(curl -s -o "$WORK/tbm_g_dup.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 B\",\"empNo\":\"C-1001\",\"name\":\"현장원\",\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/public/$SHARE_CODE/sign")
+tbm_g_ok=$(python3 - "$WORK/tbm_g_ok.json" "$WORK/tbm_g_empty.json" "$WORK/tbm_g_badsig.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); e=json.load(open(sys.argv[2],encoding='utf-8')); b=json.load(open(sys.argv[3],encoding='utf-8'))
+g=d.get('guestSignature') or {}
+ok=(d.get('ok') is True and g.get('name')=='현장원' and g.get('empNo')=='C-1001' and g.get('teamName')=='협력사 A' and (g.get('signatureData') or '').startswith('data:image/png;base64,') and g.get('signedLabel') and d.get('guestSignCount')==1 and e.get('code')=='EMPTY_TEAM' and b.get('code')=='BAD_SIGNATURE')
+print(('ok' if ok else 'bad') + f"|{d.get('guestSignCount')}|{g.get('signedLabel')}")
+PY
+)
+check "18-18" "400|EMPTY_TEAM|400|BAD_SIGNATURE|201|400|ALREADY_SIGNED|ok" "$c_g_empty|$(jget "$WORK/tbm_g_empty.json" "d.get('code','')")|$c_g_badsig|$(jget "$WORK/tbm_g_badsig.json" "d.get('code','')")|$c_g_ok|$c_g_dup|$(jget "$WORK/tbm_g_dup.json" "d.get('code','')")|$(echo "$tbm_g_ok" | cut -d'|' -f1)" "비로그인 현장 서명(POST /api/tbm/public/:code/sign): 누락 400 EMPTY_TEAM · 서명 오류 400 BAD_SIGNATURE · 정상 201(현장 서명 $(echo "$tbm_g_ok" | cut -d'|' -f2)명 · $(echo "$tbm_g_ok" | cut -d'|' -f3)) · 같은 (사번,성명) 중복 400 ALREADY_SIGNED"
+
+# 18-19 관리자 취업 반영 — 상세 progress(초대 1 + 현장 1 = 2/3) · guestSignatures · 목록 guestCount·signedTotal·summary · CSV '현장 서명(QR)' 행
+curl -s -b "$A" "$BASE/api/tbm/$TBMID" -o "$WORK/tbm_d_a3.json"
+curl -s -b "$A" "$BASE/api/tbm" -o "$WORK/tbm_a2.json"
+curl -s -b "$A" "$BASE/api/tbm/$TBMID/export.csv" -o "$WORK/tbm_v23.csv"
+tbm_comb=$(python3 - "$WORK/tbm_d_a3.json" "$WORK/tbm_a2.json" "$WORK/tbm_v23.csv" "$TBMID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); l=json.load(open(sys.argv[2],encoding='utf-8')); csvt=open(sys.argv[3],encoding='utf-8-sig',newline='').read()
+p=d.get('progress',{}); gs=d.get('guestSignatures') or []
+it=[x for x in l.get('items',[]) if str(x.get('id'))==sys.argv[4]][0]
+s=l.get('summary') or {}
+lines=[x for x in csvt.split('\r\n') if x.strip()]
+ok_d=(p.get('total')==3 and p.get('signed')==2 and p.get('guestCount')==1 and len(gs)==1 and gs[0].get('name')=='현장원' and gs[0].get('signedLabel') and (gs[0].get('signatureData') or '').startswith('data:image/png;base64,'))
+ok_l=(it.get('inviteCount')==2 and it.get('signedCount')==1 and it.get('guestCount')==1 and it.get('totalCount')==3 and it.get('signedTotal')==2 and 'today' in s and 'open' in s and 'pending' in s and 'signed' in s and s.get('signed',0)>=2)
+ok_c=(len(lines)==4 and any(',현장 서명(QR),' in x and '현장원' in x and 'C-1001' in x and '협력사 A' in x and ',서명 완료,' in x for x in lines[1:]))
+print(('ok' if (ok_d and ok_l and ok_c) else 'bad') + f"|{p.get('signed')}/{p.get('total')}|{it.get('guestCount')}|{s.get('signed')}")
+PY
+)
+check "18-19" "ok" "$(echo "$tbm_comb" | cut -d'|' -f1)" "현장 서명 취업: 상세 서명 $(echo "$tbm_comb" | cut -d'|' -f2)(현장 1 포함)·guestSignatures 이미지 포함 · 목록 guestCount=$(echo "$tbm_comb" | cut -d'|' -f3)·signedTotal·summary(총 서명 $(echo "$tbm_comb" | cut -d'|' -f4)) · CSV 3명(초대 2 + 현장 1 '현장 서명(QR)') 행"
+
+# 18-20 외부 서명 차단·재하용 · 마감 차단 — PATCH /api/tbm/:id/guest-sign
+c_gt_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"allowGuestSign":false}' "$BASE/api/tbm/$TBMID/guest-sign")
+c_gt_off=$(curl -s -o "$WORK/tbm_gt_off.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"allowGuestSign":false}' "$BASE/api/tbm/$TBMID/guest-sign")
+c_pub_off=$(curl -s -o "$WORK/tbm_pub_off.json" -w "%{http_code}" "$BASE/api/tbm/public/$SHARE_CODE")
+c_pub_off_sign=$(curl -s -o "$WORK/tbm_pub_off_sign.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 A\",\"empNo\":\"C-1002\",\"name\":\"차단됨\",\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/public/$SHARE_CODE/sign")
+c_gt_on=$(curl -s -o "$WORK/tbm_gt_on.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"allowGuestSign":true}' "$BASE/api/tbm/$TBMID/guest-sign")
+curl -s -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"closed"}' "$BASE/api/tbm/$TBMID/status" -o /dev/null
+c_pub_closed=$(curl -s -o "$WORK/tbm_pub_closed.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 A\",\"empNo\":\"C-1003\",\"name\":\"마감후\",\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/public/$SHARE_CODE/sign")
+curl -s -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"open"}' "$BASE/api/tbm/$TBMID/status" -o /dev/null
+check "18-20" "403|200|false|403|GUEST_SIGN_DISABLED|403|GUEST_SIGN_DISABLED|200|true|400|TBM_CLOSED" "$c_gt_b|$c_gt_off|$(jget "$WORK/tbm_gt_off.json" "d['tbm']['allowGuestSign']")|$c_pub_off|$(jget "$WORK/tbm_pub_off.json" "d.get('code','')")|$c_pub_off_sign|$(jget "$WORK/tbm_pub_off_sign.json" "d.get('code','')")|$c_gt_on|$(jget "$WORK/tbm_gt_on.json" "d['tbm']['allowGuestSign']")|$c_pub_closed|$(jget "$WORK/tbm_pub_closed.json" "d.get('code','')")" "외부 서명 토글(PATCH /api/tbm/:id/guest-sign): 일반 403 · 차단 200 → 공개 조회/서명 403 GUEST_SIGN_DISABLED · 다시 허용 200 true · 마감 후 공개 서명 400 TBM_CLOSED"
+
+# 18-21 백업·감사로그에 현장 서명·설정 포함 (tbmGuestSignatures · tbm.guest_sign · tbm.guest_toggle)
+curl -s -b "$A" "$BASE/api/admin/backup.json" -o "$WORK/backup_v23.json"
+curl -s -b "$A" "$BASE/api/admin/activity?category=tbm&limit=200" -o "$WORK/act_v23.json"
+tbm_v23b=$(python3 - "$WORK/backup_v23.json" "$WORK/act_v23.json" "$TBMID" <<'PY'
+import json,sys
+bk=json.load(open(sys.argv[1],encoding='utf-8')); ac=json.load(open(sys.argv[2],encoding='utf-8'))
+c=bk.get('meta',{}).get('counts',{})
+gs=bk.get('tbmGuestSignatures') or []
+ts=[x for x in (bk.get('tbmSessions') or []) if str(x.get('id'))==sys.argv[3]]
+logs=ac.get('logs',[]); got={l.get('action'):l for l in logs if l.get('category')=='tbm'}
+ok_b=(c.get('tbmGuestSignatures')==len(gs) and len(gs)>=1 and any(g.get('name')=='현장원' and (g.get('signatureData') or '').startswith('data:image/png;base64,') for g in gs) and len(ts)==1 and ts[0].get('shareCode') and ts[0].get('guestCount')==1)
+ok_a=(got.get('tbm.guest_sign',{}).get('actionLabel')=='TBM 현장(QR) 자필 서명' and got.get('tbm.guest_toggle',{}).get('actionLabel')=='TBM 외부 서명 허용 설정' and got.get('tbm.guest_sign',{}).get('targetLabel')==f"TBM #{sys.argv[3]}")
+print(('ok' if (ok_b and ok_a) else 'bad') + f"|{len(gs)}|{c.get('tbmGuestSignatures')}")
+PY
+)
+check "18-21" "ok" "$(echo "$tbm_v23b" | cut -d'|' -f1)" "백업·감사로그: tbmGuestSignatures $(echo "$tbm_v23b" | cut -d'|' -f2)건(서명 이미지 포함·건수 $(echo "$tbm_v23b" | cut -d'|' -f3)) · tbmSessions.shareCode/guestCount · 감사로그 tbm.guest_sign/tbm.guest_toggle 라벨·대상(TBM #id)"
 
 echo "=== [19] 트리형 조직도(GET /api/org) — 기본 부서 골격·경로 파싱·상태 배지 · TBM 부서 일괄 초대 · CSV 직책/상태 ==="
 # 19-1 접근 제어 — 비로그인 401 · 일반 계정 200

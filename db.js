@@ -18,6 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 let state = null; // { kind: 'sqlite'|'pg', sqlite?, pool?, file?, txClient? }
 
@@ -276,9 +277,12 @@ CREATE TABLE IF NOT EXISTS tbm_sessions (
   created_by      INTEGER NOT NULL,                  -- 개설자 users.id
   created_by_name TEXT NOT NULL DEFAULT '',
   status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
-  created_at      TEXT NOT NULL
+  created_at      TEXT NOT NULL,
+  share_code      TEXT,                              -- 고유 8자리 영숫자 공유 코드 (QR·링크 현장 서명)
+  allow_guest_sign INTEGER NOT NULL DEFAULT 1        -- 1=비로그인 QR/링크 서명 허용
 );
 CREATE INDEX IF NOT EXISTS idx_tbm_sessions_date ON tbm_sessions(tbm_date DESC, id DESC);
+-- 공유 코드 고유 인덱스는 migrateTbmColumns() 에서 컬럼 보장 후 만든다(구버전 DB 호환).
 
 CREATE TABLE IF NOT EXISTS tbm_invites (
   tbm_id         INTEGER NOT NULL REFERENCES tbm_sessions(id) ON DELETE CASCADE,
@@ -288,6 +292,20 @@ CREATE TABLE IF NOT EXISTS tbm_invites (
   PRIMARY KEY (tbm_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_tbm_invites_user ON tbm_invites(user_id);
+
+-- TBM 현장(QR·링크) 외부 서명 — 로그인 없이 이름·소속·사번과 자필 서명을 남긴다.
+CREATE TABLE IF NOT EXISTS tbm_guest_signatures (
+  id             ${ID},
+  tbm_id         INTEGER NOT NULL REFERENCES tbm_sessions(id) ON DELETE CASCADE,
+  team_name      TEXT NOT NULL DEFAULT '',           -- 소속(부서/협력사)
+  emp_no         TEXT NOT NULL,                      -- 사번(또는 식별번호)
+  name           TEXT NOT NULL,                      -- 성명
+  signed_at      TEXT NOT NULL,                      -- 서명 시각(ISO)
+  signature_data TEXT NOT NULL,                      -- 자필 서명 이미지 (data:image/png;base64,... · 360×160 · 200KB 이하)
+  created_at     TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tbm_guest_uniq ON tbm_guest_signatures(tbm_id, emp_no, name);
+CREATE INDEX IF NOT EXISTS idx_tbm_guest_tbm ON tbm_guest_signatures(tbm_id, id);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -321,6 +339,7 @@ async function init(opts = {}) {
     state = { kind: 'pg', pool, txClient: null };
     await pool.query(schemaFor('pg'));
     await migrateUserColumns(state);
+    await migrateTbmColumns(state);
     return state;
   }
   const Database = (() => {
@@ -338,6 +357,7 @@ async function init(opts = {}) {
   sqlite.exec(schemaFor('sqlite'));
   state = { kind: 'sqlite', sqlite, file };
   await migrateUserColumns(state);
+  await migrateTbmColumns(state);
   return state;
 }
 
@@ -373,6 +393,49 @@ async function migrateUserColumns(s) {
   }
   await s.pool.query("UPDATE users SET active = 0 WHERE status = 'disabled' AND active = 1");
   await s.pool.query('UPDATE users SET updated_at = created_at WHERE updated_at IS NULL');
+}
+
+/* ------------------------------------------------- TBM 테이블 무중단 마이그레이션
+   이미 운영 중인 DB(로컬 SQLite · 클라우드 PostgreSQL)의 tbm_sessions 에
+   - share_code       : 고유 8자리 영숫자 공유 코드 (기존 행은 서버 기동 시 자동 채움)
+   - allow_guest_sign : 비로그인 QR/링크 서명 허용 여부(기본 1)
+   컬럼을 추가한다. tbm_guest_signatures 테이블·인덱스는 schemaFor 의
+   CREATE TABLE/INDEX IF NOT EXISTS 로 함께 만들어진다. */
+const TBM_SHARE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomTbmShareCode() {
+  let out = '';
+  for (let i = 0; i < 8; i++) out += TBM_SHARE_ALPHABET[crypto.randomInt(TBM_SHARE_ALPHABET.length)];
+  return out;
+}
+async function migrateTbmColumns(s) {
+  if (s.kind === 'sqlite') {
+    const have = new Set(s.sqlite.prepare('PRAGMA table_info(tbm_sessions)').all().map(c => c.name));
+    if (!have.has('share_code')) s.sqlite.exec('ALTER TABLE tbm_sessions ADD COLUMN share_code TEXT');
+    if (!have.has('allow_guest_sign')) s.sqlite.exec('ALTER TABLE tbm_sessions ADD COLUMN allow_guest_sign INTEGER NOT NULL DEFAULT 1');
+    s.sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tbm_share_code ON tbm_sessions(share_code)');
+    s.sqlite.exec('UPDATE tbm_sessions SET allow_guest_sign = 1 WHERE allow_guest_sign IS NULL');
+    const missing = s.sqlite.prepare("SELECT id FROM tbm_sessions WHERE share_code IS NULL OR trim(share_code) = ''").all();
+    for (const row of missing) {
+      let code = randomTbmShareCode();
+      for (let i = 0; i < 50 && s.sqlite.prepare('SELECT 1 AS x FROM tbm_sessions WHERE share_code = ?').get(code); i++) code = randomTbmShareCode();
+      s.sqlite.prepare('UPDATE tbm_sessions SET share_code = ? WHERE id = ?').run(code, row.id);
+    }
+    return;
+  }
+  await s.pool.query('ALTER TABLE tbm_sessions ADD COLUMN IF NOT EXISTS share_code TEXT');
+  await s.pool.query('ALTER TABLE tbm_sessions ADD COLUMN IF NOT EXISTS allow_guest_sign INTEGER NOT NULL DEFAULT 1');
+  await s.pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_tbm_share_code ON tbm_sessions(share_code)');
+  await s.pool.query('UPDATE tbm_sessions SET allow_guest_sign = 1 WHERE allow_guest_sign IS NULL');
+  const missing = await s.pool.query("SELECT id FROM tbm_sessions WHERE share_code IS NULL OR trim(share_code) = ''");
+  for (const row of missing.rows) {
+    let code = randomTbmShareCode();
+    for (let i = 0; i < 50; i++) {
+      const taken = await s.pool.query('SELECT 1 AS x FROM tbm_sessions WHERE share_code = $1', [code]);
+      if (!taken.rows.length) break;
+      code = randomTbmShareCode();
+    }
+    await s.pool.query('UPDATE tbm_sessions SET share_code = $1 WHERE id = $2', [code, row.id]);
+  }
 }
 
 function kind() {
@@ -466,7 +529,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -959,7 +1022,16 @@ function tbmRow(r) {
     id: Number(r.id), title: r.title, tbmDate: r.tbm_date, zone: r.zone || '',
     workContent: r.work_content || '', hazards: r.hazards || '', safetyMeasures: r.safety_measures || '',
     createdBy: Number(r.created_by), createdByName: r.created_by_name || '',
-    status: r.status, createdAt: r.created_at
+    status: r.status, createdAt: r.created_at,
+    shareCode: r.share_code || '',
+    allowGuestSign: r.allow_guest_sign === undefined || r.allow_guest_sign === null ? true : Number(r.allow_guest_sign) === 1
+  };
+}
+function tbmGuestRow(r) {
+  return {
+    id: Number(r.id), tbmId: Number(r.tbm_id), teamName: r.team_name || '', empNo: r.emp_no || '',
+    name: r.name || '', signedAt: r.signed_at || null, signatureData: r.signature_data || null,
+    createdAt: r.created_at || null
   };
 }
 function tbmInviteRow(r) {
@@ -970,36 +1042,61 @@ function tbmInviteRow(r) {
     team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '', role: r.role || 'user'
   };
 }
-// 관리자 목록: 전체 TBM + 초대 수(signed_count·invite_count).
+// 관리자 목록: 전체 TBM + 초대 수·초대 서명 수·현장(QR) 서명 수.
 async function listTbmSessions() {
   const rows = await all(`SELECT t.*,
       (SELECT COUNT(*) FROM tbm_invites i WHERE i.tbm_id = t.id) AS invite_count,
-      (SELECT COUNT(*) FROM tbm_invites i WHERE i.tbm_id = t.id AND i.signed_at IS NOT NULL) AS signed_count
+      (SELECT COUNT(*) FROM tbm_invites i WHERE i.tbm_id = t.id AND i.signed_at IS NOT NULL) AS signed_count,
+      (SELECT COUNT(*) FROM tbm_guest_signatures g WHERE g.tbm_id = t.id) AS guest_count
     FROM tbm_sessions t ORDER BY t.tbm_date DESC, t.id DESC`);
-  return rows.map(r => ({ ...tbmRow(r), inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0) }));
+  return rows.map(r => ({
+    ...tbmRow(r), inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0),
+    guestCount: Number(r.guest_count || 0)
+  }));
 }
 // 일반 근무자 목록: 본인이 초대된 TBM + 내 서명 여부(미서명·진행 중 먼저).
 async function listTbmForUser(userId) {
   const rows = await all(`SELECT t.*, i.signed_at AS my_signed_at,
       CASE WHEN i.signed_at IS NOT NULL THEN 1 ELSE 0 END AS my_signed,
       (SELECT COUNT(*) FROM tbm_invites x WHERE x.tbm_id = t.id) AS invite_count,
-      (SELECT COUNT(*) FROM tbm_invites x WHERE x.tbm_id = t.id AND x.signed_at IS NOT NULL) AS signed_count
+      (SELECT COUNT(*) FROM tbm_invites x WHERE x.tbm_id = t.id AND x.signed_at IS NOT NULL) AS signed_count,
+      (SELECT COUNT(*) FROM tbm_guest_signatures g WHERE g.tbm_id = t.id) AS guest_count
     FROM tbm_sessions t JOIN tbm_invites i ON i.tbm_id = t.id AND i.user_id = ?
     ORDER BY CASE WHEN i.signed_at IS NULL AND t.status = 'open' THEN 0 ELSE 1 END, t.tbm_date DESC, t.id DESC`, [userId]);
   return rows.map(r => ({
     ...tbmRow(r), mySigned: Number(r.my_signed) === 1, mySignedAt: r.my_signed_at || null,
-    inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0)
+    inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0),
+    guestCount: Number(r.guest_count || 0)
   }));
 }
 async function getTbmSession(id) {
   const r = await get('SELECT * FROM tbm_sessions WHERE id = ?', [id]);
   return r ? tbmRow(r) : null;
 }
+// 공유 코드(8자리 영숫자)로 TBM 조회 — 비로그인 현장 서명용.
+async function getTbmSessionByShareCode(code) {
+  const v = String(code || '').trim().toUpperCase();
+  if (!v) return null;
+  const r = await get('SELECT * FROM tbm_sessions WHERE upper(share_code) = ?', [v]);
+  return r ? tbmRow(r) : null;
+}
 async function insertTbmSession(t) {
-  return insert(`INSERT INTO tbm_sessions (title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  let shareCode = String(t.share_code || '').trim().toUpperCase();
+  if (!shareCode) {
+    for (let i = 0; i < 50; i++) {
+      const code = randomTbmShareCode();
+      if (!(await get('SELECT 1 AS x FROM tbm_sessions WHERE share_code = ?', [code]))) { shareCode = code; break; }
+    }
+    if (!shareCode) shareCode = randomTbmShareCode() + randomTbmShareCode().slice(0, 2);
+  }
+  const allowGuest = t.allow_guest_sign === undefined ? 1 : (Number(t.allow_guest_sign) ? 1 : 0);
+  return insert(`INSERT INTO tbm_sessions (title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status, created_at, share_code, allow_guest_sign)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [t.title, t.tbm_date, t.zone, t.work_content, t.hazards, t.safety_measures,
-      t.created_by, t.created_by_name, t.status || 'open', t.created_at]);
+      t.created_by, t.created_by_name, t.status || 'open', t.created_at, shareCode, allowGuest]);
+}
+async function setTbmAllowGuestSign(id, allow) {
+  return (await run('UPDATE tbm_sessions SET allow_guest_sign = ? WHERE id = ?', [Number(allow) ? 1 : 0, id])).changes;
 }
 async function addTbmInvites(tbmId, userIds) {
   for (const uid of userIds) {
@@ -1031,8 +1128,40 @@ async function signTbmInvite(tbmId, userId, signatureData, signedAt) {
 async function getTbmProgress(tbmId) {
   const r = await get(`SELECT COUNT(*) AS total, SUM(CASE WHEN signed_at IS NOT NULL THEN 1 ELSE 0 END) AS signed
     FROM tbm_invites WHERE tbm_id = ?`, [tbmId]);
-  const total = Number(r && r.total || 0), signed = Number(r && r.signed || 0);
-  return { total, signed, unsigned: Math.max(0, total - signed), pct: total ? Math.round(signed / total * 100) : 0 };
+  const g = await get('SELECT COUNT(*) AS n FROM tbm_guest_signatures WHERE tbm_id = ?', [tbmId]);
+  const inviteTotal = Number(r && r.total || 0), inviteSigned = Number(r && r.signed || 0);
+  const guestCount = Number(g && g.n || 0);
+  const total = inviteTotal + guestCount, signed = inviteSigned + guestCount;
+  return {
+    total, signed, unsigned: Math.max(0, inviteTotal - inviteSigned),
+    pct: total ? Math.round(signed / total * 100) : 0,
+    inviteTotal, inviteSigned, guestCount
+  };
+}
+/* -------- TBM 현장(QR·링크) 외부 서명 -------- */
+async function listTbmGuestSignatures(tbmId) {
+  const rows = await all(`SELECT * FROM tbm_guest_signatures WHERE tbm_id = ? ORDER BY signed_at, id`, [tbmId]);
+  return rows.map(tbmGuestRow);
+}
+async function countTbmGuestSignatures(tbmId) {
+  const r = await get('SELECT COUNT(*) AS n FROM tbm_guest_signatures WHERE tbm_id = ?', [tbmId]);
+  return Number(r && r.n || 0);
+}
+async function findTbmGuestSignature(tbmId, empNo, name) {
+  const r = await get('SELECT * FROM tbm_guest_signatures WHERE tbm_id = ? AND upper(emp_no) = upper(?) AND name = ?',
+    [tbmId, String(empNo || '').trim(), String(name || '').trim()]);
+  return r ? tbmGuestRow(r) : null;
+}
+async function insertTbmGuestSignature(g) {
+  return insert(`INSERT INTO tbm_guest_signatures (tbm_id, team_name, emp_no, name, signed_at, signature_data, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [g.tbm_id, g.team_name || '', g.emp_no, g.name, g.signed_at, g.signature_data, g.created_at || g.signed_at]);
+}
+// 전체 백업용 — 현장 서명 전체(서명 이미지 포함).
+async function listAllTbmGuestSignatures(max = 200000) {
+  const n = Math.min(Math.max(1, Number(max) || 200000), 500000);
+  const rows = await all('SELECT * FROM tbm_guest_signatures ORDER BY tbm_id, id LIMIT ?', [n]);
+  return rows.map(tbmGuestRow);
 }
 async function setTbmStatus(id, status) {
   return (await run('UPDATE tbm_sessions SET status = ? WHERE id = ?', [status, id])).changes;
@@ -1462,8 +1591,9 @@ module.exports = {
   recordNoticeRead, countActiveUsers, noticeReadCounts, getNoticeReadStat, getNoticeReadSummary, listAllNoticeReads,
   listHandovers, getHandover, insertHandover, ackHandover,
   listFeedbacks, getFeedback, insertFeedback, updateFeedbackStatus, feedbackSummary,
-  listTbmSessions, listTbmForUser, getTbmSession, insertTbmSession, addTbmInvites, listTbmInvites, getTbmInvite,
-  signTbmInvite, getTbmProgress, setTbmStatus, countTbmPending, findActiveUserIds, listAllTbmInvites,
+  listTbmSessions, listTbmForUser, getTbmSession, getTbmSessionByShareCode, insertTbmSession, addTbmInvites, listTbmInvites, getTbmInvite,
+  signTbmInvite, getTbmProgress, setTbmStatus, setTbmAllowGuestSign, countTbmPending, findActiveUserIds, listAllTbmInvites,
+  listTbmGuestSignatures, countTbmGuestSignatures, findTbmGuestSignature, insertTbmGuestSignature, listAllTbmGuestSignatures,
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
   listLiveComments, listLiveCommentsAfter, listAllLiveComments, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,

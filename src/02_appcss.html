@@ -2968,6 +2968,185 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .auser-edit .admin-form-grid { gap: 0 var(--sp-3); }
 .auser-edit .form-msg { margin: 4px 0; }
 
+/* ============================================================
+   v23 — 모바일 TBM 고도화: 현황 요약 · 프리셋 칩 · QR 공유 · 현장 서명
+   ============================================================ */
+/* 목록 상단 4칸 현황 요약 */
+.tbm-sum-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.tbm-sum { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 9px 9px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--sh-1); min-width: 0; overflow: hidden; }
+.tbm-sum::after { content: ""; position: absolute; right: -20px; top: -24px; width: 64px; height: 64px; border-radius: 50%; background: var(--brand-soft); opacity: .6; pointer-events: none; }
+.tbm-sum-ic { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-ink); margin-bottom: 1px; }
+.tbm-sum-ic .ic { width: 14px; height: 14px; }
+.tbm-sum-n { position: relative; z-index: 1; font-family: var(--mono); font-size: 19px; font-weight: 700; letter-spacing: -.04em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tbm-sum-l { position: relative; z-index: 1; font-size: 10px; font-weight: 600; letter-spacing: -.02em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbm-sum.ok .tbm-sum-ic { background: var(--ok-soft); color: var(--ok); }
+.tbm-sum.ok::after { background: var(--ok-soft); }
+.tbm-sum.warn .tbm-sum-ic { background: var(--warn-soft); color: var(--warn); }
+.tbm-sum.warn::after { background: var(--warn-soft); }
+.tbm-sum.info .tbm-sum-ic { background: var(--cyan-soft); color: var(--cyan); }
+.tbm-sum.info::after { background: var(--cyan-soft); }
+@media (max-width: 359px) {
+  .tbm-sum { padding: 9px 7px 8px; }
+  .tbm-sum-n { font-size: 17px; }
+  .tbm-sum-l { font-size: 9.5px; }
+}
+
+/* 목록 카드 — QR 버튼 · 현장 서명 표시 */
+.tbm-item-meta .tbm-item-guest { display: inline-flex; align-items: center; gap: 3px; color: var(--cyan); font-weight: 600; }
+.tbm-item-meta .tbm-item-guest .ic { width: 12px; height: 12px; }
+.tbm-qr-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; min-height: 30px; padding: 0 9px; border-radius: var(--r-full); border: 1px solid var(--brand-line); background: var(--brand-soft); color: var(--brand-ink); font-size: 10px; font-weight: 700; letter-spacing: -.01em; cursor: pointer; flex: none; }
+.tbm-qr-btn .ic { width: 13px; height: 13px; }
+.tbm-qr-btn:hover { background: var(--surface-3); }
+.tbm-qr-btn:active { transform: scale(.98); }
+
+/* 관리자 상세 — QR · 링크 공유 카드 */
+.tbm-share { display: flex; gap: 12px; margin-top: var(--sp-3); padding: 11px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); min-width: 0; }
+.tbm-share-qr { position: relative; flex: none; width: 108px; height: 108px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: #fff; cursor: zoom-in; overflow: hidden; }
+.tbm-share-qr img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tbm-share-zoom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 3px 0; font-size: 9px; font-weight: 700; color: #fff; background: rgba(11,22,38,.74); }
+.tbm-share-zoom .ic { width: 11px; height: 11px; }
+.tbm-share-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.tbm-share-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--ink); letter-spacing: -.02em; }
+.tbm-share-h .ic { color: var(--brand-ink); }
+.tbm-share-url { font-family: var(--mono); font-size: 10px; color: var(--ink-3); word-break: break-all; line-height: 1.4; }
+.tbm-share-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+.tbm-share-btns .btn { min-height: 34px; padding: 0 10px; font-size: var(--fs-xs); }
+.tbm-share-hint { font-size: var(--fs-2xs); color: var(--ink-3); line-height: 1.45; word-break: keep-all; }
+@media (max-width: 359px) { .tbm-share { flex-direction: column; } .tbm-share-qr { width: 100%; height: auto; aspect-ratio: 1; } }
+
+/* 현장(QR) 서명 카드 — 초대 직원 서명과 구분 */
+.tbm-sign-card.is-guest { border-color: var(--cyan-line); background: color-mix(in srgb, var(--cyan-soft) 42%, var(--surface-2)); }
+.tbm-guest-tag { display: inline-flex; align-items: center; gap: 2px; padding: 0 5px; font-size: 9px; vertical-align: middle; }
+.tbm-guest-tag .ic { width: 10px; height: 10px; }
+.tbm-sign-time.is-guest { color: var(--cyan); }
+
+/* 개설 화면 — 프리셋 칩 · 외부 서명 토글 */
+.tbm-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; align-items: center; }
+.tbm-presets-lb { display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 700; color: var(--ink-4); letter-spacing: .03em; margin-right: 1px; }
+.tbm-presets-lb .ic { width: 11px; height: 11px; color: var(--brand-ink); }
+.tbm-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 9px; border-radius: var(--r-full); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 560; letter-spacing: -.015em; line-height: 1.2; text-align: left; cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.tbm-chip:hover { border-color: var(--brand-line); color: var(--brand-ink); background: var(--brand-soft); }
+.tbm-chip.on { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-ink); font-weight: 700; }
+.tbm-chip:active { transform: scale(.98); }
+.tbm-toggle-row { display: flex; align-items: center; gap: 10px; margin: 0 0 var(--sp-3); padding: 11px 12px; border-radius: var(--r-md); border: 1px solid var(--brand-line); background: var(--brand-soft); cursor: pointer; }
+.tbm-toggle-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--brand-line); color: var(--brand-ink); }
+.tbm-toggle-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tbm-toggle-txt b { font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--ink); letter-spacing: -.02em; }
+.tbm-toggle-txt span { font-size: var(--fs-2xs); color: var(--ink-2); line-height: 1.45; word-break: keep-all; }
+.tbm-switch { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 44px; height: 26px; margin: 0; border-radius: var(--r-full); background: var(--surface-4); border: 1px solid var(--line-2); cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.tbm-switch::after { content: ""; position: absolute; top: 50%; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(13,27,50,.28); transform: translateY(-50%); transition: left var(--dur) var(--ease); }
+.tbm-switch:checked { background: var(--brand); border-color: var(--brand); }
+.tbm-switch:checked::after { left: 21px; }
+.tbm-switch:focus-visible { outline: 2px solid var(--brand-line); outline-offset: 2px; }
+
+/* 모달 · 공유 QR */
+.modal { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: 16px; background: var(--overlay); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: pop .18s var(--ease); overflow-y: auto; }
+.modal[hidden] { display: none; }
+.modal-card { width: min(420px, 100%); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-l); box-shadow: var(--sh-3); overflow: hidden; }
+.modal-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 14px 11px 16px; border-bottom: 1px solid var(--line); }
+.modal-h b { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: -.02em; color: var(--ink); }
+.modal-h b .ic { color: var(--brand-ink); }
+.modal-b { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.tbm-qr-name { margin: 0; text-align: center; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--ink); letter-spacing: -.02em; word-break: keep-all; }
+.tbm-qr-box { display: grid; place-items: center; padding: 12px; border-radius: var(--r-md); background: #fff; border: 1px solid var(--line); box-shadow: 0 10px 30px -22px rgba(13,27,50,.5); }
+.tbm-qr-big { display: block; width: min(280px, 68vw); height: auto; aspect-ratio: 1; }
+.tbm-qr-hint { display: flex; gap: 5px; margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
+.tbm-qr-hint .ic { flex: none; margin-top: 2px; color: var(--brand-ink); }
+.tbm-share-link { display: flex; gap: 6px; align-items: stretch; }
+.tbm-share-link .input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; padding: 0 10px; height: 40px; min-height: 40px; }
+.tbm-share-link .btn { flex: none; min-height: 40px; padding: 0 12px; }
+.tbm-qr-actions { display: flex; gap: 6px; }
+.tbm-qr-actions .btn { flex: 1 1 0; min-height: 40px; }
+
+/* 비로그인 현장 서명 페이지 (#/tbm/sign/:code · /tbm-sign/:code) */
+.gsign { min-height: 100dvh; background-color: var(--bg); background-image: var(--bg-grad); color: var(--ink); padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.gsign[hidden] { display: none; }
+.gsign-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 9px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); border-bottom: 1px solid var(--line); }
+.gsign-mark { width: 32px; height: 32px; flex: none; border-radius: 10px; display: grid; place-items: center; font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: .02em; color: #fff; background: linear-gradient(150deg, var(--brand-2), var(--brand)); box-shadow: 0 8px 16px -10px rgba(22,103,180,.8); }
+.gsign-brand { min-width: 0; flex: 1; }
+.gsign-brand b { display: block; font-size: 13px; font-weight: 760; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsign-brand span { display: block; font-size: 10px; font-weight: 600; color: var(--ink-3); margin-top: 1px; letter-spacing: -.005em; }
+.gsign-sec { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 4px 8px; border-radius: var(--r-full); border: 1px solid var(--brand-line); background: var(--brand-soft); color: var(--brand-ink); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+.gsign-sec .ic { width: 11px; height: 11px; }
+.gsign-body { width: 100%; max-width: 560px; margin: 0 auto; padding: 14px 14px 0; display: flex; flex-direction: column; gap: var(--gap); }
+.gsign-headcard { border-top: 3px solid var(--brand); }
+.gsign-count { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+.gsign-count b { color: var(--brand-ink); font-family: var(--mono); }
+.gsign-content { border-radius: var(--r); }
+.gsign-form .card-b { padding-top: 4px; }
+.gsign-fields { gap: 8px; }
+.gsign-padwrap { margin-top: 4px; }
+.gsign-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 22px 16px 18px; border-top: 3px solid var(--ok); }
+.gsign-check { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-soft); border: 1px solid var(--ok-line); color: var(--ok); }
+.gsign-check .ic { width: 30px; height: 30px; stroke-width: 2; }
+.gsign-done-h { margin: 2px 0 0; font-size: var(--fs-lg); font-weight: var(--fw-heavy); letter-spacing: -.03em; color: var(--ink); }
+.gsign-done-sub { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; word-break: keep-all; }
+.gsign-done-sub b { color: var(--ink); }
+.gsign-done-sub span { color: var(--ink-3); }
+.gsign-signview { width: 100%; height: 128px; margin: 6px 0 2px; }
+.gsign-done-cnt { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: var(--fs-xs); color: var(--ink-3); }
+.gsign-done-cnt b { color: var(--brand-ink); font-family: var(--mono); }
+.gsign-next { width: 100%; min-height: 48px; margin-top: 8px; }
+.gsign-foot { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; margin: 2px 0 0; padding: 4px 8px 0; font-size: 10px; color: var(--ink-4); text-align: center; line-height: 1.5; word-break: keep-all; }
+.gsign-foot .ic { width: 12px; height: 12px; flex: none; }
+.gsign-err { padding: 40px 18px; }
+.gsign-err-btns { display: flex; justify-content: center; margin-top: 14px; }
+@media (min-width: 700px) {
+  .gsign-top { padding: 12px 20px; }
+  .gsign-body { padding: 20px 20px 0; gap: 12px; }
+  .gsign-brand b { font-size: 14px; }
+}
+
+/* ============================================================
+   v23 — 사이드 카테고리 · 전체메뉴 아코디언 · 하단 탭바 정돈
+   (기존 규칙 뒤에서 덮어쓴다 — 글자 한 단계 작게 · 여백·선·강조 절제)
+   ============================================================ */
+/* 데스크톱 사이드바 네비게이션 */
+.side-label { font-size: 10px; font-weight: 700; letter-spacing: .13em; color: var(--ink-4); padding: 14px 12px 6px; }
+.nav-item { min-height: 38px; padding: 8px 11px; gap: 9px; border-radius: 10px; font-size: 12.5px; font-weight: 560; letter-spacing: -.012em; color: var(--ink-2); }
+.nav-item .ic { width: 17px; height: 17px; stroke-width: 1.7; }
+.nav-item .cnt { font-size: 10px; padding: 1px 5px; min-width: 18px; border-radius: 5px; }
+.nav-item.active { background: var(--brand-soft); color: var(--brand-ink); font-weight: 700; }
+.nav-item.active::before { top: 8px; bottom: 8px; width: 2.5px; box-shadow: none; }
+.subwrap .sub { min-height: 32px; padding: 6px 10px 6px 36px; font-size: 11.5px; font-weight: 500; letter-spacing: -.01em; color: var(--ink-3); }
+.subwrap .sub.active { color: var(--brand-ink); font-weight: 650; }
+.subwrap .sub .k { font-size: 9.5px; }
+
+/* 전체메뉴 · 홈 아코디언 카테고리 목록 */
+.acc { border-top: 1px solid var(--line); }
+.acc-item { border-bottom: 1px solid var(--line); }
+.acc-btn { min-height: 54px; padding: 0 4px; gap: var(--sp-2); }
+.acc-title { font-size: 14.5px; font-weight: 660; letter-spacing: -.022em; color: var(--ink); }
+.acc-chev .ic { width: 16px; height: 16px; stroke-width: 1.8; }
+.acc-body { padding: 0 0 14px; }
+.acc-list { padding: 4px 0; border-radius: 12px; border-color: var(--line); background: var(--surface); }
+.acc-link { min-height: 42px; padding: 0 14px 0 16px; font-size: 12.5px; font-weight: 520; letter-spacing: -.014em; color: var(--ink-2); border-bottom: 1px solid color-mix(in srgb, var(--line) 62%, transparent); }
+.acc-link:last-child { border-bottom: 0; }
+.acc-link:active { background: var(--surface-2); }
+.acc-soon, .acc-badge { padding: 1.5px 7px; font-size: 9.5px; }
+@media (hover: hover) {
+  .acc-btn:hover .acc-title, .acc-btn:hover .acc-chev { color: var(--brand-ink); }
+  .acc-link:hover { background: var(--surface-2); color: var(--ink); }
+}
+@media (min-width: 700px) {
+  .acc-btn { min-height: 58px; }
+  .acc-title { font-size: 15.5px; }
+  .acc-link { min-height: 44px; padding: 0 18px; font-size: 13px; }
+}
+
+/* 하단 탭바 — 라벨 작고 균형 있게 */
+.tabbar { padding: 5px 8px calc(6px + env(safe-area-inset-bottom)); gap: 0; }
+.tab-item { gap: 2px; padding: 5px 2px 4px; min-height: 48px; font-size: 9.5px; font-weight: 600; letter-spacing: .005em; }
+.tab-lb { line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tab-ic { height: 24px; }
+.tab-ic .ic { width: 19px; height: 19px; stroke-width: 1.7; }
+.tab-badge { top: -3px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; font-size: 8.5px; }
+@media (min-width: 700px) {
+  .tab-item { font-size: 10px; min-height: 50px; }
+  .tab-lb { letter-spacing: .01em; }
+}
+
 /* 서명부 인쇄(PDF 저장) — 화면에서는 숨기고 @media print 에서만 표로 보여 준다 */
 .tbm-print-wrap { display: none; }
 @media print {
