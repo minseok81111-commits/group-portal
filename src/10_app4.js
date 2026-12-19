@@ -508,6 +508,13 @@ document.addEventListener("keydown", function (e) {
     p.type = show ? "text" : "password";
     peek.textContent = show ? "숨기기" : "보기";
   });
+  // 화면 폭이 모바일/데스크톱 경계(699px)를 넘나들면(회전·창 조절) 로그인 배경도 세로형↔가로형으로 바꾼다.
+  try {
+    const mq = window.matchMedia && window.matchMedia("(max-width: 699px)");
+    const onMq = () => { const l = $("#login"); if (l && !l.hidden) applyLoginBg(); };
+    if (mq && mq.addEventListener) mq.addEventListener("change", onMq);
+    else if (mq && mq.addListener) mq.addListener(onMq);
+  } catch (e) {}
 })();
 
 /* ---------- 개인정보 동의 게이트 (체크 → 버튼 활성화 → 동의 저장) ---------- */
@@ -2210,16 +2217,19 @@ async function boot() {
   const d = $("#notifDrop");
   if (d) d.innerHTML = notifHtml();
   updateNotifDot();
-  render(); // 로그인 전에는 로그인 화면을 먼저 보여 줍니다.
+  state.booting = true;
+  render(); // 세션(/api/me)을 확인하는 동안에는 스플래시만 보여 줍니다 — 로그인 화면이 먼저 번쩍이지 않게.
   try {
     const me = await api("/api/me");
     AUTH.user = me.user; READS = me.reads || {};
     await refreshBootstrap();
     state.authed = true;
+    state.booting = false;
     loadMailStatus().catch(() => {});
     if (!location.hash || location.hash === "#/login") location.hash = "#/";
     render();
   } catch (ex) {
+    state.booting = false;
     if (ex.status !== 401) {
       const err = $("#lgErr");
       if (err) { err.textContent = ex.message; err.classList.add("on"); }

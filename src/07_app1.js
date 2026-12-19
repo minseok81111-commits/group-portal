@@ -124,6 +124,7 @@ function resolveTheme(pref) { return pref === "system" ? (systemDark() ? "dark" 
 
 const state = {
   authed: false,
+  booting: true,       // 앱 첫 진입: /api/me(세션 확인)가 끝날 때까지 스플래시만 보여 준다
   themePref: themePrefInit(),
   theme: resolveTheme(themePrefInit()),
   openGroup: null,
@@ -517,7 +518,11 @@ function paintThemeCard() {
   const card = $("#themeCard"); if (!card) return;
   const { segs } = parseHash();
   if (segs[0] !== "me") return;
-  const v = $("#view"); if (v) v.innerHTML = pageMe();
+  // 테마 카드만 제자리에서 바꾼다 — #/me 전체를 다시 그리면 pageIn 애니메이션이 다시 재생되고
+  // 비밀번호 변경 입력칸에 쓰던 값이 지워진다.
+  const hadFocus = typeof card.contains === "function" && card.contains(document.activeElement);
+  card.outerHTML = themeCardHtml();
+  if (hadFocus) { const el = $("#themeCard input:checked"); if (el && el.focus) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
 }
 try {
   const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
@@ -544,17 +549,33 @@ function back() {
   if (history.length > 1) history.back(); else go("#/");
 }
 
+function showBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = false; }
+function hideBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = true; }
+/* 로그인 화면 전용 동작(액체 배경 rAF · 로그인 시계 interval)을 앱·동의 화면으로 넘어갈 때 멈춘다.
+   세션 복원으로 앱에 바로 들어가면 showLogin()을 거치므로, 여기서 멈추지 않으면
+   보이지 않는 캔버스가 계속 그려지고 시계 타이머가 남는다. */
+function stopLoginChrome() {
+  const liq = window.__liquid; if (liq) liq.stop();
+  if (state.loginTimer != null) { clearInterval(state.loginTimer); state.loginTimer = null; }
+}
+
 function render() {
   stopHeroSlides();
+  stopLiveComments();
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
   const { segs, q } = parseHash();
   const first = segs[0] || "";
+  // 앱을 새로 열어 세션(/api/me)을 확인하는 동안에는 로그인 화면을 먼저 보여 주지 않는다(스플래시만).
+  if (state.booting) { showBootSplash(); return; }
+  hideBootSplash();
+  try { document.title = titleFor(segs); } catch (e) {}
   // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
   if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
   // 상단바 ≡/✕ 버튼이 돌아갈 직전 화면(전체메뉴가 아닌 마지막 화면)을 기억한다.
   if (first !== "menu") state.prevHash = location.hash || "#/";
 
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
+  stopLoginChrome();
   // 첫 로그인(개인정보 미동의) 계정은 다른 화면으로 가기 전에 동의 카드만 보여 준다.
   if (needsPrivacyGate()) { showPrivacyGate(); return; }
   hidePrivacyGate();

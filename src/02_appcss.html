@@ -752,7 +752,8 @@ textarea.input { padding: 11px 13px; min-height: 130px; resize: vertical; line-h
   .brand-hero .hero-meta { gap: 7px; font-size: 11px; }
   .search-box { display: none; }
   #searchIconBtn { display: grid; }
-  #themeBtn { display: none; }
+  /* 예전 상단바(.topbar)의 테마 버튼만 숨긴다 — 새 앱바(#themeBtn)는 폰에서도 테마 버튼을 보여 준다. */
+  .topbar #themeBtn { display: none; }
   .topbar .right { gap: 2px; }
 }
 @media (max-width: 560px) {
@@ -1621,7 +1622,9 @@ html, body { max-width: 100%; }
   border-bottom: 1px solid var(--line);
   transition: box-shadow var(--dur) var(--ease);
 }
-.appbar.is-compact { min-height: calc(46px + env(safe-area-inset-top)); padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; box-shadow: var(--sh-1); }
+/* 스크롤 시 컴팩트 상단바: 날짜 줄을 숨기고 아바타를 줄인다.
+   세로 패딩·최소 높이는 바꾸지 않는다 — 높이가 줄면 스크롤 임계점(24px)을 지날 때 본문이 4px 튀어 오른다. */
+.appbar.is-compact { box-shadow: var(--sh-1); }
 .appbar.is-compact .ab-title span { display: none; }
 .appbar.is-compact .ab-av { width: 30px; height: 30px; font-size: var(--fs-sm); border-radius: var(--r-s); }
 .ab-left { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
@@ -2649,6 +2652,22 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .pg-foot { padding-left: var(--sp-4); padding-right: var(--sp-4); }
   .pg-row { grid-template-columns: 64px minmax(0, 1fr); }
 }
+
+/* ============================================================
+   첫 진입 · 세션 확인 스플래시 (#bootSplash)
+   — 세션 복원(/api/me)을 기다리는 동안 로그인 화면이 먼저 번쩍이지 않게 한다.
+   ============================================================ */
+.boot { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: var(--bg); }
+.boot[hidden] { display: none; }
+.boot-in { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.boot-mark { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center;
+  font-weight: 800; font-size: 16px; letter-spacing: .02em; color: var(--on-brand);
+  background: linear-gradient(150deg, var(--brand-2) 0%, var(--brand) 55%, var(--brand-lo) 100%); box-shadow: var(--sh-1); }
+.boot-name { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); color: var(--ink-2); }
+.boot-bar { width: 96px; height: 3px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.boot-bar i { display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--brand); animation: bootbar 1s var(--ease) infinite; }
+@keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
 
 </style>
 </head>

@@ -118,6 +118,7 @@ vm.runInContext(`
   applyBootstrap(__fixture);
   SHIFT_CACHE[1] = __week1;
   state.authed = true;
+  state.booting = false;   // boot() 의 /api/me 대기는 셰임에서 끝나지 않으므로 첫 진입 스플래시 상태를 직접 해제한다.
   // 기존 화면 렌더 검증은 '이미 개인정보 동의를 마친 계정'을 기준으로 한다.
   // (첫 로그인 동의 게이트는 아래에서 따로 검증한다.)
   if (AUTH.user) AUTH.user.privacyAgreed = true;
@@ -258,6 +259,9 @@ vm.runInContext('shiftWeek = 0', sandbox);
 location.hash = "#/"; sandbox.render();
 const homeHtml = view.innerHTML;
 check("home view flagged is-home (full-height hero)", view.classList.contains("is-home"));
+check("boot splash hidden once app is shown", html.includes('id="bootSplash"') && sandbox.document.querySelector("#bootSplash").hidden === true);
+check("document.title follows the screen", sandbox.document.title === "홈 · 휴먼TSS 시설·안전 포털", sandbox.document.title);
+check("login chrome (liquid rAF + clock interval) stopped in app", vm.runInContext('state.loginTimer = 777; state.authed = true; state.booting = false; location.hash = "#/"; render(); state.loginTimer === null', sandbox));
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
 check("home hero slideshow 4 slides in order (team → couple → scanner → lobby)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 4 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp") && homeHtml.indexOf("hero-3d-scanner.webp") < homeHtml.indexOf("hero-3d-lobby-portrait.webp"));
 // 모바일(390px)은 세로형(9:16) 사진을 <picture><source> 로 내려 줘 위아래 빈 공간 없이 채운다

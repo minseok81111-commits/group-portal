@@ -264,6 +264,7 @@ function buildSearchPanel(q) {
 
 /* ---------- 로그인 ---------- */
 function showLogin() {
+  hideBootSplash();
   const g = $("#privGate"); if (g) g.hidden = true;
   $("#login").hidden = false;
   $("#app").hidden = true;
