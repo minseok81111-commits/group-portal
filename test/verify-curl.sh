@@ -803,6 +803,68 @@ PY
 )
 check "13-7" "OK" "$(echo "$audit_chk" | cut -d'|' -f1)" "감사로그 주요 쓰기 15종이 활동 CSV 에 모두 기록(전체 $(echo "$audit_chk" | cut -d'|' -f2)행)"
 
+echo "=== [14] 포털 접속(auth.visit) 자동 기록 · 10분 쿨다운 ==="
+# 활동 이력(관리자 API)에서 특정 아이디의 auth.visit 건수와 표시 이름(actionLabel)을 센다 → "count|label"
+auth_visits() {
+  curl -s -b "$A" --get --data-urlencode "q=$1" --data-urlencode "category=auth" --data-urlencode "limit=200" "$BASE/api/admin/activity" | python3 -c "
+import json,sys
+d=json.load(sys.stdin); lid='$1'
+v=[l for l in d.get('logs',[]) if l.get('login_id')==lid and l.get('action')=='auth.visit']
+labels=sorted({l.get('actionLabel') or '' for l in v})
+print(str(len(v))+'|'+(','.join(labels) if labels else '-'))"
+}
+# 14-1 로그인 직후 10분 이내 — GET /api/me(앱 새로 열기·새로고침)를 여러 번 호출해도 auth.visit 을 새로 쌓지 않는다
+rm -f "$WORK/visit.jar"
+curl -s -o /dev/null -c "$WORK/visit.jar" -H "Content-Type: application/json" \
+  -d '{"id":"kim.dh","pw":"Tss-admin-2026!","keep":true}' "$BASE/api/login"
+v_before=$(auth_visits kim.dh | cut -d'|' -f1)
+c_me1=$(curl -s -o "$WORK/me_visit1.json" -w "%{http_code}" -b "$WORK/visit.jar" "$BASE/api/me")
+c_me2=$(curl -s -o "$WORK/me_visit2.json" -w "%{http_code}" -b "$WORK/visit.jar" "$BASE/api/me")
+me_name=$(jget "$WORK/me_visit2.json" "d.get('user',{}).get('name','')")
+check "14-1" "200|200|김도현|same" "$c_me1|$c_me2|$me_name|$( [ "$v_before" = "$(auth_visits kim.dh | cut -d'|' -f1)" ] && echo same || echo changed )" "로그인 직후(10분 이내) GET /api/me 2회 → auth.visit 미기록 (kim.dh 방문 ${v_before}건 유지)"
+
+if [ -n "${AUDIT_DB:-}" ] && [ -f "$AUDIT_DB" ]; then
+  # 14-2 10분 쿨다운이 지난 것처럼 로그인·접속 기록을 11분 전으로 되돌린 뒤 /api/me → auth.visit 1건 기록('포털 접속')
+  "${NODE_BIN:-node}" -e "
+const D=require('$HERE/../node_modules/better-sqlite3'); const db=new D(process.argv[1]);
+const since=new Date(Date.now()-11*60*1000).toISOString();
+const r=db.prepare(\"UPDATE audit_logs SET created_at=? WHERE user_id=(SELECT id FROM users WHERE login_id=?) AND action IN ('auth.login','auth.visit')\").run(since,'kim.dh');
+console.log(r.changes)" "$AUDIT_DB" > "$WORK/visit_backdate.txt" 2>/dev/null
+  v_pre=$(auth_visits kim.dh | cut -d'|' -f1)
+  c_me3=$(curl -s -o "$WORK/me_visit3.json" -w "%{http_code}" -b "$WORK/visit.jar" "$BASE/api/me")
+  v_post=$(auth_visits kim.dh)
+  check "14-2" "200|$((v_pre+1))|포털 접속" "$c_me3|$(echo "$v_post" | cut -d'|' -f1)|$(echo "$v_post" | cut -d'|' -f2)" "쿨다운(10분) 경과 후 GET /api/me → auth.visit 1건 기록 · 표시 이름 '포털 접속' (kim.dh 방문 ${v_pre}→$(echo "$v_post" | cut -d'|' -f1)건)"
+  # 14-3 곧바로 다시 호출하면 10분 쿨다운으로 중복 기록하지 않는다
+  c_me4=$(curl -s -o "$WORK/me_visit4.json" -w "%{http_code}" -b "$WORK/visit.jar" "$BASE/api/me")
+  v_post2=$(auth_visits kim.dh | cut -d'|' -f1)
+  check "14-3" "200|same" "$c_me4|$( [ "$v_post2" = "$(echo "$v_post" | cut -d'|' -f1)" ] && echo same || echo changed )" "같은 세션으로 연속 GET /api/me → 10분 쿨다운으로 auth.visit 중복 미기록 (${v_post2}건 유지)"
+  # 14-4 운영 현황 — 기존 logins24h 유지 + visits24h 추가
+  curl -s -o "$WORK/ov_visit.json" -b "$A" "$BASE/api/admin/overview"
+  ov_visits=$(python3 - "$WORK/ov_visit.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+a=d.get('accounts',{})
+ok=(isinstance(a.get('logins24h'),int) and isinstance(a.get('visits24h'),int) and a.get('logins24h',0)>=1 and a.get('visits24h',0)>=1)
+print(('ok' if ok else 'bad')+f"|{a.get('logins24h')}|{a.get('visits24h')}")
+PY
+)
+  check "14-4" "ok" "$(echo "$ov_visits" | cut -d'|' -f1)" "운영 현황 accounts.logins24h·visits24h 구분 집계 (로그인 $(echo "$ov_visits" | cut -d'|' -f2) · 포털 접속 $(echo "$ov_visits" | cut -d'|' -f3))"
+  # 14-5 활동 이력 CSV 에도 auth.visit 행이 '포털 접속'으로 포함된다
+  curl -s -b "$A" --get --data-urlencode "category=auth" -o "$WORK/activity_visit.csv" "$BASE/api/admin/activity.csv"
+  csv_visit=$(python3 - "$WORK/activity_visit.csv" <<'PY'
+import csv,io,sys
+raw=open(sys.argv[1],'rb').read().decode('utf-8-sig')
+rows=list(csv.reader(io.StringIO(raw))); head=rows[0]; body=[r for r in rows[1:] if r]
+ai=head.index('행위'); li=head.index('설명')
+hits=[r for r in body if len(r)>ai and r[ai]=='auth.visit']
+print(('ok' if hits and all(r[li]=='포털 접속' for r in hits) else 'bad')+f"|{len(hits)}")
+PY
+)
+  check "14-5" "ok" "$(echo "$csv_visit" | cut -d'|' -f1)" "활동 CSV auth.visit 행 포함 · 행위 표시 '포털 접속' ($(echo "$csv_visit" | cut -d'|' -f2)건)"
+else
+  echo "SKIP | 14-2~14-5 | SQLite 임시 DB 없음 — PostgreSQL 모드는 test/pg-smoke.cjs 2-4 에서 같은 항목을 검증합니다"
+fi
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

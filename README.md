@@ -151,7 +151,7 @@ projects/group-portal/
 | GET | `/api/health` | 누구나 | 서버·DB 살아 있는지 (`{ok:true, mode:'pg'|'sqlite'}`) — 클라우드 상태 확인용 |
 | POST | `/api/login` | 누구나 | `{id, pw, keep}` → 세션 쿠키 발급 |
 | POST | `/api/logout` | 로그인 | 세션 삭제 |
-| GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`) |
+| GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`). 앱을 새로 열거나 새로고침할 때 호출되며, 감사로그에 `auth.visit`('포털 접속')을 남긴다 — 같은 사용자의 최근 `auth.login`/`auth.visit` 이 10분 이내면 건너뜀(10분 쿨다운) |
 | GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) |
 | GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 |
 | GET | `/api/posts/:id` | 로그인 | 상세(조회수 +1) |
@@ -186,7 +186,7 @@ projects/group-portal/
 | PATCH | `/api/admin/users/:id` | 관리자·최고관리자 | `{name?, team?, part?, shift?, position?, role?:'user'|'admin', active?:true|false, unlock?:true}` — 본인 권한 해재·비활성화 불가, 비활성화 시 기존 세션 종료 |
 | POST | `/api/admin/users/:id/reset-password` | 관리자·최고관리자 | 비밀번호를 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료(본인 계정은 불가) |
 | GET | `/api/admin/users/import-template.csv` | 관리자·최고관리자 | 일괄 등록 샘플 CSV 양식 다운로드 |
-| GET | `/api/admin/overview` | 관리자·최고관리자(일반 403) | 운영 현황 대시보드 — 가입·비밀번호 변경 현황(전체/활성/비활성/미변경/활성 세션/최근 24시간 로그인/팀별), 저장소(R2 10GB·DB 0.5GB 기준 사용률·남은 용량, R2 파일 건수·용량, 전체 첨부), 포털 활동 요약(오늘/최근 7일/누적: 순회점검·이슈 상태별·실시간 톡·게시글·열람) |
+| GET | `/api/admin/overview` | 관리자·최고관리자(일반 403) | 운영 현황 대시보드 — 가입·비밀번호 변경 현황(전체/활성/비활성/미변경/활성 세션/최근 24시간 로그인 `logins24h`·포털 접속 `visits24h`/팀별), 저장소(R2 10GB·DB 0.5GB 기준 사용률·남은 용량, R2 파일 건수·용량, 전체 첨부), 포털 활동 요약(오늘/최근 7일/누적: 순회점검·이슈 상태별·실시간 톡·게시글·열람) |
 | GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
 | GET | `/api/admin/activity.csv?…같은 필터…` | 관리자·최고관리자(일반 403) | 활동 이력 CSV 다운로드(UTF-8 BOM, `Content-Disposition: attachment; filename="hs2-activity-log.csv"`, 최대 10,000행) |
 
@@ -392,6 +392,10 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
+- 2026-12-19: **포털 접속(`auth.visit`) 자동 기록 + 운영 현황 5초 실시간 자동 새로고침** —
+  (1) '이 기기 유지' 세션 사용자가 앱을 새로 열거나 새로고침할 때 호출되는 `GET /api/me` 가 로그인 사용자(`req.user`)에 대해 `audit_logs` 에 `auth.visit`('포털 접속')을 남깁니다. 폴링·짧은 화면 이동으로 로그가 쌓이지 않도록 **최근 10분 이내 같은 사용자의 `auth.login` 또는 `auth.visit` 기록이 있으면 기록하지 않는 쿨다운**(`VISIT_COOLDOWN_MS = 10분`, `db.lastAuthSeenAt`)을 두었습니다 — 로그인 직후 10분은 생략, 그 뒤 다시 열면 1건. `category: 'auth'`(`action LIKE 'auth.%'`)에 자동 포함되고 `ACTIVITY_ACTION_LABEL['auth.visit'] = '포털 접속'` 으로 활동 이력·CSV 에 표시됩니다. 운영 현황 `accounts` 는 기존 `logins24h`(실제 로그인)를 유지하고 `visits24h`(포털 접속)를 추가해 카드 하단에 `최근 24시간 로그인 N회 · 포털 접속 N회`로 구분 표시합니다. `audit_logs(user_id, action, created_at DESC)` 인덱스를 추가했습니다.
+  (2) `#/admin/overview` 가 열려 있는 동안 **5초 간격**(`OV_AUTO_MS = 5000`)으로 `GET /api/admin/overview` 와 현재 필터(`q`·`category`·`from`·`to`) 상태의 `GET /api/admin/activity` 를 조용히 다시 읽어 화면을 갱신합니다(오류 시 토스트 없이 '다시 시도 중' 표시, 데이터는 유지). 다른 라우트로 이동하면 `render()` · `hashchange` 가 타이머를 정리하고, 탭이 비활성(`document.hidden`)이거나 검색 폼의 입력창(`input`/`textarea`/`select`)에 포커스가 있을 때는 건너뜁니다. 화면 상단 `새로고침` 버튼 옆에 `● 5초마다 자동 갱신 · HH:MM:SS 갱신` 상태 알약(`#ovAuto`)을 표시하며 일시정지 중에는 '탭 비활성 일시정지' / '입력 중 일시정지'로 바뀝니다. 수동 `새로고침` 버튼은 그대로 둡니다.
+  테스트: `test/verify-curl.sh` 14-1~14-5(`/api/me` 로그인 직후 미기록 · 10분 쿨다운 경과 후 `auth.visit` 1건·라벨 '포털 접속' · 연속 호출 중복 없음 · `visits24h` · CSV), `test/smoke.mjs`(자동 갱신 상태 알약·시간·탭 비활성/입력 포커스 일시정지·버튼 포커스 비일시정지), `test/pg-smoke.cjs` 2-4(PG 모드 `auth.visit` 쿨다운). 실브라우저(390×844) 확인: 가만히 두면 5초마다 overview·activity 요청(11.5초에 +2회), 입력창 포커스 중 0회, 다른 화면 이동 후 0회, 콘솔 오류 0·가로 넘침 0. 스크린샷 `downloads/group-portal-overview/10~12-ov-auto-*.png`. SW 캐시 `htss-portal-v15`.
 - 2026-12-19: **관리자 운영 현황 · 활동 이력 대시보드 (`#/admin/overview`)** —
   관리자·최고관리자가 750명 규모 포털의 운영 상태를 한 화면에서 보도록 구현했습니다. 백엔드는 `GET /api/admin/overview`(가입·비밀번호 변경·활성 세션·24시간 로그인·팀별 집계, R2 10GB·DB 0.5GB 기준 사용률과 남은 용량, 오늘/최근 7일/누적 활동 요약), `GET /api/admin/activity`(이름·사번·아이디·대상·상세 검색, 유형 7종 필터, 기간, limit 50·최대 200, offset), `GET /api/admin/activity.csv`(UTF-8 BOM CSV, `hs2-activity-log.csv`)이며 모두 `requireAdmin`(일반 계정 403 `FORBIDDEN`). DB 집계는 SQLite·PostgreSQL 공통 SQL(`pg_database_size` 는 PG 모드)로 `db.js` 에 추가했고, 기존 주요 쓰기 API(로그인·순회점검·이슈·실시간 톡·공지·메일 설정·계정관리)가 모두 `audit_logs` 에 남는 것을 CSV 검사로 확인했습니다. 화면은 기존 디자인 토큰·3단 테마를 따르라 390×844에서 가로 넘침 0건이며, 상단 전환 탭·전체메뉴 `사업팀 · 계정 관리`·`#/me` 관리자 바로가기에서 이동합니다(일반 계정은 권한 안내 후 `#/`로 이동). 활동 이력은 더 보기(50건씩), 유형 칩, 검색, 기간 선택, 엑셀(CSV) 다운로드 버튼을 제공합니다. 테스트는 `test/verify-curl.sh` 13-1~13-7(overview/activity/CSV·일반 403·날짜 검증·감사로그 15종 일관성), `test/smoke.mjs`, `test/pg-smoke.cjs` 2-3(PG `pg_database_size`)에 추가했고 `npm test`·`npm run test:pg` 전체 PASS, Playwright 스크린샷은 `downloads/group-portal-overview/`. SW 캐시 `htss-portal-v14`.
 - 2026-12-19: **모바일 스크롤 렉 성능 최적화** —

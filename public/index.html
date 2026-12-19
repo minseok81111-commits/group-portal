@@ -2908,6 +2908,18 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   border-radius: var(--r-s); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink-3); line-height: 1.3; letter-spacing: var(--ls-snug); }
 .adm-tab:hover { color: var(--ink); }
 .adm-tab.on { background: var(--surface); color: var(--brand-ink); font-weight: var(--fw-bold); border: 1px solid var(--brand-line); box-shadow: var(--sh-1); }
+/* 실시간 자동 갱신 (5초) 상태 알약 — 초록 점이 깜빡이고, 일시정지·재시도 중에는 회색/주의색 */
+.ov-auto { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; min-height: 32px; padding: 0 11px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+  font-size: var(--fs-2xs); font-weight: var(--fw-semibold); line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-auto i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ok); animation: ovPulse 2s ease-in-out infinite; }
+.ov-auto.is-paused { color: var(--ink-3); }
+.ov-auto.is-paused i { background: var(--ink-4); animation: none; }
+.ov-auto.is-err { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
+.ov-auto.is-err i { background: var(--warn); animation: none; }
+@keyframes ovPulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .ov-auto i { animation: none; } }
+@media (max-width: 400px) { .ov-auto { font-size: 10.5px; padding: 0 9px; gap: 6px; } }
 .ov-sec { display: flex; flex-direction: column; gap: var(--gap); margin-bottom: var(--gap); }
 .ov-sec:empty { display: none; }
 .ov-card { border-radius: var(--r); overflow: hidden; }
@@ -6852,13 +6864,100 @@ async function onAdminAdd() {
 }
 
 /* ---------- 관리자: 운영 현황 · 활동 이력 (#/admin/overview) ---------- */
-const OV = { loaded: false, loading: false, err: "", data: null };
+const OV = { loaded: false, loading: false, err: "", data: null, auto: { timer: null, lastAt: null, fail: false } };
+const OV_AUTO_MS = 5000;
 const OV_ACT = { q: "", cat: "all", from: "", to: "", items: [], total: 0, limit: 50, offset: 0, loaded: false, loading: false, err: "", seq: 0 };
 const OV_CATS = [
   { key: "all", label: "전체" }, { key: "auth", label: "로그인" }, { key: "patrol", label: "순회점검" },
   { key: "issue", label: "이슈" }, { key: "live", label: "실시간 톡" }, { key: "post", label: "공지·게시글" }, { key: "admin", label: "계정·설정" }
 ];
 const ovNum = n => Number(n || 0).toLocaleString("ko-KR");
+
+/* 운영 현황 실시간 자동 새로고침 — 화면이 열려 있는 동안 5초마다 overview·activity 를 다시 읽는다.
+   탭이 비활성(document.hidden)이거나 검색 폼 입력 중(포커스)이면 건너뛰고, 다른 화면으로 가면 render()가 타이머를 정리한다. */
+function ovHms(d) {
+  if (!d) return "";
+  const p = v => String(v).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function ovAutoWhy() {
+  if (document.hidden) return "hidden";
+  const el = document.activeElement;
+  // 검색창·날짜 입력에 포커스가 있을 때(입력 중)만 건너뛴다. 검색 버튼에 포커스가 남은 것은 입력 중이 아니다.
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") && typeof el.closest === "function" && el.closest("#ovActForm")) return "input";
+  return "";
+}
+function ovAutoInnerHtml() {
+  const a = OV.auto, why = ovAutoWhy();
+  const last = a.lastAt ? ` · ${ovHms(a.lastAt)} 갱신` : "";
+  if (why === "hidden") return `<i aria-hidden="true"></i>5초마다 자동 갱신 · 탭 비활성 일시정지`;
+  if (why === "input") return `<i aria-hidden="true"></i>5초마다 자동 갱신 · 입력 중 일시정지`;
+  if (a.fail) return `<i aria-hidden="true"></i>5초마다 자동 갱신 · 다시 시도 중${last}`;
+  return `<i aria-hidden="true"></i>5초마다 자동 갱신${last}`;
+}
+function paintOvAuto() {
+  const el = $("#ovAuto");
+  if (!el) return;
+  el.innerHTML = ovAutoInnerHtml();
+  el.className = "ov-auto" + (ovAutoWhy() ? " is-paused" : (OV.auto.fail ? " is-err" : ""));
+}
+function stopOvAuto() {
+  if (OV.auto.timer != null) { clearInterval(OV.auto.timer); OV.auto.timer = null; }
+}
+function startOvAuto() {
+  stopOvAuto();
+  OV.auto.timer = setInterval(() => { ovAutoTick(); }, OV_AUTO_MS);
+  state.timers.push(OV.auto.timer);
+}
+async function refreshOverviewSilent() {
+  if (OV.loading) return "skipped";
+  OV.loading = true;
+  try {
+    OV.data = await api("/api/admin/overview");
+    OV.loaded = true; OV.err = "";
+    OV.auto.lastAt = new Date();
+    return "ok";
+  } catch (err) {
+    return "fail";
+  } finally {
+    OV.loading = false;
+  }
+}
+async function refreshActivitySilent() {
+  const s = OV_ACT;
+  if (s.loading || !s.loaded) return "skipped";
+  const seq = ++s.seq;
+  const p = new URLSearchParams();
+  if (s.q) p.set("q", s.q);
+  if (s.cat && s.cat !== "all") p.set("category", s.cat);
+  if (s.from) p.set("from", s.from);
+  if (s.to) p.set("to", s.to);
+  p.set("limit", String(Math.min(200, Math.max(s.limit, s.items.length))));
+  p.set("offset", "0");
+  try {
+    const res = await api("/api/admin/activity?" + p.toString());
+    if (seq !== s.seq) return "skipped";
+    const logs = res.logs || [];
+    s.items = logs;
+    s.total = Number(res.total || 0);
+    s.offset = logs.length;
+    s.err = "";
+    return "ok";
+  } catch (err) {
+    return "fail";
+  }
+}
+async function ovAutoTick() {
+  const { segs } = parseHash();
+  if (segs[0] !== "admin" || segs[1] !== "overview" || !isAdmin() || !state.authed) { stopOvAuto(); return; }
+  if (ovAutoWhy()) { paintOvAuto(); return; }
+  if (OV.loading || OV_ACT.loading) return;
+  const results = await Promise.all([refreshOverviewSilent(), refreshActivitySilent()]);
+  OV.auto.fail = results.includes("fail");
+  const still = parseHash().segs;
+  if (still[0] !== "admin" || still[1] !== "overview") return;
+  paintAdminOverview();
+}
 
 function adminTabsHtml(active) {
   const tab = (key, to, label) => `<a class="adm-tab${active === key ? " on" : ""}" href="${to}"${active === key ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
@@ -6891,7 +6990,7 @@ function ovAccountsHtml(data) {
         <div class="bar ok" role="progressbar" aria-valuenow="${pwdPct}" aria-valuemin="0" aria-valuemax="100" aria-label="비밀번호 변경 완료율"><i style="width:${Math.min(100, Math.max(0, pwdPct))}%"></i></div>
       </div>
     </div>
-    <div class="card-f"><span>최근 24시간 로그인</span><span class="mono">${ovNum(a.logins24h)}회</span></div>
+    <div class="card-f"><span>최근 24시간 로그인 <b class="mono">${ovNum(a.logins24h)}회</b></span><span>포털 접속 <b class="mono">${ovNum(a.visits24h)}회</b></span></div>
   </div>`;
 }
 function ovStorageHtml(data) {
@@ -7009,7 +7108,7 @@ function pageAdminOverview() {
       <div class="grow"><div class="eyebrow">${icon("chart", "sm")}관리자 · 운영 현황</div>
         <h2 class="ptitle">운영 현황</h2>
         <p class="desc">가입·비밀번호 변경, 저장소 사용량, 포털 활동과 전체 활동 이력을 확인합니다.</p></div>
-      <div class="tools"><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}새로고침</button></div>
+      <div class="tools"><span class="ov-auto" id="ovAuto">${ovAutoInnerHtml()}</span><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}새로고침</button></div>
     </div>
     ${adminTabsHtml("overview")}
     <div class="ov-sec" id="ovSummary">${ovAccountsHtml(OV.data)}</div>
@@ -7049,9 +7148,15 @@ function paintAdminOverview() {
   set("#ovActMeta", ovActMetaHtml());
   set("#ovActList", ovActListHtml());
   const csv = $("#ovCsvLink"); if (csv) csv.setAttribute("href", activityCsvUrl());
-  const q = $("#ovActQ"); if (q && document.activeElement !== q && q.value !== OV_ACT.q) q.value = OV_ACT.q;
+  // 검색창에 아직 제출하지 않은 입력 중인 글자는 자동 갱신이 덮어쓰지 않는다.
+  const q = $("#ovActQ");
+  if (q) {
+    if (document.activeElement !== q && q.value !== OV_ACT.q && q.value === OV._qSync) q.value = OV_ACT.q;
+    OV._qSync = q.value;
+  }
   const f = $("#ovActFrom"); if (f) f.value = OV_ACT.from;
   const t = $("#ovActTo"); if (t) t.value = OV_ACT.to;
+  paintOvAuto();
 }
 async function loadOverview(force) {
   if (!isAdmin()) return;
@@ -7062,6 +7167,7 @@ async function loadOverview(force) {
   try {
     OV.data = await api("/api/admin/overview");
     OV.loaded = true; OV.err = "";
+    OV.auto.lastAt = new Date(); OV.auto.fail = false;
   } catch (err) {
     OV.err = err.message || "운영 현황을 불러오지 못했습니다.";
     toast(OV.err, "alert");
@@ -7102,11 +7208,27 @@ async function loadActivity(reset) {
 function hydrateAdminOverview() {
   loadOverview(false);
   loadActivity(true);
+  startOvAuto();
   const bindChange = id => {
     const el = $("#" + id);
     if (el && !el._ovBound) { el._ovBound = true; el.addEventListener("change", onActivitySearch); }
   };
   bindChange("ovActFrom"); bindChange("ovActTo");
+  const form = $("#ovActForm");
+  if (form && !form._ovAutoBound) {
+    form._ovAutoBound = true;
+    form.addEventListener("focusin", () => paintOvAuto());
+    form.addEventListener("focusout", () => setTimeout(paintOvAuto, 0));
+  }
+  // 다른 화면으로 이동하면 render()가 state.timers 의 interval 을 정리한다 — 여기서 참조도 함께 비운다.
+  if (!OV._ovHashBound) {
+    OV._ovHashBound = true;
+    window.addEventListener("hashchange", () => {
+      const s = parseHash().segs;
+      if (s[0] !== "admin" || s[1] !== "overview") stopOvAuto();
+    });
+    document.addEventListener("visibilitychange", () => paintOvAuto());
+  }
 }
 function onActivitySearch() {
   const from = ($("#ovActFrom") && $("#ovActFrom").value) || "";

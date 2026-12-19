@@ -349,7 +349,7 @@ check("admin overview has switch tabs (overview active, users link)", ovPage.inc
 check("admin overview skeleton before data", ovPage.includes('class="sk sk-line') && !ovPage.includes("undefined"));
 const ovSample = {
   generatedAt: "2026-12-19T00:00:00.000Z", ranges: {},
-  accounts: { total: 750, active: 742, inactive: 8, mustChange: 121, changed: 629, activeSessions: 37, activeSessionUsers: 33, logins24h: 88,
+  accounts: { total: 750, active: 742, inactive: 8, mustChange: 121, changed: 629, activeSessions: 37, activeSessionUsers: 33, logins24h: 88, visits24h: 61,
     teams: [{ team: "기흥1팀", total: 300, active: 298, inactive: 2, mustChange: 50, changed: 250 }, { team: "", total: 5, active: 5, inactive: 0, mustChange: 0, changed: 5 }] },
   storage: {
     r2: { files: 120, bytes: 3221225472, quotaBytes: 10737418240, usedPct: 30, remainingBytes: 7516192768, overQuota: false, bytesLabel: "3 GB", quotaLabel: "10 GB", remainingLabel: "7 GB" },
@@ -365,6 +365,20 @@ const ovSample = {
 vm.runInContext('OV.data = ' + JSON.stringify(ovSample) + '; OV.loaded = true;', sandbox);
 const ovAccHtml = vm.runInContext('ovAccountsHtml(OV.data)', sandbox);
 check("overview accounts summary", ["750", "742", "121", "88", "37", "비밀번호 변경 완료", "83.9%", "width:83.9%"].every(t => ovAccHtml.includes(t)));
+check("overview accounts footer separates logins and visits", ovAccHtml.includes("최근 24시간 로그인") && ovAccHtml.includes("88회") && ovAccHtml.includes("포털 접속") && ovAccHtml.includes("61회"));
+// 운영 현황 실시간 자동 새로고침 — 5초 주기·일시정지 상태 표시
+check("overview auto-refresh status pill (5s)", ovPage.includes('id="ovAuto"') && ovPage.includes("5초마다 자동 갱신") && ovPage.includes('data-act="ovRefresh"'));
+check("overview auto-refresh timer constants/functions", vm.runInContext('OV_AUTO_MS === 5000 && typeof startOvAuto === "function" && typeof stopOvAuto === "function" && typeof ovAutoTick === "function" && typeof refreshOverviewSilent === "function" && typeof refreshActivitySilent === "function"', sandbox));
+const autoOn = vm.runInContext('OV.auto.lastAt = new Date(2026, 11, 19, 10, 12, 5); document.hidden = false; ovAutoInnerHtml()', sandbox);
+check("overview auto-refresh shows last updated time", autoOn.includes("5초마다 자동 갱신") && autoOn.includes("10:12:05 갱신"));
+const autoHidden = vm.runInContext('document.hidden = true; ovAutoInnerHtml()', sandbox);
+check("overview auto-refresh pauses when tab hidden", autoHidden.includes("탭 비활성 일시정지"));
+const autoInput = vm.runInContext('document.hidden = false; document.activeElement = { tagName: "INPUT", closest: sel => sel === "#ovActForm" ? {} : null }; ovAutoInnerHtml()', sandbox);
+check("overview auto-refresh pauses while search form focused", autoInput.includes("입력 중 일시정지") && vm.runInContext('ovAutoWhy()', sandbox) === "input");
+const autoBtn = vm.runInContext('document.activeElement = { tagName: "BUTTON", closest: sel => sel === "#ovActForm" ? {} : null }; ovAutoWhy()', sandbox);
+check("overview auto-refresh not paused by search button focus", autoBtn === "");
+vm.runInContext('document.activeElement = undefined; OV.auto.lastAt = null;', sandbox);
+check("overview auto-refresh resumes when idle", vm.runInContext('ovAutoWhy() === "" && ovAutoInnerHtml().includes("5초마다 자동 갱신")', sandbox));
 const ovStoHtml = vm.runInContext('ovStorageHtml(OV.data)', sandbox);
 check("overview storage r2 10GB + db 0.5GB bars", ["Cloudflare R2", "3 GB", "7 GB", "10 GB", "30%", "width:30%", "PostgreSQL", "100 MB", "512 MB", "412 MB", "width:19.5%", "450건"].every(t => ovStoHtml.includes(t)));
 const ovActHtml = vm.runInContext('ovActivityHtml(OV.data)', sandbox);

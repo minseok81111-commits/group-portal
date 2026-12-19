@@ -119,6 +119,35 @@ function startServer(env, logFile) {
     else bad('2-3', `PG 운영 현황 이상 status=${ov.status} db=${JSON.stringify(db)} act=${JSON.stringify(act)}`);
   }
 
+  // 2-4 포털 접속(auth.visit) 자동 기록 + 10분 쿨다운 — PG 모드에서도 같은 동작(GET /api/me)
+  {
+    const l = await fetch(BASE + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'kim.dh', pw: 'Tss-admin-2026!', keep: true })
+    });
+    const c = (l.headers.getSetCookie ? l.headers.getSetCookie() : [l.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    const visits = async () => {
+      const r = await (await fetch(BASE + '/api/admin/activity?category=auth&limit=200', { headers: { Cookie: c } })).json();
+      return (r.logs || []).filter(x => x.action === 'auth.visit');
+    };
+    const m0 = await fetch(BASE + '/api/me', { headers: { Cookie: c } });
+    const v0 = await visits(); // 로그인 직후(10분 이내) → 기록 없음
+    // 로그인·기존 접속 기록을 11분 전으로 되돌려 쿨다운이 지난 상태로 만든다
+    await db.query("UPDATE audit_logs SET created_at = $1 WHERE user_id = (SELECT id FROM users WHERE login_id = 'kim.dh') AND action IN ('auth.login','auth.visit')",
+      [new Date(Date.now() - 11 * 60 * 1000).toISOString()]);
+    const m1 = await fetch(BASE + '/api/me', { headers: { Cookie: c } });
+    const v1 = await visits();
+    const m2 = await fetch(BASE + '/api/me', { headers: { Cookie: c } });
+    const v2 = await visits();
+    const ovJ = await (await fetch(BASE + '/api/admin/overview', { headers: { Cookie: c } })).json();
+    const ac = ovJ.accounts || {};
+    const okAll = m0.status === 200 && v0.length === 0 && m1.status === 200 && m2.status === 200
+      && v1.length === 1 && v1[0].actionLabel === '포털 접속' && v1[0].category === 'auth'
+      && v2.length === 1 && ac.logins24h >= 1 && ac.visits24h >= 1;
+    if (okAll) ok('2-4', `PG 포털 접속(auth.visit): 로그인 직후 쿨다운 → 0건 · 11분 후 /api/me → 1건('${v1[0].actionLabel}') · 재호출 중복 없음 · visits24h=${ac.visits24h}`);
+    else bad('2-4', `PG auth.visit 쿨다운 이상: me=${m0.status}/${m1.status}/${m2.status} visits=${v0.length}/${v1.length}/${v2.length} label=${v1[0] && v1[0].actionLabel} overview=${ac.logins24h}/${ac.visits24h}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {

@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL                           -- 시각
 );
 CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_user_action_time ON audit_logs(user_id, action, created_at DESC);
 
 -- 포털 전역 설정 (예: report_email = 자동 메일을 받을 주소). 환경변수보다 우선한다.
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -949,6 +950,13 @@ async function countAuditByAction(action) {
   const r = await get('SELECT COUNT(*) AS n FROM audit_logs WHERE action = ?', [action]);
   return Number(r ? r.n : 0);
 }
+// 같은 사용자의 최근 로그인(auth.login)·포털 접속(auth.visit) 시각 — auth.visit 10분 쿨다운 판정용.
+async function lastAuthSeenAt(userId, sinceIso) {
+  const r = await get(`SELECT created_at FROM audit_logs
+    WHERE user_id = ? AND action IN ('auth.login', 'auth.visit') AND created_at >= ?
+    ORDER BY created_at DESC, id DESC LIMIT 1`, [userId, sinceIso]);
+  return r ? r.created_at : null;
+}
 
 /* -------------------------------------------- administrator overview/activity */
 
@@ -987,6 +995,7 @@ async function adminOverview(opts = {}) {
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.expires_at > ? AND u.active = 1 AND u.status <> 'disabled'`, [now]);
   const logins = await get("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'auth.login' AND created_at >= ?", [dayAgo]);
+  const visits = await get("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'auth.visit' AND created_at >= ?", [dayAgo]);
   const teamRows = await all(`SELECT team, COUNT(*) AS total,
       SUM(CASE WHEN active = 1 AND status <> 'disabled' THEN 1 ELSE 0 END) AS active,
       SUM(CASE WHEN active = 0 OR status = 'disabled' THEN 1 ELSE 0 END) AS inactive,
@@ -1047,6 +1056,7 @@ async function adminOverview(opts = {}) {
       activeSessions: num(sess && sess.sessions),
       activeSessionUsers: num(sess && sess.users),
       logins24h: num(logins && logins.n),
+      visits24h: num(visits && visits.n),
       teams
     },
     storage: {
@@ -1133,6 +1143,6 @@ module.exports = {
   listInspections, getInspection, insertInspection, deleteInspection,
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue,
   getSetting, setSetting,
-  insertAudit, listAudit, countAuditByAction,
+  insertAudit, listAudit, countAuditByAction, lastAuthSeenAt,
   adminOverview, adminActivity, adminActivityExport, R2_QUOTA_BYTES, DB_QUOTA_BYTES
 };

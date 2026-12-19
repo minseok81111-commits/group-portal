@@ -356,6 +356,24 @@ async function audit(req, action, target, detail, userOverride) {
   }
 }
 
+// '이 기기 유지' 세션으로 앱을 새로 열거나 새로고침할 때(GET /api/me) 포털 접속(auth.visit)을 남긴다.
+// 폴링·짧은 화면 이동으로 로그가 쌓이지 않도록 같은 사용자의 최근 로그인(auth.login) 또는
+// 접속(auth.visit)이 10분 이내에 있으면 건너뛴다 (로그인 직후 10분은 생략, 그 뒤 다시 열면 1건).
+const VISIT_COOLDOWN_MS = 10 * 60 * 1000;
+async function recordVisit(req) {
+  const u = req.user;
+  if (!u) return false;
+  try {
+    const since = new Date(Date.now() - VISIT_COOLDOWN_MS).toISOString();
+    if (await db.lastAuthSeenAt(u.id, since)) return false;
+    await audit(req, 'auth.visit', u.login_id, null);
+    return true;
+  } catch (e) {
+    console.error('[visit] 기록 실패:', e && e.message);
+    return false;
+  }
+}
+
 async function readLabels(userId) {
   const raw = await db.getReadsForUser(userId);
   const out = {};
@@ -486,6 +504,7 @@ app.post('/api/logout', async (req, res) => {
 });
 
 app.get('/api/me', requireAuth, async (req, res) => {
+  await recordVisit(req);
   res.json({ ok: true, user: publicUser(req.user), reads: await readLabels(req.user.id) });
 });
 
@@ -944,7 +963,7 @@ const ACTIVITY_CATEGORIES = [
 ];
 const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
 const ACTIVITY_ACTION_LABEL = {
-  'auth.login': '로그인', 'auth.logout': '로그아웃', 'auth.login_failed': '로그인 실패',
+  'auth.login': '로그인', 'auth.visit': '포털 접속', 'auth.logout': '로그아웃', 'auth.login_failed': '로그인 실패',
   'auth.login_locked': '로그인 잠금', 'auth.login_blocked': '잠금 중 로그인 시도',
   'access.denied': '권한 없는 접근',
   'post.create': '공지·게시글 작성', 'post.update': '공지·게시글 수정', 'post.delete': '공지·게시글 삭제',
