@@ -647,9 +647,12 @@ function render() {
   else if (first === "handover") view.innerHTML = pageHandover();
   else if (first === "menu") view.innerHTML = pageMenu();
   else if (first === "board") view.innerHTML = pageBoard();
-  else if (first === "gates") view.innerHTML = pageGates();
   else if (first === "me") view.innerHTML = pageMe();
-  else if (first === "tbm") view.innerHTML = pageTbm();
+  else if (first === "tbm") {
+    if (segs[1] === "new") view.innerHTML = isAdmin() ? pageTbmNew() : page404("관리자만 TBM을 개설할 수 있습니다.");
+    else if (segs[1] === "p" && segs[2]) view.innerHTML = pageTbmDetail(segs[2]);
+    else view.innerHTML = pageTbm();
+  }
   else if (first === "admin") {
     if (isAdmin() && segs[1] === "overview") view.innerHTML = pageAdminOverview();
     else if (isAdmin() && segs[1] === "users") view.innerHTML = pageAdminUsers();
@@ -658,15 +661,12 @@ function render() {
   }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
-  else if (first === "about") {
-    if (segs[1] === "member" && segs[2]) view.innerHTML = pageMember(segs[2]);
-    else if (segs[1] === "org") view.innerHTML = pageOrg();
-    else view.innerHTML = pageCategory("about");
-  } else if (KIND[first] || first === "reports") {
-    const kind = first === "reports" ? "report" : first;
+  // 시안·데모 성격 메뉴(근무/출입/안전자료/보고서/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
+  else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
+  else if (KIND[first]) {
+    const kind = first;
     if (segs[1] === "list") view.innerHTML = pageList(kind);
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail(kind, segs[2]);
-    else if (first === "shift" && segs[1] === "table") view.innerHTML = pageShiftTable();
     else view.innerHTML = pageCategory(kind);
   } else view.innerHTML = page404();
 
@@ -742,24 +742,22 @@ function renderCrumb(segs) {
   else if (first === "handover") parts.push({ t: "교대 인수인계" });
   else if (first === "menu") parts.push({ t: "전체메뉴" });
   else if (first === "board") parts.push({ t: "공지·인수인계" });
-  else if (first === "gates") parts.push({ t: "게이트 현황" });
   else if (first === "me") parts.push({ t: "내 계정·설정" });
-  else if (first === "tbm") parts.push({ t: "TBM·교육" });
+  else if (first === "tbm") {
+    parts.push({ t: "모바일 TBM", to: "#/tbm" });
+    if (segs[1] === "new") parts.push({ t: "새 TBM 개설" });
+    else if (segs[1] === "p") parts.push({ t: "TBM 상세" });
+  }
   else if (first === "admin") parts.push({ t: segs[1] === "overview" ? "운영 현황 · 활동 이력" : "계정·직원 관리" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
-  else if (first === "about") {
-    parts.push({ t: "그룹소개", to: "#/about" });
-    if (segs[1] === "member") parts.push({ t: mem(segs[2]) ? mem(segs[2]).name : "구성원" });
-    else if (segs[1] === "org") parts.push({ t: "조직·교대 체계" });
-  } else {
-    const kind = first === "reports" ? "report" : first;
-    const kd = KIND[kind];
+  else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
+  else {
+    const kd = KIND[first];
     if (!kd) { parts.push({ t: "페이지 없음" }); }
     else {
       parts.push({ t: kd.label, to: "#/" + kd.route });
       if (segs[1] === "list") parts.push({ t: "목록" });
-      else if (segs[1] === "table") parts.push({ t: "주간 근무표" });
       else if (segs[1] === "p") { const p = byId(segs[2]); parts.push({ t: p ? p.title : "문서" }); }
     }
   }

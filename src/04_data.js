@@ -19,6 +19,15 @@ let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 �
 let NOTICE_STATS = {};   // notice_id -> { read, total } (공지 읽음 N / 전체 M명)
 let HANDOVERS = { items: [], zones: ["정문", "서문", "검색대", "주차장", "계단실·옥상", "기타"], shifts: ["주간", "야간", "교대"], zone: "all", loaded: false, loading: false, err: "", sending: false };
 let ADMIN_FEEDBACKS = { items: [], summary: { total: 0, open: 0, done: 0 }, loaded: false, loading: false, err: "" };
+let TBM = {            // 모바일 TBM (#/tbm) — 목록·상세·개설·자필 서명 패드
+  items: [], loaded: false, loading: false, err: "", isAdmin: false, pendingCount: 0,
+  zones: ["정문", "서문", "검색대", "주차장", "계단실·옥상", "기타"],
+  detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0,
+  candidates: null, candidatesLoading: false, candidatesErr: "",
+  inviteFilter: { team: "all", shift: "all", q: "" }, inviteSel: {},
+  creating: false,
+  pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+};
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
@@ -45,6 +54,7 @@ function applyBootstrap(d) {
   } : null;
   READS = d.reads || {};
   NOTICE_STATS = d.noticeStats || {};
+  TBM.pendingCount = Number(d.tbmPending || 0);
   POSTS = d.posts || [];
   MEMBERS = d.members || [];
   GATES = d.gates || [];

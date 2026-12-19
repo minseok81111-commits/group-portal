@@ -145,6 +145,8 @@ const routes = [
 
 let fail = 0;
 let routeOk = 0;
+// 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
+const SOON_ROUTE = /^#\/(shift|gates|access|safety|reports|about)(\/|$|\?)/;
 for (const h of routes) {
   location.hash = h;
   try {
@@ -164,11 +166,17 @@ for (const h of routes) {
   if (Math.abs(open) > 0) bad.push(`div imbalance ${open}`);
   const t = (out.match(/<table/g) || []).length - (out.match(/<\/table>/g) || []).length;
   if (t) bad.push(`table imbalance ${t}`);
+  if (SOON_ROUTE.test(h)) {
+    if (!out.includes("🚧") || !out.includes("준비 중입니다") || !out.includes("홈으로") || !out.includes("전체메뉴")) bad.push("soon screen missing");
+    if (out.includes('id="listBody"') || out.includes('class="tb"') || out.includes('class="gate-list"')) bad.push("soon route still shows sample data");
+  } else if (h !== "#/nope" && out.includes("soon-card")) {
+    bad.push("normal route shows soon screen");
+  }
   console.log(`${bad.length ? "WARN" : " ok "} ${h.padEnd(34)} ${String(out.length).padStart(7)} bytes  ${bad.join(", ")}`);
   if (bad.length) fail++; else routeOk++;
   if (!nav.innerHTML.includes("tab-item")) { console.log("   ! tabbar not rendered"); fail++; }
   if (!crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
-  if (h.endsWith("/list") || h.includes("/list?")) {
+  if ((h.endsWith("/list") || h.includes("/list?")) && !SOON_ROUTE.test(h)) {
     const rows = (listBody.innerHTML.match(/class="li[ "]/g) || []).length + (listBody.innerHTML.match(/class="card hoverable res/g) || []).length;
     if (listBody.innerHTML.length < 600 || rows === 0) { console.log(`   ! list body empty (${listBody.innerHTML.length}b, ${rows} rows)`); fail++; }
     else console.log(`      list: ${rows} rows, pager ${pagerEl.innerHTML.length}b`);
@@ -301,8 +309,11 @@ const accTitles = ["현장 소통 · 점검", "근무 · 출입 관리", "안전
 check("menu accordion category titles", accTitles.every(t => menuHtml.includes(">" + t + "</span>")), accTitles.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "4/4");
 const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
 check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
-const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
-check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "17/17");
+const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "모바일 TBM", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
+check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "17/17");
+check("menu accordion marks demo menus 준비중 (8)", (menuHtml.match(/class="acc-soon"/g) || []).length === 8 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>'));
+check("menu accordion TBM renamed 모바일 TBM (no TBM 일지)", menuHtml.includes(">모바일 TBM</span>") && !menuHtml.includes("TBM 일지") && menuHtml.includes('href="#/tbm"'));
+check("menu accordion real menus have no 준비중 badge", menuHtml.includes('href="#/live"><span class="acc-link-t">실시간 현장 톡</span></a>') && menuHtml.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>') && menuHtml.includes('href="#/me"><span class="acc-link-t">내 계정 · 설정</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
 check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
 check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 17);
@@ -320,9 +331,12 @@ check("accordion resets to closed after route change", !view.innerHTML.includes(
 check("menu ✕ returns to the screen before menu", vm.runInContext('menuToggleTarget()', sandbox) === "#/live");
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 15);
+vm.runInContext('TBM.pendingCount = 2; location.hash = "#/menu"; render();', sandbox);
+check("menu accordion TBM badge 서명 대기 N건", view.innerHTML.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span><span class="acc-badge">서명 대기 2건</span></a>'));
+vm.runInContext('TBM.pendingCount = 0; render();', sandbox);
+check("menu accordion TBM badge hidden when no pending", !view.innerHTML.includes("acc-badge") && view.innerHTML.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>'));
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/live"; render();', sandbox);
-check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
-location.hash = "#/live"; sandbox.render();
+check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");location.hash = "#/live"; sandbox.render();
 check("live page renders", view.innerHTML.includes('id="liveList"') && view.innerHTML.includes('id="liveInput"') && view.innerHTML.includes('type="submit"'));
 check("live item html", vm.runInContext('liveItemHtml({id:1,authorId:2,authorName:"테스트",authorRole:"user",authorRoleLabel:"일반",deviceLabel:"모바일 · Android",content:"현장 확인",createdAt:new Date().toISOString(),timeLabel:"12/18 13:30",canDelete:true})', sandbox).includes("lc-del"));
 location.hash = "#/patrol"; sandbox.render();
@@ -436,7 +450,7 @@ const csvU = vm.runInContext('activityCsvUrl()', sandbox);
 check("activity CSV url carries filters", csvU.startsWith("/api/admin/activity.csv?") && csvU.includes("category=auth") && csvU.includes("from=2026-12-01") && csvU.includes("to=2026-12-19") && csvU.includes("q="));
 vm.runInContext('OV_ACT.q=""; OV_ACT.cat="all"; OV_ACT.from=""; OV_ACT.to="";', sandbox);
 const chips = vm.runInContext('ovCatChipsHtml()', sandbox);
-check("activity category chips (9) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 9 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"') && chips.includes('data-cat="handover"') && chips.includes('data-cat="feedback"'));
+check("activity category chips (10) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 10 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"') && chips.includes('data-cat="handover"') && chips.includes('data-cat="feedback"') && chips.includes('data-cat="tbm"'));
 location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview renders data when loaded", view.innerHTML.includes("750") && view.innerHTML.includes("Cloudflare R2") && view.innerHTML.includes("팀별 참여 현황"));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/overview"; render();', sandbox);
@@ -527,6 +541,77 @@ check("admin overview feedback panel", fbCardHtml.includes("포털 오류·건�
 location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
+
+// ===== 시안·데모 메뉴 → 준비중 전환 =====
+for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports", "#/about", "#/about/org"]) {
+  location.hash = h; sandbox.render();
+  const out = view.innerHTML;
+  check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
+}
+location.hash = "#/shift/table"; sandbox.render();
+check("soon screen names the menu + title/crumb", view.innerHTML.includes("주간 근무표") && sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("준비 중") && vm.runInContext('titleFor(["shift","table"])', sandbox).includes("주간 근무표") && vm.runInContext('titleFor(["about","org"])', sandbox).includes("조직도"));
+for (const h of ["#/", "#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#/tbm", "#/me", "#/admin/overview", "#/admin/users"]) {
+  location.hash = h; sandbox.render();
+  check("real route kept " + h, !view.innerHTML.includes("soon-card"));
+}
+
+// ===== 모바일 TBM (#/tbm) — 개설·초대·자필 서명·서명부 인쇄·CSV =====
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.pendingCount = 0; TBM.loaded = false; TBM.loading = false; TBM.items = []; TBM.err = ""; TBM.detail = null; TBM.detailErr = ""; TBM.detailStatus = 0; location.hash = "#/tbm"; render();', sandbox);
+check("tbm page (admin) shell: title + 새 TBM 개설 + list container", view.innerHTML.includes("모바일 TBM") && view.innerHTML.includes('id="tbmNewLink"') && view.innerHTML.includes("#/tbm/new") && view.innerHTML.includes('id="tbmList"') && view.innerHTML.includes('id="tbmPendingBanner"'));
+check("tbm route title/crumb", sandbox.document.title.includes("모바일 TBM") && crumb.innerHTML.includes("모바일 TBM") && vm.runInContext('titleFor(["tbm"])', sandbox).includes("모바일 TBM") && vm.runInContext('titleFor(["tbm","new"])', sandbox).includes("새 TBM 개설"));
+const tbmAdminItem = vm.runInContext('tbmCardHtml({id:3,title:"검색대 TBM",tbmDate:"2026-12-19",zone:"검색대",status:"open",statusLabel:"진행 중",createdByName:"김도현",createdLabel:"12/19 09:00",inviteCount:2,signedCount:1,unsignedCount:1,pct:50,myInvited:true,mySigned:false,canSign:true,pending:true})', sandbox);
+check("tbm admin card: progress + pending + link", tbmAdminItem.includes("서명 1 / 2명") && tbmAdminItem.includes("50%") && tbmAdminItem.includes("미서명 1명") && tbmAdminItem.includes("#/tbm/p/3") && tbmAdminItem.includes("is-pending") && tbmAdminItem.includes("서명 대기"));
+const tbmStaffItem = vm.runInContext('tbmCardHtml({id:4,title:"정문 TBM",tbmDate:"2026-12-19",zone:"정문",status:"open",statusLabel:"진행 중",createdByName:"김도현",createdAt:"2026-12-19T00:00:00.000Z",myInvited:true,mySigned:false,canSign:true,pending:true})', sandbox);
+check("tbm staff card: 서명 대기 (no counts)", tbmStaffItem.includes("서명 대기") && tbmStaffItem.includes("눌러서 자필 서명하기") && !tbmStaffItem.includes("서명 1 / 2명"));
+vm.runInContext('TBM.isAdmin = true; TBM.items = [{id:3,title:"검색대 TBM",tbmDate:"2026-12-19",zone:"검색대",status:"open",statusLabel:"진행 중",createdByName:"김도현",inviteCount:2,signedCount:1,unsignedCount:1,pct:50,myInvited:false,mySigned:false,canSign:false,pending:false},{id:4,title:"정문 TBM",tbmDate:"2026-12-19",zone:"정문",status:"open",statusLabel:"진행 중",createdByName:"김도현",myInvited:true,mySigned:false,canSign:true,pending:true}]; TBM.loaded = true; TBM.pendingCount = 1; paintTbmList();', sandbox);
+check("tbm list + pending banner (서명 대기 1건)", sandbox.document.querySelector("#tbmList").innerHTML.includes("검색대 TBM") && sandbox.document.querySelector("#tbmPendingBanner").innerHTML.includes("서명 대기 1건") && sandbox.document.querySelector("#tbmPendingBanner").innerHTML.includes("#/tbm/p/4"));
+
+const tbmDetailFixture = { isAdmin: true, canSign: false, tbm: { id: 3, title: "검색대 TBM", tbmDate: "2026-12-19", zone: "검색대", workContent: "출입통제", hazards: "동선 겹침", safetyMeasures: "유도선 보행", createdByName: "김도현", createdLabel: "12/19 09:00", status: "open", statusLabel: "진행 중", closed: false }, progress: { total: 2, signed: 1, unsigned: 1, pct: 50 }, invites: [ { userId: 2, loginId: "ms.song", sabun: "TSS-2019-0417", name: "송민석", team: "주간조", shift: "", signed: true, signedLabel: "12/19 10:05", signatureData: "data:image/png;base64,iVBORw0KGgo=" }, { userId: 5, loginId: "test.phone", sabun: "TEST-0001", name: "테스트-휴대폰", team: "테스트", shift: "", signed: false, signedLabel: null, signatureData: null } ], myInvite: null };
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmDetailFixture) + '; TBM.detailErr = ""; TBM.detailStatus = 0;', sandbox);
+const tbmDetailHtml = vm.runInContext('tbmDetailHtml()', sandbox);
+check("tbm detail (admin): progress + signature grid + unsigned + print/CSV/status", ["서명 1 / 2명", "자필 서명부", 'id="tbmSignGrid"', 'class="tbm-sign-img"', "송민석", "12/19 10:05 서명", 'id="tbmUnsigned"', "테스트-휴대폰", "미서명", "🖨️ 서명부 인쇄 / PDF 저장", 'data-act="print"', 'id="tbmCsvLink"', "/api/tbm/3/export.csv", 'data-act="tbmStatus"', "마감하기", "작업·근무 내용", "위험요인", "안전대책"].every(t => tbmDetailHtml.includes(t)));
+check("tbm detail (admin): no sign pad for non-invited admin", !tbmDetailHtml.includes('id="tbmPad"'));
+const tbmPrint = vm.runInContext('tbmPrintHtml(TBM.detail)', sandbox);
+check("tbm print layout: table + signature image + 미서명", tbmPrint.includes("모바일 TBM 서명부") && tbmPrint.includes("tbm-print-table") && tbmPrint.includes("tbm-print-sign") && tbmPrint.includes("tbm-print-nosign") && tbmPrint.includes("미서명") && tbmPrint.includes("출입통제") && tbmPrint.includes("12/19 10:05"));
+check("shell has print-only wrap in tbm detail page", vm.runInContext('pageTbmDetail(3)', sandbox).includes('id="tbmPrintWrap"'));
+const tbmPadHtml = vm.runInContext('tbmSignPadHtml(3)', sandbox);
+check("tbm sign pad: canvas + 지우기 + ✍️ 자필 서명 완료", tbmPadHtml.includes('id="tbmPad"') && tbmPadHtml.includes("<canvas") && tbmPadHtml.includes('data-act="tbmPadClear"') && tbmPadHtml.includes("지우기") && tbmPadHtml.includes("✍️ 자필 서명 완료") && tbmPadHtml.includes('id="tbmSignForm"') && tbmPadHtml.includes("tbm-pad-ph"));
+const tbmStaffFixture = { isAdmin: false, canSign: true, tbm: tbmDetailFixture.tbm, invite: { userId: 2, name: "송민석", sabun: "TSS-2019-0417", team: "주간조", signed: false, signedLabel: null, signatureData: null } };
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmStaffFixture) + ';', sandbox);
+const tbmStaffHtml = vm.runInContext('tbmDetailHtml()', sandbox);
+check("tbm detail (staff, unsigned): content + sign pad, no admin panel", tbmStaffHtml.includes('id="tbmPad"') && tbmStaffHtml.includes("위험요인") && !tbmStaffHtml.includes('id="tbmAdminPanel"') && !tbmStaffHtml.includes("tbmSignGrid"));
+const tbmStaffDone = Object.assign({}, tbmStaffFixture, { canSign: false, invite: Object.assign({}, tbmStaffFixture.invite, { signed: true, signedLabel: "12/19 10:05", signatureData: "data:image/png;base64,iVBORw0KGgo=" }) });
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmStaffDone) + ';', sandbox);
+const tbmDoneHtml = vm.runInContext('tbmDetailHtml()', sandbox);
+check("tbm detail (staff, signed): done card with signature image, no pad", tbmDoneHtml.includes('id="tbmSignedCard"') && tbmDoneHtml.includes("자필 서명 완료") && tbmDoneHtml.includes("tbm-done-img") && tbmDoneHtml.includes("12/19 10:05") && !tbmDoneHtml.includes('id="tbmPad"'));
+const tbmClosedFixture = Object.assign({}, tbmStaffFixture, { canSign: false, tbm: Object.assign({}, tbmDetailFixture.tbm, { status: "closed", statusLabel: "마감", closed: true }) });
+vm.runInContext('TBM.detail = ' + JSON.stringify(tbmClosedFixture) + ';', sandbox);
+check("tbm detail (staff, closed): 마감 note, no pad", vm.runInContext('tbmDetailHtml()', sandbox).includes("마감된 TBM입니다") && !vm.runInContext('tbmDetailHtml()', sandbox).includes('id="tbmPad"'));
+check("tbm detail error (403) message", vm.runInContext('TBM.detail = null; TBM.detailErr = "초대된 근무자만 볼 수 있는 TBM입니다."; TBM.detailStatus = 403; tbmDetailHtml()', sandbox).includes("모바일 TBM") && !vm.runInContext('tbmDetailHtml()', sandbox).includes("tbmDetailRetry"));
+vm.runInContext('TBM.detailErr = ""; TBM.detailStatus = 0; TBM.detail = null;', sandbox);
+
+// 개설 화면 (관리자) — 초대 대상자 체크리스트·소속/근무조 필터·이름/사번 검색
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.candidates = null; TBM.candidatesErr = ""; TBM.inviteFilter = { team: "all", shift: "all", q: "" }; TBM.inviteSel = {}; location.hash = "#/tbm/new"; render();', sandbox);
+const tbmNewHtml = view.innerHTML;
+check("tbm new page (admin): form fields + invite box", ["tbmForm", "tbmTitle", "tbmDate", "tbmZone", "tbmWork", "tbmHazards", "tbmMeasures", "tbmInvList", "tbmPickAllBtn", "tbmPickClearBtn", "tbmFTeam", "tbmFShift", "tbmFQ", "tbmSubmit", "초대 대상자", "전체 선택", "전체 해제"].every(t => tbmNewHtml.includes(t)));
+check("tbm new default date is today", /id="tbmDate" type="date" value="\d{4}-\d{2}-\d{2}"/.test(tbmNewHtml));
+vm.runInContext('TBM.candidates = { users: [ {id:2,loginId:"ms.song",sabun:"TSS-2019-0417",name:"송민석",team:"주간조",part:"",shift:"",position:"",role:"user",roleLabel:"일반"}, {id:6,loginId:"20261234",sabun:"20261234",name:"검증직원",team:"기흥2팀",part:"B2",shift:"교대-B",position:"",role:"user",roleLabel:"일반"} ], teams: ["기흥2팀","주간조"], shifts: ["교대-B"], total: 2 }; TBM.inviteSel = {}; paintTbmInvList();', sandbox);
+check("tbm invite checklist rows render", sandbox.document.querySelector("#tbmInvList").innerHTML.includes('data-tbm-uid="2"') && sandbox.document.querySelector("#tbmInvList").innerHTML.includes("송민석") && sandbox.document.querySelector("#tbmInvList").innerHTML.includes("검증직원"));
+vm.runInContext('TBM.inviteFilter.team = "기흥2팀"; paintTbmInvList();', sandbox);
+check("tbm invite team filter", sandbox.document.querySelector("#tbmInvList").innerHTML.includes("검증직원") && !sandbox.document.querySelector("#tbmInvList").innerHTML.includes("송민석"));
+vm.runInContext('TBM.inviteFilter.team = "all"; TBM.inviteFilter.q = "0417"; paintTbmInvList();', sandbox);
+check("tbm invite name/sabun search", sandbox.document.querySelector("#tbmInvList").innerHTML.includes("송민석") && !sandbox.document.querySelector("#tbmInvList").innerHTML.includes("검증직원"));
+vm.runInContext('TBM.inviteFilter.q = ""; TBM.inviteSel = { "2": true }; paintTbmInvList();', sandbox);
+check("tbm invite selected count text + selected row", vm.runInContext('tbmInvCountText()', sandbox) === "1명 선택" && sandbox.document.querySelector("#tbmInvList").innerHTML.includes("is-sel"));
+vm.runInContext('TBM.inviteFilter = { team: "all", shift: "all", q: "" }; TBM.inviteSel = {}; TBM.candidates = null; TBM.inviteFilter.shift = "교대-B";', sandbox);
+// 초대 대상자 필터 — 근무조
+vm.runInContext('TBM.candidates = { users: [ {id:2,loginId:"ms.song",sabun:"TSS-2019-0417",name:"송민석",team:"주간조",part:"",shift:"",position:"",role:"user",roleLabel:"일반"}, {id:6,loginId:"20261234",sabun:"20261234",name:"검증직원",team:"기흥2팀",part:"B2",shift:"교대-B",position:"",role:"user",roleLabel:"일반"} ], teams: ["기흥2팀","주간조"], shifts: ["교대-B"], total: 2 }; paintTbmInvList();', sandbox);
+check("tbm invite shift filter", sandbox.document.querySelector("#tbmInvList").innerHTML.includes("검증직원") && !sandbox.document.querySelector("#tbmInvList").innerHTML.includes("송민석"));
+vm.runInContext('TBM.inviteFilter = { team: "all", shift: "all", q: "" }; TBM.inviteSel = {}; TBM.candidates = null;', sandbox);
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/tbm/new"; render();', sandbox);
+check("tbm new blocked for staff", view.innerHTML.includes("관리자만 TBM을 개설할 수 있습니다"));
+vm.runInContext('AUTH.user.role = "superadmin"; TBM.loaded = false; TBM.items = []; TBM.pendingCount = 0; location.hash = "#/tbm"; render();', sandbox);
+check("tbm functions exist", vm.runInContext('typeof loadTbmList === "function" && typeof loadTbmDetail === "function" && typeof loadTbmCandidates === "function" && typeof onTbmCreate === "function" && typeof onTbmSign === "function" && typeof onTbmStatus === "function" && typeof initTbmPad === "function" && typeof clearTbmPad === "function" && typeof tbmPadDataUrl === "function" && typeof tbmPrintHtml === "function"', sandbox));
 
 console.log("\n--- interaction ---");
 for (const [n, ok, extra] of ix) console.log(`${ok ? " ok " : "FAIL"} ${n}${extra ? "  (" + extra + ")" : ""}`);

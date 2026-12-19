@@ -394,6 +394,21 @@ document.addEventListener("click", function (e) {
     }
     case "hoFilter": HANDOVERS.zone = el.dataset.zone || "all"; paintHandovers(); break;
     case "hoRetry": loadHandovers(true); break;
+    case "tbmRetry": loadTbmList(); break;
+    case "tbmDetailRetry": {
+      const h = parseHash().segs;
+      if (h[0] === "tbm" && h[1] === "p" && h[2]) loadTbmDetail(h[2]);
+      break;
+    }
+    case "tbmCandRetry": TBM.candidates = null; loadTbmCandidates(); break;
+    case "tbmPadClear": e.preventDefault(); clearTbmPad(); break;
+    case "tbmStatus": onTbmStatus(el.dataset.id, el.dataset.status); break;
+    case "tbmPickAll": {
+      tbmInvFiltered().forEach(u => { TBM.inviteSel[String(u.id)] = true; });
+      paintTbmInvList();
+      break;
+    }
+    case "tbmPickClear": TBM.inviteSel = {}; paintTbmInvList(); break;
     case "noticeReads": openNoticeReads(el.dataset.id); break;
     case "closeReads": closeNoticeReads(); break;
     case "ovActReset": {
@@ -490,6 +505,26 @@ document.addEventListener("submit", function (e) {
   if (t.id === "ovActForm") { e.preventDefault(); onActivitySearch(); return; }
   if (t.id === "handoverForm") { e.preventDefault(); onHandoverSubmit(); return; }
   if (t.id === "feedbackForm") { e.preventDefault(); onFeedbackSubmit(); return; }
+  if (t.id === "tbmForm") { e.preventDefault(); onTbmCreate(); return; }
+  if (t.id === "tbmSignForm") { e.preventDefault(); onTbmSign(); return; }
+});
+
+/* ---------- 모바일 TBM 개설 화면: 초대 대상자 체크 · 소속/근무조 필터 · 이름/사번 검색 ---------- */
+document.addEventListener("change", function (e) {
+  const t = e.target; if (!t) return;
+  if (t.matches && t.matches("[data-tbm-uid]")) {
+    const id = String(t.dataset.tbmUid);
+    if (t.checked) TBM.inviteSel[id] = true; else delete TBM.inviteSel[id];
+    const cnt = $("#tbmInvCount"); if (cnt) cnt.textContent = tbmInvCountText();
+    const row = t.closest ? t.closest(".tbm-inv-row") : null; if (row) row.classList.toggle("is-sel", !!t.checked);
+    return;
+  }
+  if (t.id === "tbmFTeam") { TBM.inviteFilter.team = t.value || "all"; paintTbmInvList(); return; }
+  if (t.id === "tbmFShift") { TBM.inviteFilter.shift = t.value || "all"; paintTbmInvList(); return; }
+});
+document.addEventListener("input", function (e) {
+  const t = e.target; if (!t) return;
+  if (t.id === "tbmFQ") { TBM.inviteFilter.q = t.value || ""; paintTbmInvList(); }
 });
 
 /* ---------- 키보드 ---------- */
@@ -902,8 +937,10 @@ function startWeather() {
 
 function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
 
-/* 홈 · 전체메뉴 공용 미니멀 아코디언 — 대분류 4개, 한 번에 하나만 열린다. */
+/* 홈 · 전체메뉴 공용 미니멀 아코디언 — 대분류 4개, 한 번에 하나만 열린다.
+   시안·데모 성격 메뉴는 soon:true → '준비중' 배지, 모바일 TBM 은 미서명 있을 때 '서명 대기 N건' 배지. */
 function menuGroups() {
+  const tbmBadge = TBM.pendingCount > 0 ? `서명 대기 ${TBM.pendingCount}건` : "";
   return [
     { k: "field", title: "현장 소통 · 점검", items: [
       { to: "#/live", t: "실시간 현장 톡" },
@@ -913,19 +950,19 @@ function menuGroups() {
       { to: "#/board", t: "공지 · 인수인계" }
     ] },
     { k: "duty", title: "근무 · 출입 관리", items: [
-      { to: "#/shift/table", t: "주간 근무표" },
-      { to: "#/shift", t: "근무 현황" },
-      { to: "#/gates", t: "게이트 상태" },
-      { to: "#/access", t: "출입 · 보안" }
+      { to: "#/shift/table", t: "주간 근무표", soon: true },
+      { to: "#/shift", t: "근무 현황", soon: true },
+      { to: "#/gates", t: "게이트 상태", soon: true },
+      { to: "#/access", t: "출입 · 보안", soon: true }
     ] },
     { k: "safety", title: "안전 · 교육 자료", items: [
-      { to: "#/safety", t: "안전자료실" },
-      { to: "#/tbm", t: "TBM 일지" },
-      { to: "#/reports", t: "보고서 · 통계" }
+      { to: "#/safety", t: "안전자료실", soon: true },
+      { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
+      { to: "#/reports", t: "보고서 · 통계", soon: true }
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
-      { to: "#/about", t: "HS2 사업팀 소개" },
-      { to: "#/about/org", t: "조직도" },
+      { to: "#/about", t: "HS2 사업팀 소개", soon: true },
+      { to: "#/about/org", t: "조직도", soon: true },
       { to: "#/me", t: "내 계정 · 설정" },
       ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
     ] }
@@ -951,7 +988,7 @@ function menuAccordionHtml() {
           <div class="acc-panel-in">
             <div class="acc-body">
               <ul class="acc-list">
-                ${g.items.map(it => `<li><a class="acc-link" href="${it.to}">${esc(it.t)}</a></li>`).join("")}
+                ${g.items.map(it => `<li><a class="acc-link" href="${it.to}"><span class="acc-link-t">${esc(it.t)}</span>${it.badge ? `<span class="acc-badge">${esc(it.badge)}</span>` : ""}${it.soon ? `<span class="acc-soon">준비중</span>` : ""}</a></li>`).join("")}
               </ul>
             </div>
           </div>
@@ -1603,29 +1640,576 @@ function pageGates() {
     </div>
   </div>`;
 }
-function pageTbm() {
-  const docs = safetyTbmDocs();
-  const n = nowParts();
-  const checks = [
-    "출입·검색대: 신분증 확인과 방문객 안내 동선을 다시 확인했습니다.",
-    "순찰: 야간 2인 1조, 순찰 단말기 충전 상태를 확인했습니다.",
-    "동절기: 현관·계단 결빙 구간과 미끄럼 방지 매트를 점검했습니다.",
-    "중량물: 18.9kg 이상 물품은 2인 이상 또는 보조 장비로 취급합니다.",
-    "비상대응: 소화기·AED 위치와 관제실(내선 7110) 연락 체계를 확인했습니다."
-  ];
-  return `<div class="page">
-    <div class="pagehead compact"><div class="grow"><div class="eyebrow">${icon("shieldc", "sm")}TBM · 안전교육</div>
-      <h2 class="ptitle">TBM · 교육</h2><p class="desc">${n.mo}월 ${n.d}일 (${n.w}) 오늘의 5분 TBM 브리핑과 안전보건 교육자료입니다.</p></div></div>
-    <div class="card tbm-card">
-      <div class="card-h">${icon("megaphone", "sm")}<h3>오늘의 TBM 5분 안전 브리핑</h3></div>
-      <div class="card-b"><ol class="tbm-list">${checks.map((c, i) => `<li><span class="tbm-no mono">${String(i + 1).padStart(2, "0")}</span><span>${esc(c)}</span></li>`).join("")}</ol></div>
-      <div class="card-f"><span>${esc(CFG.site)} · ${esc(CFG.group)}</span><span class="mono">${n.mo}/${n.d} ${n.hh}:${n.mm}</span></div>
+/* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서·소개)는
+// 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
+const SOON_ROUTES = ["shift", "gates", "access", "safety", "reports", "about"];
+function soonInfo(segs) {
+  const first = (segs && segs[0]) || "";
+  const second = (segs && segs[1]) || "";
+  if (!SOON_ROUTES.includes(first)) return null;
+  if (first === "shift") {
+    if (second === "table") return { key: "shift-table", label: "주간 근무표", group: "근무 · 출입 관리" };
+    if (second === "list" || second === "p") return { key: "shift", label: "근무 · 교대", group: "근무 · 출입 관리" };
+    return { key: "shift", label: "근무 현황", group: "근무 · 출입 관리" };
+  }
+  if (first === "gates") return { key: "gates", label: "게이트 상태", group: "근무 · 출입 관리" };
+  if (first === "access") return { key: "access", label: "출입 · 보안", group: "근무 · 출입 관리" };
+  if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
+  if (first === "reports") return { key: "reports", label: "보고서 · 통계", group: "안전 · 교육 자료" };
+  if (first === "about") {
+    if (second === "org") return { key: "about-org", label: "조직도", group: "사업팀 · 계정 관리" };
+    if (second === "member") return { key: "about-member", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
+    return { key: "about", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
+  }
+  return null;
+}
+function pageSoon(segs) {
+  const info = soonInfo(segs) || { label: "준비 중", group: "메뉴" };
+  return `<div class="page soon-page">
+    <div class="card soon-card" id="soonCard">
+      <div class="soon-ico" aria-hidden="true">🚧</div>
+      <div class="eyebrow soon-eyebrow">${icon("clock", "sm")}${esc(info.group)}</div>
+      <h2 class="ptitle">준비 중입니다</h2>
+      <p class="soon-desc"><b>${esc(info.label)}</b> 메뉴는 지금 준비하고 있습니다. 실제 운영 기능이 준비되면 이곳에서 바로 사용할 수 있습니다.</p>
+      <div class="soon-actions">
+        <a class="btn solid" href="#/" data-act="go" data-to="#/">${icon("home", "sm")}홈으로</a>
+        <a class="btn ghost" href="#/menu" data-act="go" data-to="#/menu">${icon("list", "sm")}전체메뉴</a>
+      </div>
     </div>
-    <div class="home-sec"><h3>안전보건 교육자료</h3><a class="sec-link" href="#/safety/list?cat=교육">전체 ${docs.length}건 ${icon("chev", "sm")}</a></div>
-    <div class="card"><div class="list">
-      ${docs.length ? docs.map(p => `<a class="li" href="#/safety/p/${p.id}"><span class="body"><span class="ttl">${esc(p.title)}</span><span class="sum">${esc(p.summary)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span></span></span>${icon("chev", "sm")}</a>`).join("") : `<div class="empty">${icon("book")}<b>교육 자료가 없습니다</b></div>`}
-    </div></div>
   </div>`;
+}
+
+/* ---------- 모바일 TBM (#/tbm) — 개설 · 초대 · 자필 서명 ---------- */
+function tbmTodayStr() {
+  const n = nowParts();
+  return `${n.y}-${String(n.mo).padStart(2, "0")}-${String(n.d).padStart(2, "0")}`;
+}
+function tbmDateLabel(d) {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return d || "";
+  return `${dateShort(d)} (${weekday(d)})`;
+}
+function tbmProgressHtml(p) {
+  const total = Number(p && p.total || 0), signed = Number(p && p.signed || 0);
+  const pct = total ? Math.round(signed / total * 100) : 0;
+  return `<div class="tbm-progress">
+    <div class="tbm-progress-top"><b>서명 ${signed} / ${total}명</b><span class="mono">${pct}%</span></div>
+    <div class="bar ok" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="tbm-progress-sub">${total - signed > 0 ? `미서명 ${total - signed}명` : (total ? "모두 서명 완료" : "초대된 대상자가 없습니다")}</div>
+  </div>`;
+}
+function tbmListLoadingHtml() {
+  return `<div class="card empty">${icon("clock")}<b>TBM 목록을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+}
+function tbmPendingBannerHtml() {
+  const pending = (TBM.items || []).filter(t => t.pending);
+  const n = pending.length || Number(TBM.pendingCount || 0);
+  if (!n) return "";
+  const firstId = pending.length ? pending[0].id : null;
+  return `<div class="card tbm-pending" role="status" id="tbmPendingBannerCard">
+    <span class="tbm-pending-ic" aria-hidden="true">✍️</span>
+    <div class="tbm-pending-txt"><b>서명 대기 ${n}건</b><span>아직 서명하지 않은 TBM이 있습니다. 내용을 확인하고 자필 서명을 완료해 주세요.</span></div>
+    ${firstId ? `<a class="btn solid sm" href="#/tbm/p/${firstId}" data-act="go" data-to="#/tbm/p/${firstId}">지금 서명</a>` : ""}
+  </div>`;
+}
+function tbmCardHtml(t) {
+  const st = t.status === "closed" ? badge("마감", "neutral") : badge("진행 중", "ok");
+  const mine = t.mySigned ? badge("서명 완료", "ok", true) : (t.canSign ? badge("서명 대기", "warn") : "");
+  const meta = `<span>${esc(tbmDateLabel(t.tbmDate))}</span><span>${esc(t.createdByName || "운영")}</span>`;
+  let foot = "";
+  if (t.inviteCount !== undefined) {
+    foot = tbmProgressHtml({ total: t.inviteCount, signed: t.signedCount });
+  } else if (t.mySigned) {
+    foot = `<div class="tbm-item-mine">${icon("checkc", "sm")}내 자필 서명 완료${t.mySignedLabel ? ` · ${esc(t.mySignedLabel)}` : ""}</div>`;
+  } else if (t.canSign) {
+    foot = `<div class="tbm-item-mine is-wait">${icon("clock", "sm")}서명 대기 — 눌러서 자필 서명하기</div>`;
+  } else if (t.status === "closed") {
+    foot = `<div class="tbm-item-mine is-off">${icon("lock", "sm")}마감됨 · 미서명</div>`;
+  }
+  return `<a class="card tbm-item${t.pending ? " is-pending" : ""}" href="#/tbm/p/${t.id}" data-act="go" data-to="#/tbm/p/${t.id}">
+    <div class="tbm-item-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}${mine}</div>
+    <b class="tbm-item-title">${esc(t.title)}</b>
+    <div class="tbm-item-meta">${meta}</div>
+    ${foot}
+  </a>`;
+}
+function tbmListHtml() {
+  if (TBM.err) return `<div class="card empty">${icon("alert")}<b>${esc(TBM.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="tbmRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
+  if (!TBM.loaded) return tbmListLoadingHtml();
+  if (!TBM.items.length) {
+    return isAdmin()
+      ? `<div class="card empty">${icon("hardhat")}<b>아직 개설된 TBM이 없습니다</b><span>새 TBM을 개설하고 근무자의 자필 서명을 받아 보세요.</span><div style="margin-top:12px"><a class="btn solid sm" href="#/tbm/new" data-act="go" data-to="#/tbm/new">${icon("plus", "sm")}새 TBM 개설</a></div></div>`
+      : `<div class="card empty">${icon("hardhat")}<b>초대된 TBM이 없습니다</b><span>관리자가 TBM을 개설해 초대하면 이곳에 표시됩니다.</span></div>`;
+  }
+  return `<div class="tbm-list">${TBM.items.map(tbmCardHtml).join("")}</div>`;
+}
+function pageTbm() {
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("hardhat", "sm")}안전 · 교육 · 모바일 TBM</div>
+        <h2 class="ptitle">모바일 TBM</h2>
+        <p class="desc">${isAdmin() ? "TBM 일지를 개설하고 초대한 근무자의 자필 서명을 한곳에서 취합합니다." : "초대된 TBM 내용을 확인하고 손가락으로 자필 서명해 주세요."}</p>
+      </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn solid sm" id="tbmNewLink" href="#/tbm/new" data-act="go" data-to="#/tbm/new">${icon("plus", "sm")}새 TBM 개설</a></div>` : ""}
+    </div>
+    <div id="tbmPendingBanner">${tbmPendingBannerHtml()}</div>
+    <div id="tbmList">${tbmListHtml()}</div>
+  </div>`;
+}
+async function loadTbmList() {
+  if (TBM.loading) return;
+  TBM.loading = true; TBM.err = "";
+  try {
+    const res = await api("/api/tbm");
+    TBM.items = res.items || [];
+    TBM.isAdmin = !!res.isAdmin;
+    TBM.pendingCount = Number(res.pendingCount || 0);
+    if (Array.isArray(res.zones) && res.zones.length) TBM.zones = res.zones;
+    TBM.loaded = true;
+  } catch (err) {
+    TBM.err = err.message || "TBM 목록을 불러오지 못했습니다.";
+    TBM.loaded = true;
+  } finally {
+    TBM.loading = false;
+    paintTbmList();
+  }
+}
+function paintTbmList() {
+  const list = $("#tbmList"), banner = $("#tbmPendingBanner");
+  if (list) list.innerHTML = tbmListHtml();
+  if (banner) banner.innerHTML = tbmPendingBannerHtml();
+}
+function tbmDetailLoadingHtml() {
+  return `<div class="card empty">${icon("clock")}<b>TBM을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+}
+function pageTbmDetail(id) {
+  return `<div class="page" id="tbmDetailPage">
+    <button class="backbtn" type="button" data-act="go" data-to="#/tbm">${icon("chev-l", "sm")}모바일 TBM</button>
+    <div id="tbmDetail">${tbmDetailLoadingHtml()}</div>
+    <div id="tbmPrintWrap" class="tbm-print-wrap" aria-hidden="true"></div>
+  </div>`;
+}
+function tbmDetailErrHtml() {
+  const forbidden = TBM.detailStatus === 403;
+  return `<div class="card empty">${icon(forbidden ? "lock" : "alert")}
+    <b>${esc(forbidden ? "초대된 근무자만 볼 수 있습니다" : (TBM.detailErr || "TBM을 불러오지 못했습니다."))}</b>
+    <span>${forbidden ? "관리자가 초대한 근무자만 TBM 내용을 확인하고 자필 서명할 수 있습니다." : "잠시 후 다시 시도해 주세요."}</span>
+    <div class="tbm-err-actions">
+      ${forbidden ? "" : `<button type="button" class="btn ghost sm" data-act="tbmDetailRetry">${icon("refresh", "sm")}다시 불러오기</button>`}
+      <a class="btn solid sm" href="#/tbm" data-act="go" data-to="#/tbm">${icon("list", "sm")}모바일 TBM</a>
+    </div>
+  </div>`;
+}
+function tbmHeadCardHtml(d) {
+  const t = d.tbm;
+  const st = t.closed ? badge("마감", "neutral") : badge("진행 중", "ok");
+  return `<div class="card tbm-head">
+    <div class="tbm-head-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}</div>
+    <h2 class="tbm-title">${esc(t.title)}</h2>
+    <div class="tbm-head-meta">
+      <span>${icon("cal", "sm")}${esc(tbmDateLabel(t.tbmDate))}</span>
+      <span>${icon("user", "sm")}${esc(t.createdByName || "운영")}</span>
+      <span>${icon("clock", "sm")}${esc(t.createdLabel || "")} 개설</span>
+    </div>
+  </div>`;
+}
+function tbmContentCardHtml(d) {
+  const t = d.tbm;
+  const block = (label, iconName, text) => `<div class="tbm-block">
+      <div class="tbm-block-h">${icon(iconName, "sm")}<b>${esc(label)}</b></div>
+      <p class="tbm-block-t">${esc(text || "")}</p>
+    </div>`;
+  return `<div class="card tbm-content">
+    ${block("작업·근무 내용", "walk", t.workContent)}
+    ${block("위험요인", "alert", t.hazards)}
+    ${block("안전대책", "shieldc", t.safetyMeasures)}
+  </div>`;
+}
+function tbmSignedCardHtml(i) {
+  const meta = [i.team, i.shift || i.part].filter(Boolean).join(" · ");
+  return `<figure class="tbm-sign-card">
+    <div class="tbm-sign-imgwrap">${i.signatureData ? `<img class="tbm-sign-img" src="${esc(i.signatureData)}" alt="${esc(i.name)} 자필 서명" loading="lazy" decoding="async">` : `<span class="tbm-sign-none">서명 이미지 없음</span>`}</div>
+    <figcaption>
+      <b>${esc(i.name)}</b>
+      <span class="tbm-sign-sub">${esc([i.sabun, meta].filter(Boolean).join(" · "))}</span>
+      <span class="tbm-sign-time mono">${icon("checkc", "sm")}${esc(i.signedLabel || "")} 서명</span>
+    </figcaption>
+  </figure>`;
+}
+function tbmAdminPanelHtml(d) {
+  const t = d.tbm;
+  const invites = d.invites || [];
+  const signed = invites.filter(i => i.signed);
+  const unsigned = invites.filter(i => !i.signed);
+  const p = d.progress || { total: invites.length, signed: signed.length, unsigned: unsigned.length, pct: 0 };
+  const csvHref = `/api/tbm/${encodeURIComponent(t.id)}/export.csv`;
+  return `<div class="card tbm-admin" id="tbmAdminPanel">
+    <div class="card-h">${icon("chart", "sm")}<h3>서명 현황</h3><span class="more">${badge(t.closed ? "마감" : "진행 중", t.closed ? "neutral" : "ok", true)}</span></div>
+    <div class="card-b">
+      ${tbmProgressHtml(p)}
+      <div class="tbm-admin-actions">
+        <button class="btn ghost sm" type="button" data-act="print" id="tbmPrintBtn">🖨️ 서명부 인쇄 / PDF 저장</button>
+        <a class="btn ghost sm" id="tbmCsvLink" href="${csvHref}" download>↓ 엑셀(CSV) 받기</a>
+        <button class="btn ${t.closed ? "solid" : "ghost"} sm" type="button" data-act="tbmStatus" data-id="${t.id}" data-status="${t.closed ? "open" : "closed"}" id="tbmStatusBtn">${t.closed ? "다시 열기" : "마감하기"}</button>
+      </div>
+    </div>
+    <div class="card-h tbm-subh">${icon("checkc", "sm")}<h3>자필 서명부</h3><span class="more">서명 ${signed.length}명</span></div>
+    <div class="card-b">
+      ${signed.length ? `<div class="tbm-sign-grid" id="tbmSignGrid">${signed.map(tbmSignedCardHtml).join("")}</div>` : `<div class="tbm-none">${icon("clock", "sm")}아직 자필 서명한 근무자가 없습니다.</div>`}
+    </div>
+    <div class="card-h tbm-subh">${icon("alert", "sm")}<h3>미서명자</h3><span class="more">${unsigned.length}명</span></div>
+    <div class="card-b">
+      ${unsigned.length ? `<div class="tbm-unsigned" id="tbmUnsigned">${unsigned.map(i => `<div class="tbm-u-row"><span class="tbm-u-av" aria-hidden="true">${esc((i.name || "?").slice(0, 1))}</span><span class="tbm-u-who"><b>${esc(i.name)}</b><span>${esc([i.sabun, i.team, i.shift || i.part].filter(Boolean).join(" · "))}</span></span><span class="badge warn plain">미서명</span></div>`).join("")}</div>` : `<div class="tbm-none is-ok">${icon("checkc", "sm")}모든 초대자가 서명을 완료했습니다.</div>`}
+    </div>
+  </div>`;
+}
+function tbmSignPadHtml(id) {
+  return `<div class="card tbm-pad-card" id="tbmSignCard">
+    <div class="card-h">${icon("file", "sm")}<h3>내 자필 서명</h3><span class="more">${badge("서명 대기", "warn", true)}</span></div>
+    <div class="card-b">
+      <p class="tbm-pad-lead">아래 서명 칸에 손가락으로 이름을 써 주세요. 내용을 확인했으면 <b>✍️ 자필 서명 완료</b>를 눌러 주세요.</p>
+      <div class="tbm-pad-wrap">
+        <canvas id="tbmPad" class="tbm-pad" width="720" height="320" aria-label="자필 서명 패드"></canvas>
+        <span class="tbm-pad-line" aria-hidden="true"></span>
+        <span class="tbm-pad-ph" aria-hidden="true">여기에 서명</span>
+      </div>
+      <div class="form-msg" id="tbmSignMsg" role="alert"></div>
+      <div class="form-actions">
+        <button class="btn ghost sm" type="button" data-act="tbmPadClear" id="tbmPadClear">${icon("refresh", "sm")}지우기</button>
+        <button class="btn solid" type="submit" form="tbmSignForm" id="tbmSignBtn">✍️ 자필 서명 완료</button>
+      </div>
+      <form id="tbmSignForm" hidden></form>
+    </div>
+  </div>`;
+}
+function tbmSignedDoneHtml(inv) {
+  return `<div class="card tbm-done-card" id="tbmSignedCard">
+    <div class="card-h">${icon("checkc", "sm")}<h3>자필 서명 완료</h3><span class="more">${badge("제출됨", "ok", true)}</span></div>
+    <div class="card-b">
+      <div class="tbm-done-imgwrap">${inv && inv.signatureData ? `<img class="tbm-done-img" src="${esc(inv.signatureData)}" alt="내 자필 서명" decoding="async">` : `<span class="tbm-sign-none">서명 이미지 없음</span>`}</div>
+      <p class="tbm-done-t">${icon("checkc", "sm")}<span><b>${esc((inv && inv.signedLabel) || "")}</b>에 자필 서명을 제출했습니다. 수정이 필요하면 관리자에게 문의해 주세요.</span></p>
+    </div>
+  </div>`;
+}
+function tbmClosedNoteHtml() {
+  return `<div class="card tbm-closed-note">${icon("lock")}<b>마감된 TBM입니다</b><span>서명 기간이 끝나 더 이상 서명할 수 없습니다. 관리자에게 문의해 주세요.</span></div>`;
+}
+function tbmDetailHtml() {
+  if (TBM.detailErr) return tbmDetailErrHtml();
+  const d = TBM.detail;
+  if (!d || !d.tbm) return tbmDetailLoadingHtml();
+  const admin = !!d.isAdmin;
+  const mine = admin ? d.myInvite : d.invite;
+  let signSection = "";
+  if (d.canSign) signSection = tbmSignPadHtml(d.tbm.id);
+  else if (mine && mine.signed) signSection = tbmSignedDoneHtml(mine);
+  else if (mine && !mine.signed && d.tbm.closed) signSection = tbmClosedNoteHtml();
+  return `${tbmHeadCardHtml(d)}
+    ${admin ? tbmAdminPanelHtml(d) : ""}
+    ${tbmContentCardHtml(d)}
+    ${signSection}`;
+}
+function tbmPrintHtml(d) {
+  if (!d || !d.tbm || !d.isAdmin) return "";
+  const t = d.tbm;
+  const invites = d.invites || [];
+  const signed = invites.filter(i => i.signed).length;
+  const escT = s => esc(s).replace(/\n/g, "<br>");
+  const rows = invites.map((i, idx) => `<tr>
+      <td class="tb-c">${idx + 1}</td>
+      <td><b>${esc(i.name)}</b></td>
+      <td class="mono">${esc(i.sabun)}</td>
+      <td>${esc([i.team, i.shift || i.part].filter(Boolean).join(" / "))}</td>
+      <td class="tb-sign">${i.signed && i.signatureData ? `<img src="${esc(i.signatureData)}" alt="${esc(i.name)} 서명" class="tbm-print-sign">` : `<span class="tbm-print-nosign">미서명</span>`}</td>
+      <td class="mono tb-c">${i.signed ? esc(i.signedLabel || "") : "—"}</td>
+    </tr>`).join("");
+  return `<div class="tbm-print">
+    <h1 class="tbm-print-title">모바일 TBM 서명부</h1>
+    <table class="tbm-print-meta">
+      <tbody>
+        <tr><th>제목</th><td colspan="3">${esc(t.title)}</td></tr>
+        <tr><th>일자</th><td>${esc(tbmDateLabel(t.tbmDate))}</td><th>구역</th><td>${esc(t.zone)}</td></tr>
+        <tr><th>개설자</th><td>${esc(t.createdByName || "")}</td><th>서명 현황</th><td>서명 ${signed} / ${invites.length}명 · ${t.closed ? "마감" : "진행 중"}</td></tr>
+      </tbody>
+    </table>
+    <div class="tbm-print-block"><h2>작업·근무 내용</h2><p>${escT(t.workContent)}</p></div>
+    <div class="tbm-print-block"><h2>위험요인</h2><p>${escT(t.hazards)}</p></div>
+    <div class="tbm-print-block"><h2>안전대책</h2><p>${escT(t.safetyMeasures)}</p></div>
+    <h2 class="tbm-print-h2">참석·자필 서명</h2>
+    <table class="tbm-print-table">
+      <thead><tr><th>번호</th><th>성명</th><th>사번</th><th>소속 / 근무조</th><th>자필 서명</th><th>서명시각</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6" class="tb-c">초대된 대상자가 없습니다.</td></tr>`}</tbody>
+    </table>
+    <p class="tbm-print-foot">휴먼TSS · HS2 사업팀 — 모바일 TBM 자필 서명부</p>
+  </div>`;
+}
+function paintTbmDetail() {
+  const box = $("#tbmDetail");
+  if (!box) return;
+  box.innerHTML = tbmDetailHtml();
+  const pw = $("#tbmPrintWrap");
+  if (pw) pw.innerHTML = (TBM.detail && TBM.detail.isAdmin) ? tbmPrintHtml(TBM.detail) : "";
+  if ($("#tbmPad") && TBM.detail && TBM.detail.canSign) initTbmPad();
+}
+async function loadTbmDetail(id) {
+  TBM.detailId = String(id);
+  TBM.detailLoading = true; TBM.detailErr = ""; TBM.detailStatus = 0; TBM.detail = null;
+  const box = $("#tbmDetail"); if (box) box.innerHTML = tbmDetailLoadingHtml();
+  try {
+    const res = await api(`/api/tbm/${encodeURIComponent(id)}`);
+    if (TBM.detailId !== String(id)) return;
+    TBM.detail = res;
+  } catch (err) {
+    if (TBM.detailId !== String(id)) return;
+    TBM.detailErr = err.message || "TBM을 불러오지 못했습니다.";
+    TBM.detailStatus = err.status || 0;
+  } finally {
+    if (TBM.detailId === String(id)) { TBM.detailLoading = false; paintTbmDetail(); }
+  }
+}
+/* 자필 서명 패드 — canvas 2D. 터치(touch-action:none)와 마우스(pointer 이벤트) 모두 지원, 고해상도 DPI 대응. */
+function initTbmPad() {
+  const cv = $("#tbmPad");
+  if (!cv || typeof cv.getContext !== "function") return;
+  const pad = TBM.pad;
+  pad.canvas = cv; pad.hasInk = false; pad.drawing = false; pad.lastX = 0; pad.lastY = 0;
+  const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 360 };
+  const cssW = Math.max(200, Math.round(rect.width || 360));
+  const cssH = Math.round(cssW * 160 / 360);
+  const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  if (cv.style) cv.style.height = cssH + "px";
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 2.8; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0c1626";
+  pad.ctx = ctx; pad.cssW = cssW; pad.cssH = cssH;
+  const posOf = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const markInk = () => { pad.hasInk = true; const ph = $("#tbmSignCard .tbm-pad-ph"); if (ph) ph.classList.add("off"); const msg = $("#tbmSignMsg"); if (msg) msg.classList.remove("on"); };
+  const down = e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.preventDefault) e.preventDefault();
+    pad.drawing = true;
+    try { if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+    const p = posOf(e); pad.lastX = p.x; pad.lastY = p.y;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.01, p.y + 0.01); ctx.stroke();
+    markInk();
+  };
+  const move = e => {
+    if (!pad.drawing) return;
+    if (e.preventDefault) e.preventDefault();
+    const p = posOf(e);
+    ctx.beginPath(); ctx.moveTo(pad.lastX, pad.lastY); ctx.lineTo(p.x, p.y); ctx.stroke();
+    pad.lastX = p.x; pad.lastY = p.y; markInk();
+  };
+  const up = () => { pad.drawing = false; };
+  cv.addEventListener("pointerdown", down);
+  cv.addEventListener("pointermove", move);
+  cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointercancel", up);
+  cv.addEventListener("pointerleave", up);
+}
+function clearTbmPad() {
+  const pad = TBM.pad;
+  if (pad.ctx && pad.canvas) pad.ctx.clearRect(0, 0, pad.cssW, pad.cssH);
+  pad.hasInk = false; pad.drawing = false;
+  const ph = $("#tbmSignCard .tbm-pad-ph"); if (ph) ph.classList.remove("off");
+  const msg = $("#tbmSignMsg"); if (msg) msg.classList.remove("on");
+}
+// 서명 캔버스 → 360×160 흰 배경 PNG DataURL (서버 200KB 제한 안의 콤팩트 크기)
+function tbmPadDataUrl() {
+  const pad = TBM.pad, cv = pad.canvas;
+  if (!cv || !pad.hasInk) return "";
+  const out = document.createElement("canvas");
+  out.width = 360; out.height = 160;
+  const ctx = out.getContext("2d");
+  if (!ctx) return "";
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 360, 160);
+  ctx.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, 360, 160);
+  return out.toDataURL("image/png");
+}
+async function onTbmSign() {
+  const d = TBM.detail;
+  if (!d || !d.tbm) return;
+  const msg = $("#tbmSignMsg"), btn = $("#tbmSignBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!TBM.pad.hasInk) return showErr("서명 칸에 손가락으로 먼저 서명해 주세요.");
+  const dataUrl = tbmPadDataUrl();
+  if (!dataUrl) return showErr("서명을 인식하지 못했습니다. 다시 서명해 주세요.");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = "서명 제출 중…"; }
+  try {
+    await api(`/api/tbm/${encodeURIComponent(d.tbm.id)}/sign`, { method: "POST", body: { signatureData: dataUrl } });
+    toast("자필 서명을 제출했습니다", "check");
+    await loadTbmDetail(d.tbm.id);
+    refreshBootstrap().catch(() => {});
+  } catch (err) {
+    showErr(err.message || "서명을 제출하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.innerHTML = "✍️ 자필 서명 완료"; }
+  }
+}
+async function onTbmStatus(id, status) {
+  if (!id || !status) return;
+  const btn = $("#tbmStatusBtn"); if (btn) btn.disabled = true;
+  try {
+    await api(`/api/tbm/${encodeURIComponent(id)}/status`, { method: "PATCH", body: { status } });
+    toast(status === "closed" ? "TBM을 마감했습니다" : "TBM을 다시 열었습니다", "check");
+    await loadTbmDetail(id);
+    if (TBM.loaded) loadTbmList();
+  } catch (err) {
+    toast(err.message || "상태를 바꾸지 못했습니다.", "alert");
+    if (btn) btn.disabled = false;
+  }
+}
+/* ---------- TBM 개설 (관리자) ---------- */
+function pageTbmNew() {
+  return `<div class="page">
+    <button class="backbtn" type="button" data-act="go" data-to="#/tbm">${icon("chev-l", "sm")}모바일 TBM</button>
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("hardhat", "sm")}모바일 TBM · 새 개설</div>
+        <h2 class="ptitle">새 TBM 개설</h2>
+        <p class="desc">작업 전 안전점검 내용을 적고, 자필 서명을 받을 근무자를 선택해 주세요.</p>
+      </div>
+    </div>
+    <form class="card form-card" id="tbmForm" autocomplete="off" novalidate>
+      <div class="fld"><label for="tbmTitle">제목</label>
+        <input class="input" id="tbmTitle" maxlength="200" placeholder="예: 12/19 검색대 근무 전 안전점검 TBM"></div>
+      <div class="fld-row">
+        <div class="fld"><label for="tbmDate">날짜</label>
+          <input class="input" id="tbmDate" type="date" value="${tbmTodayStr()}"></div>
+        <div class="fld"><label for="tbmZone">구역</label>
+          <select class="select" id="tbmZone">${TBM.zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+      </div>
+      <div class="fld"><label for="tbmWork">작업·근무 내용</label>
+        <textarea class="input" id="tbmWork" rows="2" maxlength="1000" placeholder="예: 정문·검색대 출입통제, 방문객 안내, 정기 순찰"></textarea></div>
+      <div class="fld"><label for="tbmHazards">위험요인</label>
+        <textarea class="input" id="tbmHazards" rows="2" maxlength="1000" placeholder="예: 출입 차량과 보행자 동선 겹침 · 계단 결빙 · 야간 시야 불량"></textarea></div>
+      <div class="fld"><label for="tbmMeasures">안전대책</label>
+        <textarea class="input" id="tbmMeasures" rows="2" maxlength="1000" placeholder="예: 유도선 안쪽 보행, 2인 1조 순찰, 미끄럼 방지 매트 확인"></textarea></div>
+      <fieldset class="tbm-invite-box">
+        <legend>초대 대상자 <span class="tbm-inv-count" id="tbmInvCount">${tbmInvCountText()}</span></legend>
+        <div class="tbm-inv-tools">
+          <select class="select tbm-inv-sel" id="tbmFTeam" aria-label="소속 필터">${tbmFilterOptionsHtml("team")}</select>
+          <select class="select tbm-inv-sel" id="tbmFShift" aria-label="근무조 필터">${tbmFilterOptionsHtml("shift")}</select>
+          <input class="input tbm-inv-q" id="tbmFQ" type="search" placeholder="이름 · 사번 검색" aria-label="이름·사번 검색" value="${esc(TBM.inviteFilter.q || "")}">
+        </div>
+        <div class="tbm-inv-actions">
+          <button type="button" class="btn ghost sm" data-act="tbmPickAll" id="tbmPickAllBtn">전체 선택</button>
+          <button type="button" class="btn ghost sm" data-act="tbmPickClear" id="tbmPickClearBtn">전체 해제</button>
+        </div>
+        <div class="tbm-inv-list" id="tbmInvList" role="group" aria-label="초대 대상자 선택">${tbmInvListHtml()}</div>
+      </fieldset>
+      <div class="form-msg" id="tbmMsg" role="alert"></div>
+      <div class="form-actions">
+        <span class="f-hint">초대된 근무자만 이 TBM을 보고 자필 서명할 수 있습니다</span>
+        <button class="btn solid" id="tbmSubmit" type="submit">${icon("check", "sm")}TBM 개설</button>
+      </div>
+    </form>
+  </div>`;
+}
+function tbmFilterOptionsHtml(kind) {
+  const c = TBM.candidates;
+  const cur = TBM.inviteFilter[kind] || "all";
+  if (kind === "team") {
+    const teams = (c && c.teams) || [];
+    return `<option value="all">소속 전체</option>` + teams.map(t => `<option value="${esc(t)}"${cur === t ? " selected" : ""}>${esc(t)}</option>`).join("");
+  }
+  const shifts = (c && c.shifts) || [];
+  return `<option value="all">근무조 전체</option>` + shifts.map(t => `<option value="${esc(t)}"${cur === t ? " selected" : ""}>${esc(t)}</option>`).join("");
+}
+function tbmInvSelectedCount() { return Object.keys(TBM.inviteSel || {}).filter(k => TBM.inviteSel[k]).length; }
+function tbmInvCountText() { return `${tbmInvSelectedCount()}명 선택`; }
+function tbmInvFiltered() {
+  const users = (TBM.candidates && TBM.candidates.users) || [];
+  const f = TBM.inviteFilter || {};
+  const q = String(f.q || "").trim().toLowerCase();
+  return users.filter(u => {
+    if (f.team && f.team !== "all" && (u.team || "") !== f.team) return false;
+    if (f.shift && f.shift !== "all" && ((u.shift || u.part || "")) !== f.shift) return false;
+    if (q && !(`${u.name} ${u.sabun} ${u.loginId} ${u.team} ${u.shift || ""}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function tbmInvRowHtml(u) {
+  const sel = !!TBM.inviteSel[String(u.id)];
+  const meta = [u.sabun, u.team, u.shift || u.part].filter(Boolean).join(" · ");
+  return `<label class="tbm-inv-row${sel ? " is-sel" : ""}">
+    <input type="checkbox" class="tbm-inv-check" data-tbm-uid="${u.id}" ${sel ? "checked" : ""}>
+    <span class="tbm-inv-av" aria-hidden="true">${esc((u.name || "?").slice(0, 1))}</span>
+    <span class="tbm-inv-who"><b>${esc(u.name)}</b><span>${esc(meta)}</span></span>
+    ${u.role !== "user" ? `<span class="badge neutral plain">${esc(u.roleLabel || u.role)}</span>` : ""}
+  </label>`;
+}
+function tbmInvListHtml() {
+  if (TBM.candidatesErr) {
+    return `<div class="tbm-inv-state">${icon("alert", "sm")}<span>${esc(TBM.candidatesErr)}</span><button type="button" class="btn ghost sm" data-act="tbmCandRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  }
+  if (!TBM.candidates) return `<div class="tbm-inv-state">${icon("clock", "sm")}<span>${TBM.candidatesLoading ? "초대 대상자를 불러오는 중입니다…" : "초대 대상자를 불러오지 못했습니다."}</span></div>`;
+  const rows = tbmInvFiltered();
+  if (!rows.length) return `<div class="tbm-inv-state">${icon("search", "sm")}<span>조건에 맞는 근무자가 없습니다. 필터나 검색어를 바꿔 보세요.</span></div>`;
+  return rows.map(tbmInvRowHtml).join("");
+}
+function paintTbmInvList() {
+  const list = $("#tbmInvList"); if (list) list.innerHTML = tbmInvListHtml();
+  const cnt = $("#tbmInvCount"); if (cnt) cnt.textContent = tbmInvCountText();
+}
+async function loadTbmCandidates() {
+  if (TBM.candidates && !TBM.candidatesErr) { paintTbmInvList(); return; }
+  TBM.candidatesLoading = true; TBM.candidatesErr = "";
+  paintTbmInvList();
+  try {
+    const res = await api("/api/tbm/invitees");
+    TBM.candidates = { users: res.users || [], teams: res.teams || [], shifts: res.shifts || [], total: res.total || 0 };
+  } catch (err) {
+    TBM.candidatesErr = err.message || "초대 대상자를 불러오지 못했습니다.";
+  } finally {
+    TBM.candidatesLoading = false;
+    const teamSel = $("#tbmFTeam"), shiftSel = $("#tbmFShift");
+    if (teamSel) teamSel.innerHTML = tbmFilterOptionsHtml("team");
+    if (shiftSel) shiftSel.innerHTML = tbmFilterOptionsHtml("shift");
+    paintTbmInvList();
+  }
+}
+function tbmFormErr(msg) {
+  const el = $("#tbmMsg"); if (el) { el.textContent = msg; el.classList.add("on"); }
+  toast(msg, "alert");
+}
+async function onTbmCreate() {
+  if (TBM.creating) return;
+  const val = id => (($("#" + id) && $("#" + id).value) || "").trim();
+  const msg = $("#tbmMsg"); if (msg) msg.classList.remove("on");
+  const payload = {
+    title: val("tbmTitle"), tbmDate: val("tbmDate"), zone: val("tbmZone"),
+    workContent: val("tbmWork"), hazards: val("tbmHazards"), safetyMeasures: val("tbmMeasures"),
+    inviteUserIds: Object.keys(TBM.inviteSel || {}).filter(k => TBM.inviteSel[k]).map(Number)
+  };
+  if (!payload.title) return tbmFormErr("TBM 제목을 입력해 주세요.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.tbmDate)) return tbmFormErr("날짜를 선택해 주세요.");
+  if (!payload.workContent) return tbmFormErr("작업·근무 내용을 입력해 주세요.");
+  if (!payload.hazards) return tbmFormErr("위험요인을 입력해 주세요.");
+  if (!payload.safetyMeasures) return tbmFormErr("안전대책을 입력해 주세요.");
+  if (!payload.inviteUserIds.length) return tbmFormErr("초대 대상자를 한 명 이상 선택해 주세요.");
+  const btn = $("#tbmSubmit");
+  TBM.creating = true;
+  if (btn) { btn.disabled = true; btn.textContent = "개설 중…"; }
+  try {
+    const res = await api("/api/tbm", { method: "POST", body: payload });
+    TBM.inviteSel = {}; TBM.inviteFilter = { team: "all", shift: "all", q: "" };
+    TBM.detail = res; TBM.detailId = String(res.tbm.id); TBM.detailErr = "";
+    TBM.loaded = false;
+    toast("TBM을 개설했습니다. 초대한 근무자에게 서명 대기가 표시됩니다", "check");
+    go(`#/tbm/p/${res.tbm.id}`);
+    refreshBootstrap().catch(() => {});
+  } catch (err) {
+    tbmFormErr(err.message || "TBM을 개설하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}TBM 개설`; }
+  } finally {
+    TBM.creating = false;
+    if (btn && btn.disabled) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}TBM 개설`; }
+  }
 }
 function mailCardHtml() {
   const configured = MAIL.configured;
@@ -2017,7 +2601,7 @@ const OV_ACT = { q: "", cat: "all", from: "", to: "", items: [], total: 0, limit
 const OV_CATS = [
   { key: "all", label: "전체" }, { key: "auth", label: "로그인" }, { key: "patrol", label: "순회점검" },
   { key: "issue", label: "이슈" }, { key: "live", label: "실시간 톡" }, { key: "post", label: "공지·게시글" },
-  { key: "handover", label: "인수인계" }, { key: "feedback", label: "건의함" }, { key: "admin", label: "계정·설정" }
+  { key: "handover", label: "인수인계" }, { key: "feedback", label: "건의함" }, { key: "tbm", label: "모바일 TBM" }, { key: "admin", label: "계정·설정" }
 ];
 const ovNum = n => Number(n || 0).toLocaleString("ko-KR");
 
@@ -2455,23 +3039,20 @@ function titleFor(segs) {
   if (first === "handover") return "교대 인수인계 · 휴먼TSS 시설·안전 포털";
   if (first === "menu") return "전체메뉴 · 휴먼TSS 시설·안전 포털";
   if (first === "board") return "공지·인수인계 · 휴먼TSS 시설·안전 포털";
-  if (first === "gates") return "게이트 현황 · 휴먼TSS 시설·안전 포털";
   if (first === "me") return "내 계정·설정 · 휴먼TSS 시설·안전 포털";
-  if (first === "tbm") return "TBM·교육 · 휴먼TSS 시설·안전 포털";
+  if (first === "tbm") {
+    if (segs[1] === "new") return "새 TBM 개설 · 휴먼TSS 시설·안전 포털";
+    if (segs[1] === "p") return "TBM 상세 · 휴먼TSS 시설·안전 포털";
+    return "모바일 TBM · 휴먼TSS 시설·안전 포털";
+  }
   if (first === "admin") return (segs[1] === "overview" ? "운영 현황·활동 이력" : "계정·직원 관리") + " · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
-  if (first === "about") {
-    if (segs[1] === "member" && mem(segs[2])) return mem(segs[2]).name + " · 그룹소개";
-    if (segs[1] === "org") return "조직·교대 체계 · 그룹소개";
-    return "그룹소개 · 시설보안 그룹 포털";
-  }
-  const k = first === "reports" ? "report" : first;
-  if (KIND[k]) {
+  if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
+  if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
-    if (segs[1] === "list") return KIND[k].label + " 목록";
-    if (segs[1] === "table") return "주간 근무표";
-    return KIND[k].label + " · 시설보안 그룹 포털";
+    if (segs[1] === "list") return KIND[first].label + " 목록";
+    return KIND[first].label + " · 시설보안 그룹 포털";
   }
   return "시설보안 그룹 포털";
 }
@@ -2483,6 +3064,11 @@ function hydrate(segs) {
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
   if (first === "handover") loadHandovers(true);
+  if (first === "tbm") {
+    if (segs[1] === "new") { if (isAdmin()) loadTbmCandidates(); }
+    else if (segs[1] === "p" && segs[2]) loadTbmDetail(segs[2]);
+    else loadTbmList();
+  }
   if ((first === "patrol" || first === "issues") && !MAIL.loaded) {
     loadMailStatus().then(() => {
       const { segs: s2 } = parseHash();
@@ -2495,8 +3081,8 @@ function hydrate(segs) {
     if (s2[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
   }).catch(() => {});
 
-  const kind = first === "reports" ? "report" : first;
-  if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);
+  const kind = first;
+  if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs)) hydrateList(kind);
   // 공지 상세를 열면 자동으로 읽음 기록(POST /api/notices/:id/read)
   if (kind === "notice" && segs[1] === "p" && segs[2]) markNoticeRead(segs[2]);
 
@@ -2513,13 +3099,6 @@ function hydrate(segs) {
       const s2 = parseHash().segs;
       if (s2[0] === "admin" && s2[1] === "overview" && !isAdmin() && location.hash !== "#/") location.hash = "#/";
     }, 1500);
-  }
-
-  if (first === "shift" && segs[1] === "table" && !SHIFT_CACHE[shiftWeek]) {
-    ensureShift(shiftWeek).then(() => {
-      const { segs: s2 } = parseHash();
-      if (s2[0] === "shift" && s2[1] === "table") { const v = $("#view"); if (v) v.innerHTML = pageShiftTable(); }
-    }).catch(err => toast(err.message || "근무표를 불러오지 못했습니다.", "alert"));
   }
 
   if (first === "search") {

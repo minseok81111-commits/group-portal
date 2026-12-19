@@ -183,6 +183,64 @@ function startServer(env, logFile) {
     else bad('2-5', `PG 새 기능 이상: nr=${nr.status}/${JSON.stringify(nrJ)} reads=${JSON.stringify({ r: nrReads.readCount, u: nrReads.unreadCount })} ho=${ho.status}/${hoId} ack=${ack && ack.status}/${ackJ.handover && ackJ.handover.acked} fb=${fb.status}/${fbId} patch=${fbPatch && fbPatch.status}/${fbPatchJ.feedback && fbPatchJ.feedback.status} bk=${bkRes.status}/${JSON.stringify(c)}`);
   }
 
+  // 2-6 모바일 TBM — PostgreSQL 모드에서 개설·초대·자필 서명·중복/비초대 403·마감 400 TBM_CLOSED·CSV BOM·백업
+  {
+    const loginAs = async (id, pw) => {
+      const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pw, keep: false }) });
+      return (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    };
+    const ca = await loginAs('kim.dh', 'Tss-admin-2026!');
+    const cs = await loginAs('ms.song', 'Tss-user-2026!');
+    const cu = await loginAs('test.pc', 'Tss-pc-2026!');
+    const cp = await loginAs('test.phone', 'Tss-phone-2026!');
+    const meSong = await (await fetch(BASE + '/api/me', { headers: { Cookie: cs } })).json();
+    const mePhone = await (await fetch(BASE + '/api/me', { headers: { Cookie: cp } })).json();
+    const songId = meSong.user && meSong.user.id, phoneId = mePhone.user && mePhone.user.id;
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const post = (url, cookie, body) => fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body || {}) });
+    const signReq = cookie => post('/api/tbm/' + tid + '/sign', cookie, { signatureData: png });
+    const createRes = await post('/api/tbm', ca, {
+      title: '[PG검증] 검색대 근무 전 모바일 TBM', tbmDate: '2026-12-19', zone: '검색대',
+      workContent: '정문·검색대 출입통제', hazards: '출입 차량과 보행자 동선 겹침', safetyMeasures: '유도선 안쪽 보행',
+      inviteUserIds: [songId, phoneId]
+    });
+    const createJ = await createRes.json().catch(() => ({}));
+    const tid = createJ.tbm && createJ.tbm.id;
+    const detailAdmin = await (await fetch(BASE + '/api/tbm/' + tid, { headers: { Cookie: ca } })).json().catch(() => ({}));
+    const detailOther = await fetch(BASE + '/api/tbm/' + tid, { headers: { Cookie: cu } });
+    const signRes = await signReq(cs);
+    const signJ = await signRes.json().catch(() => ({}));
+    const signDup = await signReq(cs);
+    const signDupJ = await signDup.json().catch(() => ({}));
+    const signOther = await signReq(cu);
+    const listSong = await (await fetch(BASE + '/api/tbm', { headers: { Cookie: cs } })).json().catch(() => ({}));
+    const listPhone = await (await fetch(BASE + '/api/tbm', { headers: { Cookie: cp } })).json().catch(() => ({}));
+    const closeRes = await fetch(BASE + '/api/tbm/' + tid + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: ca }, body: JSON.stringify({ status: 'closed' }) });
+    const signClosed = await signReq(cp);
+    const signClosedJ = await signClosed.json().catch(() => ({}));
+    const reopenRes = await fetch(BASE + '/api/tbm/' + tid + '/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: ca }, body: JSON.stringify({ status: 'open' }) });
+    const csvRes = await fetch(BASE + '/api/tbm/' + tid + '/export.csv', { headers: { Cookie: ca } });
+    const csvBuf = Buffer.from(await csvRes.arrayBuffer());
+    const csvText = csvBuf.toString('utf8');
+    const csvBom = csvBuf[0] === 0xef && csvBuf[1] === 0xbb && csvBuf[2] === 0xbf;
+    const bkRes2 = await fetch(BASE + '/api/admin/backup.json', { headers: { Cookie: ca } });
+    const bk2 = await bkRes2.json().catch(() => ({}));
+    const bc = (bk2.meta && bk2.meta.counts) || {};
+    const bkSig = (bk2.tbmInvites || []).some(i => (i.signatureData || '').startsWith('data:image/png;base64,'));
+    const bkHas = (bk2.tbmSessions || []).some(s => Number(s.id) === Number(tid));
+    const p0 = (detailAdmin.progress && detailAdmin.progress.total === 2 && detailAdmin.progress.signed === 0);
+    const okAll = createRes.status === 201 && !!tid && p0 && (detailAdmin.invites || []).length === 2
+      && detailOther.status === 403 && signRes.status === 201 && signJ.invite && signJ.invite.signed === true
+      && signDup.status === 400 && signDupJ.code === 'ALREADY_SIGNED' && signOther.status === 403
+      && listSong.pendingCount === 0 && (listSong.items || []).some(i => i.id === tid && i.mySigned === true)
+      && listPhone.pendingCount >= 1 && (listPhone.items || []).some(i => i.id === tid && i.canSign === true)
+      && closeRes.status === 200 && signClosed.status === 400 && signClosedJ.code === 'TBM_CLOSED' && reopenRes.status === 200
+      && csvRes.status === 200 && csvBom && csvText.includes('서명 완료') && csvText.includes('미서명') && csvText.includes('TBM제목')
+      && bkRes2.status === 200 && bc.tbmSessions >= 1 && bc.tbmInvites >= 2 && bkHas && bkSig;
+    if (okAll) ok('2-6', `PG 모바일 TBM: 개설 id=${tid} 초대 2명 · 자필 서명 201 · 중복 400 ALREADY_SIGNED · 비초대 403 · 마감 후 400 TBM_CLOSED · CSV BOM · 백업(tbmSessions ${bc.tbmSessions}·tbmInvites ${bc.tbmInvites}·서명 이미지 포함)`);
+    else bad('2-6', `PG TBM 이상: create=${createRes.status}/${tid} p0=${p0} inv=${(detailAdmin.invites || []).length} other=${detailOther.status} sign=${signRes.status}/${signJ.invite && signJ.invite.signed} dup=${signDup.status}/${signDupJ.code} signOther=${signOther.status} song=${listSong.pendingCount}/${(listSong.items || []).length} phone=${listPhone.pendingCount} close=${closeRes.status} closed=${signClosed.status}/${signClosedJ.code} reopen=${reopenRes.status} csv=${csvRes.status}/${csvBom}/${csvText.slice(0, 40)} bk=${bc.tbmSessions}/${bc.tbmInvites}/${bkHas}/${bkSig}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {
@@ -265,6 +323,8 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS notice_reads');
   await dbLegacy.query('DROP TABLE IF EXISTS handovers');
   await dbLegacy.query('DROP TABLE IF EXISTS feedbacks');
+  await dbLegacy.query('DROP TABLE IF EXISTS tbm_invites');
+  await dbLegacy.query('DROP TABLE IF EXISTS tbm_sessions');
   // 구버전 스키마 모사: 계정 관리용 새 컬럼이 없던 배포 당시 users 테이블로 되돌린다.
   for (const col of ['part', 'shift', 'active', 'must_change_password', 'privacy_agreed_at', 'updated_at']) {
     await dbLegacy.query(`ALTER TABLE users DROP COLUMN IF EXISTS ${col}`);
@@ -283,8 +343,8 @@ function startServer(env, logFile) {
   let legacyServer = startServer(legacyEnv, logFile);
   if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
   else {
-    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb");
-    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb, to_regclass('public.tbm_sessions') as ts, to_regclass('public.tbm_invites') as ti");
+    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb && t.rows[0].ts && t.rows[0].ti) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks · tbm_sessions · tbm_invites 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
     const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','privacy_agreed_at','updated_at')");
     const colNames = colsRes.rows.map(r => r.column_name).sort().join(',');

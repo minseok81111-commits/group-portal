@@ -55,6 +55,10 @@ const HANDOVER_ZONES = ['정문', '서문', '검색대', '주차장', '계단실
 const HANDOVER_SHIFTS = ['주간', '야간', '교대'];
 const FEEDBACK_CATEGORIES = ['오류', '건의'];
 const FEEDBACK_STATUS_LABEL = { open: '접수', done: '처리완료' };
+const TBM_ZONES = ['정문', '서문', '검색대', '주차장', '계단실·옥상', '기타'];
+const TBM_STATUS_LABEL = { open: '진행 중', closed: '마감' };
+const TBM_SIGN_MAX_BYTES = 200 * 1024;                       // 자필 서명 이미지(PNG) 최대 200KB
+const TBM_SIGN_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heif' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
@@ -211,6 +215,47 @@ function feedbackView(r) {
     statusLabel: FEEDBACK_STATUS_LABEL[r.status] || r.status,
     timeLabel: kstShort(r.createdAt),
     resolvedLabel: r.resolvedAt ? kstShort(r.resolvedAt) : null
+  };
+}
+/* ---------- 모바일 TBM 뷰 ---------- */
+function tbmView(s) {
+  return {
+    id: Number(s.id), title: s.title, tbmDate: s.tbmDate, zone: s.zone,
+    workContent: s.workContent, hazards: s.hazards, safetyMeasures: s.safetyMeasures,
+    createdBy: s.createdBy, createdByName: s.createdByName,
+    status: s.status, statusLabel: TBM_STATUS_LABEL[s.status] || s.status, closed: s.status === 'closed',
+    createdAt: s.createdAt, createdLabel: kstShort(s.createdAt)
+  };
+}
+function tbmInviteView(r) {
+  const signed = !!r.signedAt;
+  return {
+    userId: Number(r.userId), loginId: r.loginId, sabun: r.sabun, name: r.name,
+    team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '',
+    role: r.role, roleLabel: ROLE_LABEL[r.role] || r.role,
+    signed, signedAt: r.signedAt || null, signedLabel: r.signedAt ? kstShort(r.signedAt) : null,
+    signatureData: signed ? (r.signatureData || null) : null
+  };
+}
+// 목록 카드용 — 관리자에게는 초대·서명 집계와 내 초대 여부를, 일반 근무자에게는 내 서명 정보만.
+function tbmSummaryView(r, opts = {}) {
+  const inviteCount = Number(r.inviteCount || 0), signedCount = Number(r.signedCount || 0);
+  const base = {
+    id: Number(r.id), title: r.title, tbmDate: r.tbmDate, zone: r.zone,
+    status: r.status, statusLabel: TBM_STATUS_LABEL[r.status] || r.status, closed: r.status === 'closed',
+    createdByName: r.createdByName, createdAt: r.createdAt, createdLabel: kstShort(r.createdAt)
+  };
+  const my = {
+    myInvited: !!r.myInvited, mySigned: !!r.mySigned,
+    mySignedAt: r.mySignedAt || null, mySignedLabel: r.mySignedAt ? kstShort(r.mySignedAt) : null,
+    canSign: !!(r.myInvited && !r.mySigned && r.status === 'open'),
+    pending: !!(r.myInvited && !r.mySigned && r.status === 'open')
+  };
+  if (!opts.admin) return { ...base, ...my };
+  return {
+    ...base, ...my,
+    inviteCount, signedCount, unsignedCount: Math.max(0, inviteCount - signedCount),
+    pct: inviteCount ? Math.round(signedCount / inviteCount * 100) : 0
   };
 }
 function parsePhotoId(raw) {
@@ -568,6 +613,7 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
     user: publicUser(req.user),
     reads: await readLabels(req.user.id),
     noticeStats,
+    tbmPending: await db.countTbmPending(req.user.id),
     posts,
     members: await db.listMembers(),
     gates: await db.listGates(),
@@ -1052,6 +1098,7 @@ const ACTIVITY_CATEGORIES = [
   { key: 'post', label: '공지·게시글' },
   { key: 'handover', label: '인수인계' },
   { key: 'feedback', label: '건의함' },
+  { key: 'tbm', label: '모바일 TBM' },
   { key: 'admin', label: '계정·설정' }
 ];
 const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
@@ -1067,6 +1114,8 @@ const ACTIVITY_ACTION_LABEL = {
   'notice.read': '공지 읽음', 'notice.reads_export': '공지 읽음 현황 엑셀',
   'handover.create': '교대 인수인계 작성', 'handover.ack': '교대 인수인계 확인',
   'feedback.create': '포털 오류·건의 접수', 'feedback.status': '건의 처리 상태 변경',
+  'tbm.create': '모바일 TBM 개설', 'tbm.sign': 'TBM 자필 서명',
+  'tbm.status': 'TBM 마감 상태 변경', 'tbm.export': 'TBM 서명부 엑셀',
   'admin.backup': '전체 데이터 백업',
   'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',
@@ -1084,6 +1133,7 @@ function activityCategory(action) {
   if (a.startsWith('post.') || a.startsWith('upload.') || a.startsWith('photo.') || a.startsWith('notice.')) return 'post';
   if (a.startsWith('handover.')) return 'handover';
   if (a.startsWith('feedback.')) return 'feedback';
+  if (a.startsWith('tbm.')) return 'tbm';
   return 'admin';
 }
 // 상세(detail) JSON 의 키를 사람이 읽기 쉬운 이름으로 바꿔 한 줄 텍스트로 만든다.
@@ -1099,7 +1149,8 @@ const DETAIL_KEY_LABEL = {
   count: '건수', filter: '필터', agreed: '동의',
   readCount: '읽음', total: '전체', unread: '미열람', handover: '인수인계', feedback: '건의',
   category: '분류', notices: '공지', patrol: '순회점검', issues: '이슈', live: '실시간 톡',
-  handovers: '인수인계', feedbacks: '건의함', backups: '백업'
+  handovers: '인수인계', feedbacks: '건의함', backups: '백업',
+  tbm: 'TBM', date: '날짜', invites: '초대 인원', signed: '서명 완료'
 };
 function detailToText(d) {
   if (d == null || d === '') return '';
@@ -1123,6 +1174,7 @@ function activityTargetLabel(action, target) {
   if (a.startsWith('notice.')) return `공지 ${t}`;
   if (a.startsWith('handover.')) return `인수인계 #${t}`;
   if (a.startsWith('feedback.')) return `건의 #${t}`;
+  if (a.startsWith('tbm.')) return `TBM #${t}`;
   if (a.startsWith('upload.') || a.startsWith('photo.')) return `첨부 #${t}`;
   if (a === 'user.create' || a === 'user.update' || a === 'user.reset_password') return `계정 ${t}`;
   if (a === 'mail.send' && t.includes(':')) return `${t.split(':')[0] === 'issue' ? '이슈' : '순회점검'} #${t.split(':').slice(1).join(':')}`;
@@ -1262,7 +1314,7 @@ app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
 app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   const generatedAt = nowIso();
   const filename = `hs2-portal-backup-${kstDate(new Date()).replace(/-/g, '')}.json`;
-  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows] = await Promise.all([
+  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites] = await Promise.all([
     db.listPosts({ kind: 'notice', includeDrafts: true }),
     db.listMembers(),
     db.listInspectionsForExport(50000),
@@ -1271,7 +1323,9 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     db.listHandovers({ limit: 50000 }),
     db.listFeedbacks({ limit: 50000 }),
     db.listUsers({}),
-    db.listAllNoticeReads(200000)
+    db.listAllNoticeReads(200000),
+    db.listTbmSessions(),
+    db.listAllTbmInvites(200000)
   ]);
   const memberName = id => { const m = members.find(x => x.id === id); return m ? m.name : ''; };
   const notices = noticeRes.items.map(p => ({
@@ -1284,10 +1338,11 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   }));
   const backup = {
     meta: {
-      app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 1,
+      app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 2,
       generatedAt, generatedLabel: kstFull(generatedAt),
       generatedBy: { loginId: req.user.login_id, name: req.user.name, role: req.user.role },
       excludes: ['비밀번호 해시', '세션 토큰', '로그인 실패·잠금 정보', '첨부 파일 본문'],
+      signaturesIncluded: true,
       counts: {
         notices: notices.length,
         noticeReads: noticeReadRows.length,
@@ -1296,6 +1351,8 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
         liveComments: live.length,
         handovers: handovers.length,
         feedbacks: feedbacks.length,
+        tbmSessions: tbmSessions.length,
+        tbmInvites: tbmInvites.length,
         accounts: userRows.length
       }
     },
@@ -1326,6 +1383,16 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     feedbacks: feedbacks.map(f => ({
       id: f.id, category: f.category, content: f.content, userId: f.userId, userName: f.userName,
       status: f.status, createdAt: f.createdAt, resolvedAt: f.resolvedAt
+    })),
+    tbmSessions: tbmSessions.map(s => ({
+      id: s.id, title: s.title, tbmDate: s.tbmDate, zone: s.zone,
+      workContent: s.workContent, hazards: s.hazards, safetyMeasures: s.safetyMeasures,
+      createdBy: s.createdBy, createdByName: s.createdByName, status: s.status,
+      createdAt: s.createdAt, inviteCount: s.inviteCount, signedCount: s.signedCount
+    })),
+    tbmInvites: tbmInvites.map(i => ({
+      tbmId: i.tbmId, userId: i.userId, loginId: i.loginId, sabun: i.sabun, name: i.name,
+      signedAt: i.signedAt, signatureData: i.signatureData
     })),
     accounts: userRows.map(u => ({
       id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
@@ -1556,6 +1623,191 @@ app.patch('/api/admin/feedbacks/:id', requireAdmin, async (req, res) => {
   await db.updateFeedbackStatus(id, status, status === 'done' ? now : null);
   await audit(req, 'feedback.status', id, { from: existing.status, to: status, category: existing.category, by: req.user.login_id });
   res.json({ ok: true, feedback: feedbackView(await db.getFeedback(id)) });
+});
+
+/* ------------------------------------------------------- 모바일 TBM (#/tbm) */
+// 작업 전 안전점검(TBM) 일지 — 관리자가 개설·초대하고, 초대된 근무자가 손가락 자필 서명(canvas PNG)을 남긴다.
+function tbmId(raw) {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+function tbmSignError(sig) {
+  if (typeof sig !== 'string' || !sig.trim()) return { code: 'EMPTY_SIGNATURE', error: '서명 데이터가 필요합니다.' };
+  const s = sig.trim();
+  if (s.length > 400000 || !TBM_SIGN_RE.test(s)) return { code: 'BAD_SIGNATURE', error: '서명 이미지는 PNG DataURL(data:image/png;base64,...) 형식이어야 합니다.' };
+  const buf = Buffer.from(s.slice('data:image/png;base64,'.length), 'base64');
+  if (buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
+    return { code: 'BAD_SIGNATURE', error: '서명 이미지가 올바른 PNG가 아닙니다.' };
+  }
+  if (buf.length > TBM_SIGN_MAX_BYTES) return { code: 'SIGNATURE_TOO_LARGE', error: '서명 이미지는 200KB 이하로 보내 주세요.' };
+  return null;
+}
+// 상세 응답 — 관리자는 초대자 전원(서명 이미지 포함)·진행률, 일반은 본인 초대/서명 정보만.
+function tbmDetailPayload(session, invites, user) {
+  const admin = isAdmin(user);
+  const mine = invites.find(x => Number(x.userId) === Number(user.id)) || null;
+  const total = invites.length, signed = invites.filter(x => x.signedAt).length;
+  const base = { ok: true, isAdmin: admin, tbm: tbmView(session) };
+  if (admin) {
+    return {
+      ...base,
+      progress: { total, signed, unsigned: Math.max(0, total - signed), pct: total ? Math.round(signed / total * 100) : 0 },
+      invites: invites.map(tbmInviteView),
+      myInvite: mine ? tbmInviteView(mine) : null,
+      canSign: !!(mine && !mine.signedAt && session.status === 'open')
+    };
+  }
+  return { ...base, invite: tbmInviteView(mine), canSign: !!(mine && !mine.signedAt && session.status === 'open') };
+}
+function tbmCreateErr(msg, code) { return { error: msg, code }; }
+
+// 초대 대상자 후보(활성 사용자) — 관리자 개설 화면의 체크리스트·소속/근무조 필터용
+app.get('/api/tbm/invitees', requireAdmin, async (req, res) => {
+  const rows = (await db.listUsers({ active: true })).map(u => ({
+    id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
+    team: u.team || '', part: u.part || '', shift: u.shift || '', position: u.position || '',
+    role: u.role, roleLabel: ROLE_LABEL[u.role] || u.role
+  }));
+  const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  res.json({
+    ok: true, users: rows, total: rows.length, zones: TBM_ZONES,
+    teams: uniq(rows.map(u => u.team)), shifts: uniq(rows.map(u => u.shift || u.part))
+  });
+});
+
+// TBM 목록 — 관리자는 전체(초대 수·서명 완료 수·내 미서명 여부), 일반은 본인이 초대된 TBM 만
+app.get('/api/tbm', requireAuth, async (req, res) => {
+  if (isAdmin(req.user)) {
+    const [rows, mine] = await Promise.all([db.listTbmSessions(), db.listTbmForUser(req.user.id)]);
+    const mineById = new Map(mine.map(m => [Number(m.id), m]));
+    const items = rows.map(r => {
+      const m = mineById.get(Number(r.id));
+      return tbmSummaryView({
+        ...r, myInvited: !!m, mySigned: !!(m && m.mySigned), mySignedAt: m ? m.mySignedAt : null
+      }, { admin: true });
+    });
+    const pendingCount = items.filter(i => i.pending).length;
+    return res.json({ ok: true, isAdmin: true, items, pendingCount, zones: TBM_ZONES });
+  }
+  const rows = await db.listTbmForUser(req.user.id);
+  const items = rows.map(r => tbmSummaryView({ ...r, myInvited: true }, { admin: false }));
+  res.json({ ok: true, isAdmin: false, items, pendingCount: items.filter(i => i.pending).length, zones: TBM_ZONES });
+});
+
+// 새 TBM 개설(관리자) — 제목·날짜·구역·작업내용·위험요인·안전대책 + 초대 대상자(inviteUserIds)
+app.post('/api/tbm', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title == null ? '' : body.title).replace(/\r\n/g, '\n').trim();
+  const tbmDate = validDate(body.tbmDate || body.date);
+  const zone = String(body.zone == null ? '' : body.zone).trim();
+  const workContent = String(body.workContent == null ? '' : body.workContent).replace(/\r\n/g, '\n').trim();
+  const hazards = String(body.hazards == null ? '' : body.hazards).replace(/\r\n/g, '\n').trim();
+  const safetyMeasures = String(body.safetyMeasures == null ? '' : body.safetyMeasures).replace(/\r\n/g, '\n').trim();
+  if (!title) return err(res, 400, 'TBM 제목을 입력해 주세요.', 'EMPTY_TITLE');
+  if (title.length > 200) return err(res, 400, '제목은 200자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (!tbmDate) return err(res, 400, '날짜를 YYYY-MM-DD 형식으로 입력해 주세요.', 'BAD_DATE');
+  if (!TBM_ZONES.includes(zone)) return err(res, 400, '구역을 선택해 주세요(정문·서문·검색대 등).', 'BAD_ZONE');
+  if (!workContent) return err(res, 400, '작업·근무 내용을 입력해 주세요.', 'EMPTY_WORK_CONTENT');
+  if (workContent.length > 1000) return err(res, 400, '작업·근무 내용은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (!hazards) return err(res, 400, '위험요인을 입력해 주세요.', 'EMPTY_HAZARDS');
+  if (hazards.length > 1000) return err(res, 400, '위험요인은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (!safetyMeasures) return err(res, 400, '안전대책을 입력해 주세요.', 'EMPTY_SAFETY_MEASURES');
+  if (safetyMeasures.length > 1000) return err(res, 400, '안전대책은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const rawInv = body.inviteUserIds !== undefined ? body.inviteUserIds : body.invitees;
+  if (!Array.isArray(rawInv) || !rawInv.length) return err(res, 400, '초대 대상자를 한 명 이상 선택해 주세요.', 'EMPTY_INVITEES');
+  const ids = [...new Set(rawInv.map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return err(res, 400, '초대 대상자를 한 명 이상 선택해 주세요.', 'EMPTY_INVITEES');
+  if (ids.length > 1000) return err(res, 400, '초대 대상자는 1000명 이하로 선택해 주세요.', 'TOO_MANY_INVITEES');
+  const active = new Set((await db.findActiveUserIds(ids)).map(r => Number(r.id)));
+  const invalid = ids.filter(id => !active.has(id));
+  if (invalid.length) return err(res, 400, '초대 대상자 중 활성 계정이 아닌 사용자가 있습니다.', 'INVALID_INVITEE');
+  const createdAt = nowIso();
+  const id = await db.tx(async () => {
+    const newId = await db.insertTbmSession({
+      title, tbm_date: tbmDate, zone, work_content: workContent, hazards, safety_measures: safetyMeasures,
+      created_by: req.user.id, created_by_name: req.user.name || req.user.login_id, status: 'open', created_at: createdAt
+    });
+    await db.addTbmInvites(newId, ids);
+    return newId;
+  });
+  await audit(req, 'tbm.create', id, { title, date: tbmDate, zone, invites: ids.length });
+  const saved = await db.getTbmSession(id);
+  const invites = await db.listTbmInvites(id);
+  res.status(201).json({ ...tbmDetailPayload(saved, invites, req.user), created: true });
+});
+
+// TBM 상세 — 관리자는 초대자 전원(자필 서명 이미지·서명시각·미서명자), 일반은 본인 초대/서명 정보(비초대 403)
+app.get('/api/tbm/:id', requireAuth, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const session = await db.getTbmSession(id);
+  if (!session) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const invites = await db.listTbmInvites(id);
+  const invited = invites.some(x => Number(x.userId) === Number(req.user.id));
+  if (!isAdmin(req.user) && !invited) return err(res, 403, '초대된 근무자만 볼 수 있는 TBM입니다.', 'FORBIDDEN');
+  res.json(tbmDetailPayload(session, invites, req.user));
+});
+
+// 자필 서명 제출 — 초대된 근무자만, 진행 중(open)인 TBM 에 한 번만. 미초대 403 · 마감 400 TBM_CLOSED · 중복 400 ALREADY_SIGNED
+app.post('/api/tbm/:id/sign', requireAuth, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const session = await db.getTbmSession(id);
+  if (!session) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const invite = await db.getTbmInvite(id, req.user.id);
+  if (!invite) {
+    await audit(req, 'access.denied', `POST /api/tbm/${id}/sign`, '초대되지 않은 TBM 서명 시도');
+    return err(res, 403, '초대된 근무자만 서명할 수 있습니다.', 'FORBIDDEN');
+  }
+  if (session.status !== 'open') return err(res, 400, '마감된 TBM에는 서명할 수 없습니다.', 'TBM_CLOSED');
+  if (invite.signedAt) return err(res, 400, '이미 자필 서명을 완료했습니다.', 'ALREADY_SIGNED');
+  const raw = req.body ? req.body.signatureData : undefined;
+  const bad = tbmSignError(raw);
+  if (bad) return err(res, 400, bad.error, bad.code);
+  const signatureData = String(raw).trim();
+  const signedAt = nowIso();
+  const changed = await db.signTbmInvite(id, req.user.id, signatureData, signedAt);
+  if (!changed) return err(res, 400, '이미 자필 서명을 완료했습니다.', 'ALREADY_SIGNED');
+  await audit(req, 'tbm.sign', id, { title: session.title, zone: session.zone, date: session.tbmDate, by: req.user.login_id });
+  const saved = await db.getTbmInvite(id, req.user.id);
+  const progress = await db.getTbmProgress(id);
+  res.status(201).json({ ok: true, invite: tbmInviteView(saved), signedAt, signedLabel: kstShort(signedAt), progress });
+});
+
+// TBM 마감 ↔ 다시 열기(관리자)
+app.patch('/api/tbm/:id/status', requireAdmin, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const session = await db.getTbmSession(id);
+  if (!session) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const status = String((req.body && req.body.status) || '');
+  if (!['open', 'closed'].includes(status)) return err(res, 400, '상태는 open(진행 중)·closed(마감) 중 하나여야 합니다.', 'BAD_STATUS');
+  if (session.status === status) return res.json({ ok: true, tbm: tbmView(session), unchanged: true });
+  await db.setTbmStatus(id, status);
+  await audit(req, 'tbm.status', id, { title: session.title, from: session.status, to: status, by: req.user.login_id });
+  res.json({ ok: true, tbm: tbmView(await db.getTbmSession(id)) });
+});
+
+// TBM 참석·서명부 CSV(엑셀 UTF-8 BOM) — 관리자 전용
+app.get('/api/tbm/:id/export.csv', requireAdmin, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const session = await db.getTbmSession(id);
+  if (!session) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const invites = await db.listTbmInvites(id);
+  const header = ['번호', 'TBM제목', 'TBM일자', '구역', '이름', '사번', '아이디', '소속', '파트', '근무조', '서명여부', '서명시각'];
+  const lines = [header.join(',')];
+  invites.forEach((i, idx) => {
+    lines.push([
+      idx + 1, session.title, session.tbmDate, session.zone, i.name, i.sabun, i.loginId,
+      i.team, i.part, i.shift, i.signedAt ? '서명 완료' : '미서명', i.signedAt ? kstFull(i.signedAt) : ''
+    ].map(csvCell).join(','));
+  });
+  await audit(req, 'tbm.export', id, { title: session.title, total: invites.length, signed: invites.filter(i => i.signedAt).length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="hs2-tbm-${id}-signatures.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
 
 /* -------------------------------------------------------- live comments */

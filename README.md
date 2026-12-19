@@ -153,7 +153,7 @@ projects/group-portal/
 | POST | `/api/login` | 누구나 | `{id, pw, keep}` → 세션 쿠키 발급 |
 | POST | `/api/logout` | 로그인 | 세션 삭제 |
 | GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`). 앱을 새로 열거나 새로고침할 때 호출되며, 감사로그에 `auth.visit`('포털 접속')을 남긴다 — 같은 사용자의 최근 `auth.login`/`auth.visit` 이 10분 이내면 건너뜀(10분 쿨다운) |
-| GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) + `noticeStats`(공지별 `{read, total}` — 카드의 `읽음 N / 전체 M명`) |
+| GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) + `noticeStats`(공지별 `{read, total}` — 카드의 `읽음 N / 전체 M명`) + `tbmPending`(내 서명 대기 TBM 건수) |
 | GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 |
 | GET | `/api/posts/:id` | 로그인 | 상세(조회수 +1) |
 | POST | `/api/posts` | 관리자·최고관리자 | 게시글 작성 |
@@ -169,7 +169,14 @@ projects/group-portal/
 | POST | `/api/feedback` | 로그인 | `{category, content}` — 분류 `오류`/`건의`, 1000자 이하 → `feedbacks` 접수(`open`), 감사로그 `feedback.create` |
 | GET | `/api/admin/feedbacks?status=open|done` | 관리자·최고관리자(일반 403) | 포털 오류·건의 접수 목록 + 요약(접수/처리완료) |
 | PATCH | `/api/admin/feedbacks/:id` | 관리자·최고관리자(일반 403) | `{status: done|open}` — 처리완료 전환 시 `resolved_at` 기록, 감사로그 `feedback.status` |
-| GET | `/api/admin/backup.json` | 관리자·최고관리자(일반 403) | 전체 데이터 백업 JSON 파일(`hs2-portal-backup-YYYYMMDD.json`) — 공지·읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록(비밀번호 해시·세션 토큰·잠금 정보 제외), 감사로그 `admin.backup`('전체 데이터 백업') |
+| GET | `/api/tbm` | 로그인 | 모바일 TBM 목록 — 관리자는 전체(초대 `inviteCount`·서명 `signedCount`·`pct`·내 미서명 여부 `pending`), 일반 근무자는 본인이 초대된 TBM만(`mySigned`·`canSign`), `pendingCount`·`zones` |
+| GET | `/api/tbm/invitees` | 관리자·최고관리자(일반 403) | TBM 초대 대상자 후보 — 활성 계정 목록(`id·name·sabun·loginId·team·part·shift·role`) + 소속(`teams`)·근무조(`shifts`) 필터 목록 |
+| POST | `/api/tbm` | 관리자·최고관리자(일반 403) | `{title, tbmDate, zone, workContent, hazards, safetyMeasures, inviteUserIds[]}` — 구역(정문·서문·검색대·주차장·계단실·옥상·기타), 활성 계정만 초대, 201 + 상세 응답, 감사로그 `tbm.create` |
+| GET | `/api/tbm/:id` | 로그인 | TBM 상세 — 관리자는 초대자 전원(`invites`·`signatureData`·`signedLabel`·미서명자·`progress`), 일반은 본인 초대/서명 정보만(`invite`·`canSign`), 비초대 일반 403 |
+| POST | `/api/tbm/:id/sign` | 로그인(초대된 근무자) | `{signatureData}` — `data:image/png;base64,...`(360×160 자필 서명 PNG DataURL, 200KB 이하) 제출. 미초대 403 · 마감 400 `TBM_CLOSED` · 중복 400 `ALREADY_SIGNED` · 잘못된 서명 400 `BAD_SIGNATURE`/`EMPTY_SIGNATURE`/`SIGNATURE_TOO_LARGE`, 감사로그 `tbm.sign` |
+| PATCH | `/api/tbm/:id/status` | 관리자·최고관리자(일반 403) | `{status: open|closed}` — 마감 ↔ 다시 열기(같은 상태 `unchanged:true`), 감사로그 `tbm.status` |
+| GET | `/api/tbm/:id/export.csv` | 관리자·최고관리자(일반 403) | TBM 참석·서명부 CSV(UTF-8 BOM, `hs2-tbm-<id>-signatures.csv`) — 번호·TBM제목·TBM일자·구역·이름·사번·아이디·소속·파트·근무조·서명여부·서명시각(미서명 먼저), 감사로그 `tbm.export` |
+| GET | `/api/admin/backup.json` | 관리자·최고관리자(일반 403) | 전체 데이터 백업 JSON 파일(`hs2-portal-backup-YYYYMMDD.json`) — 공지·읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·모바일 TBM(`tbmSessions`·`tbmInvites`, 자필 서명 이미지 포함)·계정 목록(비밀번호 해시·세션 토큰·잠금 정보 제외), 감사로그 `admin.backup`('전체 데이터 백업') |
 | POST | `/api/uploads` | 관리자·최고관리자 | multipart `file` 1개, 10MB 이하, 허용 확장자만 |
 | GET | `/api/attachments/:id/download` | 로그인 | 첨부 다운로드(attachment 헤더) |
 | GET | `/api/members` | 로그인 | 구성원 |
@@ -198,7 +205,7 @@ projects/group-portal/
 | POST | `/api/admin/users/:id/reset-password` | 관리자·최고관리자 | 비밀번호를 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료(본인 계정은 불가) |
 | GET | `/api/admin/users/import-template.csv` | 관리자·최고관리자 | 일괄 등록 샘플 CSV 양식 다운로드 |
 | GET | `/api/admin/overview` | 관리자·최고관리자(일반 403) | 운영 현황 대시보드 — 가입·비밀번호 변경 현황(전체/활성/비활성/미변경/활성 세션/최근 24시간 로그인 `logins24h`·포털 접속 `visits24h`/팀별), 저장소(R2 10GB·DB 0.5GB 기준 사용률·남은 용량, R2 파일 건수·용량, 전체 첨부), 포털 활동 요약(오늘/최근 7일/누적: 순회점검·이슈 상태별·실시간 톡·게시글·열람) |
-| GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`handover`/`feedback`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
+| GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`handover`/`feedback`/`tbm`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
 | GET | `/api/admin/activity.csv?…같은 필터…` | 관리자·최고관리자(일반 403) | 활동 이력 CSV 다운로드(UTF-8 BOM, `Content-Disposition: attachment; filename="hs2-activity-log.csv"`, 최대 10,000행) |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
@@ -212,7 +219,7 @@ projects/group-portal/
 ```
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `notice.read`, `notice.reads_export`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `handover.create`, `handover.ack`, `feedback.create`, `feedback.status`, `admin.backup`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `user.create`, `user.update`, `user.reset_password`, `user.import`, `user.password.change`, `user.password.change_failed`, `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `notice.read`, `notice.reads_export`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `handover.create`, `handover.ack`, `feedback.create`, `feedback.status`, `tbm.create`, `tbm.sign`, `tbm.status`, `tbm.export`, `admin.backup`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `user.create`, `user.update`, `user.reset_password`, `user.import`, `user.password.change`, `user.password.change_failed`, `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -228,6 +235,8 @@ projects/group-portal/
 - `notice_reads`: notice_id, user_id, read_at, PRIMARY KEY(notice_id, user_id) — 공지 상세 진입 시 자동 읽음 기록(처음 읽은 시각 유지). `post_reads`(확인 버튼)와 별개
 - `handovers`: id, zone, shift, content, author_id, author_name, created_at, ack_by_id, ack_by_name, ack_at — 구역별 교대 인수인계
 - `feedbacks`: id, category(오류/건의), content, user_id, user_name, status(open/done), created_at, resolved_at — 포털 오류·건의함
+- `tbm_sessions`: id, title, tbm_date(YYYY-MM-DD), zone, work_content, hazards, safety_measures, created_by, created_by_name, status(open/closed), created_at — 모바일 TBM 일지
+- `tbm_invites`: tbm_id, user_id, signed_at, signature_data(자필 서명 PNG DataURL 360×160), PRIMARY KEY(tbm_id, user_id) — TBM 초대·서명 기록
 - 위 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
 - `users`: login_id, sabun, name, team, part, shift, position, role(user/admin/superadmin), status, active(1/0), password_hash(bcrypt), must_change_password(1=초기 비번 사용 중), failed_attempts, locked_until, member_id, created_at, updated_at
   - 기존 운영 DB(SQLite·PostgreSQL)에는 서버 시작 시 `part`, `shift`, `active`, `must_change_password`, `updated_at` 컬럼을 자동으로 추가(무중단 마이그레이션)
@@ -405,6 +414,13 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-19: **모바일 TBM(`#/tbm`) 정식 구현 + 시안 메뉴 8종 `준비중` 전환 · SW v21** —
+  (1) **DB** — `tbm_sessions(id, title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status open/closed, created_at)` · `tbm_invites(tbm_id, user_id, signed_at, signature_data, PRIMARY KEY(tbm_id, user_id))` (SQLite·PostgreSQL 공통 `CREATE TABLE IF NOT EXISTS` 자동 마이그레이션, `admin/backup.json`에 `tbmSessions`·`tbmInvites` — 자필 서명 이미지 포함, `formatVersion: 2`).
+  (2) **API** — `GET /api/tbm`(관리자 전체: 초대·서명 수·내 미서명, 일반: 본인 초대만), `GET /api/tbm/invitees`(관리자: 활성 계정 후보·소속/근무조 필터), `POST /api/tbm`(관리자: 제목·날짜·구역·작업내용·위험요인·안전대책 + `inviteUserIds` 활성 계정 검증, 감사로그 `tbm.create`), `GET /api/tbm/:id`(관리자 초대자 전원·서명 이미지·서명시각·미서명자·진행률, 일반 본인 정보만 — 비초대 403), `POST /api/tbm/:id/sign`(초대 근무자 자필 서명 PNG DataURL 360×160·200KB 이하 — 미초대 403, 마감 400 `TBM_CLOSED`, 중복 400 `ALREADY_SIGNED`, 감사로그 `tbm.sign`), `PATCH /api/tbm/:id/status`(open↔closed), `GET /api/tbm/:id/export.csv`(관리자, UTF-8 BOM 참석·서명부). `bootstrap.tbmPending`, 활동 이력 새 유형 `모바일 TBM`(`tbm.*`)·라벨(`모바일 TBM 개설`, `TBM 자필 서명`, `TBM 마감 상태 변경`, `TBM 서명부 엑셀`) 추가.
+  (3) **화면** — `#/tbm` 목록(관리자 `+ 새 TBM 개설`, 직원 `서명 대기 N건` 상단 배너·전체메뉴 배지), `#/tbm/new` 개설 폼(제목·날짜 기본 오늘·구역·작업내용·위험요인·안전대책 + 초대 대상자 체크리스트 — 전체 선택/해제·소속/근무조 필터·이름/사번 검색), `#/tbm/p/:id` 상세(관리자: 진행률 바 `서명 N / M명`·자필 서명 카드 그리드·미서명자 명단·`🖨️ 서명부 인쇄 / PDF 저장`(`@media print` 전용 표 레이아웃)·`↓ 엑셀(CSV) 받기`·마감/다시 열기, 초대 근무자: 내용 확인 + HTML5 `<canvas>` 자필 서명 패드 — `이동/마우스` 포인터 이벤트·`touch-action: none`·고해상도 DPI·`지우기`·빈 캔버스 제출 방지·`✍️ 자필 서명 완료`).
+  (4) **시안 메뉴 준비중 전환** — 실제 운영 기능(`#/`, `#/live`, `#/patrol`, `#/issues`, `#/handover`, `#/board`, `#/tbm`, `#/me`, `#/admin/overview`, `#/admin/users`, 공지 상세/목록)은 그대로 두고, 시안/데모 메뉴(`#/shift/table`, `#/shift`, `#/gates`, `#/access`, `#/safety`, `#/reports`, `#/about`, `#/about/org` 및 그 하위 경로)는 전체메뉴 아코디언에 작은 `준비중` 배지를 달고, 라우트 진입 시 가짜 샘플 데이터 대신 `🚧 준비 중입니다` 화면(안내 문구 + `홈으로`/`전체메뉴` 버튼)을 보여 줍니다. `menuGroups()`의 `TBM 일지` 이름은 `모바일 TBM`으로 변경했습니다.
+  테스트: `test/verify-curl.sh` 18-1~18-15(개설·검증·초대·상세 403·서명 형식·중복 `ALREADY_SIGNED`·마감 `TBM_CLOSED`·CSV BOM·초대 후보·백업·활동 이력·목록 진행률), `test/smoke.mjs`(준비중 화면 8종·실제 라우트 유지·아코디언 `준비중` 8배지·`모바일 TBM` 이름·`서명 대기 N건` 배지·TBM 목록/상세/인쇄/서명 패드/개설 체크리스트·활동 칩 10개), `test/pg-smoke.cjs` 2-6(PostgreSQL 모드 TBM 전체 흐름)·6-1(`tbm_sessions`·`tbm_invites` 자동 생성). 실브라우저 Playwright(`scripts/verify-tbm.py`) 390×844 다크(Android Chrome UA)·라이트(삼성 인터넷 UA)·1280×800 에서 관리자 개설 → 직원 폰 터치 자필 서명(빈 캔버스 차단·지우기) → 관리자 서명 취합·미서명자·인쇄 미리보기/PDF·CSV 다운로드·마감/재개·비초대 403·준비중 8종·전체 라우트 순회 콘솔·네트워크 오류 0 · 가로 넘침 0 · 탭바 가림 0. 스크린샷 `downloads/group-portal-overview/v21-*.png`. `npm test`·`npm run test:pg` 전체 PASS. SW 캐시 `htss-portal-v21`.
 
 - 2026-12-19: **운영·현장 기능 4종 (전체 데이터 백업 · 공지 읽음 확인 · 구역별 교대 인수인계 · 앱 추가 안내 + 오류·건의함) · SW v20** —
   (1) **관리자 전체 데이터 백업** — `GET /api/admin/backup.json`(`requireAdmin`, 일반 403·비로그인 401). 공지(본문·태그·첨부 메타)·공지 읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록을 `hs2-portal-backup-YYYYMMDD.json`(`Content-Disposition: attachment`, `Cache-Control: no-store`)으로 내려받고 감사로그 `admin.backup`('전체 데이터 백업')을 남깁니다. **민감 정보 제외**: 비밀번호 해시 · 세션 토큰 · 로그인 실패·잠금 정보 · 첨부 파일 본문. `#/admin/overview` 상단에 **💾 전체 데이터 백업 받기** 버튼(390px 에서는 도구 줄이 줄바꿈으로 모두 보이도록 `ov-tools` 보정).

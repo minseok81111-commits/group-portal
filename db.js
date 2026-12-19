@@ -262,6 +262,31 @@ CREATE TABLE IF NOT EXISTS feedbacks (
   resolved_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_feedbacks_status ON feedbacks(status, id DESC);
+
+-- 모바일 TBM(Tool Box Meeting) 일지 — 개설자가 초대한 근무자가 자필 서명(canvas PNG DataURL)을 남긴다.
+CREATE TABLE IF NOT EXISTS tbm_sessions (
+  id              ${ID},
+  title           TEXT NOT NULL,
+  tbm_date        TEXT NOT NULL,                     -- YYYY-MM-DD
+  zone            TEXT NOT NULL DEFAULT '',          -- 구역 (정문·서문·검색대 등)
+  work_content    TEXT NOT NULL DEFAULT '',          -- 작업·근무 내용
+  hazards         TEXT NOT NULL DEFAULT '',          -- 위험요인
+  safety_measures TEXT NOT NULL DEFAULT '',          -- 안전대책
+  created_by      INTEGER NOT NULL,                  -- 개설자 users.id
+  created_by_name TEXT NOT NULL DEFAULT '',
+  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tbm_sessions_date ON tbm_sessions(tbm_date DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS tbm_invites (
+  tbm_id         INTEGER NOT NULL REFERENCES tbm_sessions(id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  signed_at      TEXT,                               -- 서명 시각(ISO) · NULL=미서명
+  signature_data TEXT,                               -- 자필 서명 이미지 (data:image/png;base64,... · 360×160)
+  PRIMARY KEY (tbm_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tbm_invites_user ON tbm_invites(user_id);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -439,7 +464,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -925,6 +950,113 @@ async function feedbackSummary() {
   return { total: Number(r && r.total || 0), open: Number(r && r.open || 0), done: Number(r && r.done || 0) };
 }
 
+/* --------------------------------------------------------------- mobile TBM */
+
+function tbmRow(r) {
+  return {
+    id: Number(r.id), title: r.title, tbmDate: r.tbm_date, zone: r.zone || '',
+    workContent: r.work_content || '', hazards: r.hazards || '', safetyMeasures: r.safety_measures || '',
+    createdBy: Number(r.created_by), createdByName: r.created_by_name || '',
+    status: r.status, createdAt: r.created_at
+  };
+}
+function tbmInviteRow(r) {
+  return {
+    tbmId: Number(r.tbm_id), userId: Number(r.user_id), signedAt: r.signed_at || null,
+    signatureData: r.signature_data || null,
+    loginId: r.login_id || '', sabun: r.sabun || '', name: r.name || '',
+    team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '', role: r.role || 'user'
+  };
+}
+// 관리자 목록: 전체 TBM + 초대 수(signed_count·invite_count).
+async function listTbmSessions() {
+  const rows = await all(`SELECT t.*,
+      (SELECT COUNT(*) FROM tbm_invites i WHERE i.tbm_id = t.id) AS invite_count,
+      (SELECT COUNT(*) FROM tbm_invites i WHERE i.tbm_id = t.id AND i.signed_at IS NOT NULL) AS signed_count
+    FROM tbm_sessions t ORDER BY t.tbm_date DESC, t.id DESC`);
+  return rows.map(r => ({ ...tbmRow(r), inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0) }));
+}
+// 일반 근무자 목록: 본인이 초대된 TBM + 내 서명 여부(미서명·진행 중 먼저).
+async function listTbmForUser(userId) {
+  const rows = await all(`SELECT t.*, i.signed_at AS my_signed_at,
+      CASE WHEN i.signed_at IS NOT NULL THEN 1 ELSE 0 END AS my_signed,
+      (SELECT COUNT(*) FROM tbm_invites x WHERE x.tbm_id = t.id) AS invite_count,
+      (SELECT COUNT(*) FROM tbm_invites x WHERE x.tbm_id = t.id AND x.signed_at IS NOT NULL) AS signed_count
+    FROM tbm_sessions t JOIN tbm_invites i ON i.tbm_id = t.id AND i.user_id = ?
+    ORDER BY CASE WHEN i.signed_at IS NULL AND t.status = 'open' THEN 0 ELSE 1 END, t.tbm_date DESC, t.id DESC`, [userId]);
+  return rows.map(r => ({
+    ...tbmRow(r), mySigned: Number(r.my_signed) === 1, mySignedAt: r.my_signed_at || null,
+    inviteCount: Number(r.invite_count || 0), signedCount: Number(r.signed_count || 0)
+  }));
+}
+async function getTbmSession(id) {
+  const r = await get('SELECT * FROM tbm_sessions WHERE id = ?', [id]);
+  return r ? tbmRow(r) : null;
+}
+async function insertTbmSession(t) {
+  return insert(`INSERT INTO tbm_sessions (title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [t.title, t.tbm_date, t.zone, t.work_content, t.hazards, t.safety_measures,
+      t.created_by, t.created_by_name, t.status || 'open', t.created_at]);
+}
+async function addTbmInvites(tbmId, userIds) {
+  for (const uid of userIds) {
+    await run(`INSERT INTO tbm_invites (tbm_id, user_id) VALUES (?, ?)
+               ON CONFLICT (tbm_id, user_id) DO NOTHING`, [tbmId, uid]);
+  }
+}
+// 초대자 전원(미서명 먼저 → 소속·이름 순) — 서명 이미지 포함.
+async function listTbmInvites(tbmId) {
+  const rows = await all(`SELECT i.tbm_id, i.user_id, i.signed_at, i.signature_data,
+      u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role
+    FROM tbm_invites i JOIN users u ON u.id = i.user_id
+    WHERE i.tbm_id = ?
+    ORDER BY CASE WHEN i.signed_at IS NULL THEN 0 ELSE 1 END, u.team, u.name, i.user_id`, [tbmId]);
+  return rows.map(tbmInviteRow);
+}
+async function getTbmInvite(tbmId, userId) {
+  const r = await get(`SELECT i.tbm_id, i.user_id, i.signed_at, i.signature_data,
+      u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role
+    FROM tbm_invites i JOIN users u ON u.id = i.user_id
+    WHERE i.tbm_id = ? AND i.user_id = ?`, [tbmId, userId]);
+  return r ? tbmInviteRow(r) : null;
+}
+// 서명 기록 — 아직 서명하지 않은 초대만 갱신한다(중복 서명 방지).
+async function signTbmInvite(tbmId, userId, signatureData, signedAt) {
+  return (await run(`UPDATE tbm_invites SET signed_at = ?, signature_data = ?
+    WHERE tbm_id = ? AND user_id = ? AND signed_at IS NULL`, [signedAt, signatureData, tbmId, userId])).changes;
+}
+async function getTbmProgress(tbmId) {
+  const r = await get(`SELECT COUNT(*) AS total, SUM(CASE WHEN signed_at IS NOT NULL THEN 1 ELSE 0 END) AS signed
+    FROM tbm_invites WHERE tbm_id = ?`, [tbmId]);
+  const total = Number(r && r.total || 0), signed = Number(r && r.signed || 0);
+  return { total, signed, unsigned: Math.max(0, total - signed), pct: total ? Math.round(signed / total * 100) : 0 };
+}
+async function setTbmStatus(id, status) {
+  return (await run('UPDATE tbm_sessions SET status = ? WHERE id = ?', [status, id])).changes;
+}
+// 내 서명 대기(진행 중 + 미서명 초대) 건수 — 메뉴 배지·bootstrap.tbmPending.
+async function countTbmPending(userId) {
+  const r = await get(`SELECT COUNT(*) AS n FROM tbm_invites i JOIN tbm_sessions t ON t.id = i.tbm_id
+    WHERE i.user_id = ? AND i.signed_at IS NULL AND t.status = 'open'`, [userId]);
+  return Number(r ? r.n : 0);
+}
+// 개설 시 초대 대상 검증용: 주어진 id 중 활성 계정만 돌려준다.
+async function findActiveUserIds(ids) {
+  if (!ids || !ids.length) return [];
+  const ph = ids.map(() => '?').join(',');
+  return all(`SELECT id FROM users WHERE id IN (${ph}) AND active = 1 AND status <> 'disabled'`, ids);
+}
+// 전체 백업용 — 서명 이미지 포함 초대 전체.
+async function listAllTbmInvites(max = 200000) {
+  const n = Math.min(Math.max(1, Number(max) || 200000), 500000);
+  const rows = await all(`SELECT i.tbm_id, i.user_id, i.signed_at, i.signature_data,
+      u.login_id, u.sabun, u.name
+    FROM tbm_invites i LEFT JOIN users u ON u.id = i.user_id
+    ORDER BY i.tbm_id, i.user_id LIMIT ?`, [n]);
+  return rows.map(tbmInviteRow);
+}
+
 /* ------------------------------------------------------------------- shifts */
 
 async function insertShift(memberId, workDate, code, gate) {
@@ -1261,7 +1393,8 @@ const ACTIVITY_CATEGORY_SQL = {
   post: "(a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%')",
   handover: "a.action LIKE 'handover.%'",
   feedback: "a.action LIKE 'feedback.%'",
-  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%')"
+  tbm: "a.action LIKE 'tbm.%'",
+  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%' OR a.action LIKE 'tbm.%')"
 };
 const ACTIVITY_SELECT = `SELECT a.id, a.user_id,
     COALESCE(u.login_id, a.login_id) AS login_id, u.sabun, COALESCE(u.name, '') AS user_name,
@@ -1327,6 +1460,8 @@ module.exports = {
   recordNoticeRead, countActiveUsers, noticeReadCounts, getNoticeReadStat, getNoticeReadSummary, listAllNoticeReads,
   listHandovers, getHandover, insertHandover, ackHandover,
   listFeedbacks, getFeedback, insertFeedback, updateFeedbackStatus, feedbackSummary,
+  listTbmSessions, listTbmForUser, getTbmSession, insertTbmSession, addTbmInvites, listTbmInvites, getTbmInvite,
+  signTbmInvite, getTbmProgress, setTbmStatus, countTbmPending, findActiveUserIds, listAllTbmInvites,
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
   listLiveComments, listLiveCommentsAfter, listAllLiveComments, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,

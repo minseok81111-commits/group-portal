@@ -1001,7 +1001,7 @@ import json,sys
 raw=open(sys.argv[1],encoding='utf-8').read()
 d=json.loads(raw)
 m=d.get('meta',{}); c=m.get('counts',{})
-keys=('notices','noticeReads','patrolInspections','issues','liveComments','handovers','feedbacks','accounts')
+keys=('notices','noticeReads','patrolInspections','issues','liveComments','handovers','feedbacks','tbmSessions','tbmInvites','accounts')
 sections_ok=all(isinstance(d.get(k),list) for k in keys) and isinstance(m.get('generatedAt'),str) and m.get('generatedBy',{}).get('loginId')=='kim.dh' and m.get('format')=='hs2-portal-backup'
 counts_ok=all(c.get(k)==len(d.get(k,[])) for k in keys) and c.get('accounts',0)>=7 and c.get('notices',0)>=10
 leak=any(x in raw for x in ('password_hash','$2b$','$2a$','$2y$','gp_sid','failed_attempts','locked_until','session_token'))
@@ -1177,6 +1177,196 @@ print('|'.join('ok' if x else 'bad' for x in (ho_ok,fb_ok,po_ok)) + f"|{len(ho)}
 PY
 )
 check "17-20" "ok|ok|ok" "$(echo "$act_new" | cut -d'|' -f1-3)" "활동 이력 새 유형/라벨: 인수인계 $(echo "$act_new" | cut -d'|' -f4)건 · 건의함 $(echo "$act_new" | cut -d'|' -f5)건 · 공지 읽음(post 유형) 포함"
+
+echo "=== [18] 모바일 TBM — 개설·초대·자필 서명·중복/비초대 403·마감·CSV BOM ==="
+AUID=$(jget "$WORK/login_a.json" "d['user']['id']")
+BUID=$(jget "$WORK/login_b.json" "d['user']['id']")
+PHUID=$(jget "$WORK/live_login_test.phone.json" "d['user']['id']")
+PNG_DATAURL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+# 18-1 TBM 목록 — 비로그인 401 · 일반/관리자 200 (최초에는 빈 목록)
+c_tbm_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/tbm")
+c_tbm_b0=$(curl -s -o "$WORK/tbm_b0.json" -w "%{http_code}" -b "$B" "$BASE/api/tbm")
+c_tbm_a0=$(curl -s -o "$WORK/tbm_a0.json" -w "%{http_code}" -b "$A" "$BASE/api/tbm")
+tbm0=$(python3 - "$WORK/tbm_b0.json" "$WORK/tbm_a0.json" "$WORK/boot_nr.json" <<'PY'
+import json,sys
+b=json.load(open(sys.argv[1],encoding='utf-8')); a=json.load(open(sys.argv[2],encoding='utf-8'))
+ok=(b.get('isAdmin') is False and b.get('items')==[] and b.get('pendingCount')==0 and a.get('isAdmin') is True and a.get('items')==[] and 'zones' in a)
+print(('ok' if ok else 'bad') + f"|{len(b.get('items',[]))}|{len(a.get('items',[]))}")
+PY
+)
+check "18-1" "401|200|200|ok" "$c_tbm_unauth|$c_tbm_b0|$c_tbm_a0|$(echo "$tbm0" | cut -d'|' -f1)" "TBM 목록(GET /api/tbm): 비로그인 401 · 일반 200(내 초대만) · 관리자 200(전체·isAdmin) · 최초 $(echo "$tbm0" | cut -d'|' -f2)/$(echo "$tbm0" | cut -d'|' -f3)건"
+
+# 18-2 개설 권한 — 일반 계정 403 · 비로그인 401
+c_tbm_post_unauth=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d '{"title":"x"}' "$BASE/api/tbm")
+c_tbm_post_b=$(curl -s -o "$WORK/tbm_post_b.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"title":"x"}' "$BASE/api/tbm")
+check "18-2" "401|403|FORBIDDEN" "$c_tbm_post_unauth|$c_tbm_post_b|$(jget "$WORK/tbm_post_b.json" "d.get('code','')")" "TBM 개설(POST /api/tbm): 비로그인 401 · 일반 계정 403 FORBIDDEN(관리자 전용)"
+
+# 18-3 개설 입력 검증 — 제목·날짜·구역·내용·초대 대상
+TBMBODY='{"title":"[검증] 검색대 근무 전 모바일 TBM","tbmDate":"2026-12-19","zone":"검색대","workContent":"정문·검색대 출입통제와 방문객 안내","hazards":"출입 차량과 보행자 동선 겹침","safetyMeasures":"유도선 안쪽 보행 · 2인 1조 순찰","inviteUserIds":['"$BUID"','"$PHUID"']}'
+c_v_notitle=$(curl -s -o "$WORK/tbm_v_title.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"  ","tbmDate":"2026-12-19","zone":"검색대","workContent":"a","hazards":"b","safetyMeasures":"c","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_baddate=$(curl -s -o "$WORK/tbm_v_date.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026/12/19","zone":"검색대","workContent":"a","hazards":"b","safetyMeasures":"c","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_badzone=$(curl -s -o "$WORK/tbm_v_zone.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"옥상","workContent":"a","hazards":"b","safetyMeasures":"c","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_nowork=$(curl -s -o "$WORK/tbm_v_work.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"검색대","hazards":"b","safetyMeasures":"c","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_nohaz=$(curl -s -o "$WORK/tbm_v_haz.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"검색대","workContent":"a","safetyMeasures":"c","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_nosafe=$(curl -s -o "$WORK/tbm_v_safe.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"검색대","workContent":"a","hazards":"b","inviteUserIds":[3]}' "$BASE/api/tbm")
+c_v_noinv=$(curl -s -o "$WORK/tbm_v_inv.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"검색대","workContent":"a","hazards":"b","safetyMeasures":"c","inviteUserIds":[]}' "$BASE/api/tbm")
+c_v_badinv=$(curl -s -o "$WORK/tbm_v_inv2.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"title":"t","tbmDate":"2026-12-19","zone":"검색대","workContent":"a","hazards":"b","safetyMeasures":"c","inviteUserIds":[999999]}' "$BASE/api/tbm")
+check "18-3" "400|EMPTY_TITLE|400|BAD_DATE|400|BAD_ZONE|400|EMPTY_WORK_CONTENT|400|EMPTY_HAZARDS|400|EMPTY_SAFETY_MEASURES|400|EMPTY_INVITEES|400|INVALID_INVITEE" "$c_v_notitle|$(jget "$WORK/tbm_v_title.json" "d.get('code','')")|$c_v_baddate|$(jget "$WORK/tbm_v_date.json" "d.get('code','')")|$c_v_badzone|$(jget "$WORK/tbm_v_zone.json" "d.get('code','')")|$c_v_nowork|$(jget "$WORK/tbm_v_work.json" "d.get('code','')")|$c_v_nohaz|$(jget "$WORK/tbm_v_haz.json" "d.get('code','')")|$c_v_nosafe|$(jget "$WORK/tbm_v_safe.json" "d.get('code','')")|$c_v_noinv|$(jget "$WORK/tbm_v_inv.json" "d.get('code','')")|$c_v_badinv|$(jget "$WORK/tbm_v_inv2.json" "d.get('code','')")" "TBM 개설 검증: 제목·날짜·구역·작업내용·위험요인·안전대책·초대 대상 누락/오류 → 400 (활성 계정 아닌 초대 400 INVALID_INVITEE)"
+
+# 18-4 정상 개설 201 — 초대 2명(ms.song · test.phone), 진행률 0/2, 감사로그 tbm.create
+c_tbm_new=$(curl -s -o "$WORK/tbm_new.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d "$TBMBODY" "$BASE/api/tbm")
+TBMID=$(jget "$WORK/tbm_new.json" "d['tbm']['id']")
+tbm_new_chk=$(python3 - "$WORK/tbm_new.json" "$BUID" "$PHUID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); t=d.get('tbm',{}); p=d.get('progress',{}); inv=d.get('invites',[])
+ids=sorted(str(i.get('userId')) for i in inv)
+ok=(d.get('isAdmin') is True and t.get('title')=='[검증] 검색대 근무 전 모바일 TBM' and t.get('tbmDate')=='2026-12-19' and t.get('zone')=='검색대' and t.get('status')=='open' and t.get('statusLabel')=='진행 중' and p.get('total')==2 and p.get('signed')==0 and p.get('unsigned')==2 and ids==sorted([sys.argv[2],sys.argv[3]]) and all(i.get('signed') is False and i.get('signatureData') is None for i in inv))
+print(('ok' if ok else 'bad') + f"|{p.get('total')}|{p.get('signed')}|{len(inv)}")
+PY
+)
+check "18-4" "201|ok" "$c_tbm_new|$(echo "$tbm_new_chk" | cut -d'|' -f1)" "TBM 개설 201 id=$TBMID — 초대 $(echo "$tbm_new_chk" | cut -d'|' -f4)명 · 서명 $(echo "$tbm_new_chk" | cut -d'|' -f3)/$(echo "$tbm_new_chk" | cut -d'|' -f2)명 · status=open"
+
+# 18-5 상세 — 초대 근무자 200(본인 정보만) · 비초대 403 · 관리자 200(초대자 전원·진행률) · 없는 번호 404
+c_tbm_d_b=$(curl -s -o "$WORK/tbm_d_b.json" -w "%{http_code}" -b "$B" "$BASE/api/tbm/$TBMID")
+c_tbm_d_nc=$(curl -s -o "$WORK/tbm_d_nc.json" -w "%{http_code}" -b "$NC" "$BASE/api/tbm/$TBMID")
+c_tbm_d_a=$(curl -s -o "$WORK/tbm_d_a.json" -w "%{http_code}" -b "$A" "$BASE/api/tbm/$TBMID")
+c_tbm_d_none=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" "$BASE/api/tbm/999999")
+tbm_d_chk=$(python3 - "$WORK/tbm_d_b.json" "$WORK/tbm_d_a.json" <<'PY'
+import json,sys
+b=json.load(open(sys.argv[1],encoding='utf-8')); a=json.load(open(sys.argv[2],encoding='utf-8'))
+inv=b.get('invite',{})
+ok_b=(b.get('isAdmin') is False and inv.get('loginId')=='ms.song' and inv.get('signed') is False and b.get('canSign') is True and 'invites' not in b and 'progress' not in b)
+p=a.get('progress',{}); invs=a.get('invites',[])
+ok_a=(a.get('isAdmin') is True and p.get('total')==2 and p.get('signed')==0 and len(invs)==2 and all(i.get('signatureData') is None for i in invs))
+print('|'.join('ok' if x else 'bad' for x in (ok_b,ok_a)))
+PY
+)
+check "18-5" "200|403|FORBIDDEN|200|404|ok|ok" "$c_tbm_d_b|$c_tbm_d_nc|$(jget "$WORK/tbm_d_nc.json" "d.get('code','')")|$c_tbm_d_a|$c_tbm_d_none|$(echo "$tbm_d_chk" | cut -d'|' -f1)|$(echo "$tbm_d_chk" | cut -d'|' -f2)" "TBM 상세: 초대 근무자 200(본인 초대 정보만·canSign) · 비초대 403 · 관리자 200(초대자 2명·진행률) · 없는 번호 404"
+
+# 18-6 서명 검증 — 비초대 403 · 빈 값/형식/PNG 아님 400
+c_s_nc=$(curl -s -o "$WORK/tbm_s_nc.json" -w "%{http_code}" -b "$NC" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/$TBMID/sign")
+c_s_empty=$(curl -s -o "$WORK/tbm_s_empty.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"signatureData":"  "}' "$BASE/api/tbm/$TBMID/sign")
+c_s_badfmt=$(curl -s -o "$WORK/tbm_s_badfmt.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"signatureData":"notadata"}' "$BASE/api/tbm/$TBMID/sign")
+c_s_notpng=$(curl -s -o "$WORK/tbm_s_notpng.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"signatureData":"data:image/png;base64,aGVsbG8gd29ybGQ="}' "$BASE/api/tbm/$TBMID/sign")
+c_s_none=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/999999/sign")
+check "18-6" "403|FORBIDDEN|400|EMPTY_SIGNATURE|400|BAD_SIGNATURE|400|BAD_SIGNATURE|404" "$c_s_nc|$(jget "$WORK/tbm_s_nc.json" "d.get('code','')")|$c_s_empty|$(jget "$WORK/tbm_s_empty.json" "d.get('code','')")|$c_s_badfmt|$(jget "$WORK/tbm_s_badfmt.json" "d.get('code','')")|$c_s_notpng|$(jget "$WORK/tbm_s_notpng.json" "d.get('code','')")|$c_s_none" "서명(SIGN) 검증: 비초대 403 · 빈 서명 400 EMPTY_SIGNATURE · 형식 오류 400 BAD_SIGNATURE · PNG 매직 아님 400 BAD_SIGNATURE · 없는 번호 404"
+
+# 18-7 초대 근무자(ms.song) 자필 서명 201 — 서명 시각·진행률 1/2
+c_s_ok=$(curl -s -o "$WORK/tbm_s_ok.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/$TBMID/sign")
+tbm_s_chk=$(python3 - "$WORK/tbm_s_ok.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); i=d.get('invite',{}); p=d.get('progress',{})
+ok=(i.get('signed') is True and isinstance(i.get('signedLabel'),str) and (i.get('signatureData') or '').startswith('data:image/png;base64,') and p.get('signed')==1 and p.get('total')==2 and p.get('unsigned')==1)
+print(('ok' if ok else 'bad') + f"|{i.get('signedLabel')}|{p.get('signed')}/{p.get('total')}")
+PY
+)
+check "18-7" "201|ok" "$c_s_ok|$(echo "$tbm_s_chk" | cut -d'|' -f1)" "자필 서명 201 — 서명시각 $(echo "$tbm_s_chk" | cut -d'|' -f2) · 진행률 $(echo "$tbm_s_chk" | cut -d'|' -f3)"
+
+# 18-8 중복 서명 400 ALREADY_SIGNED · 관리자 상세에서 서명 이미지·미서명자 확인
+c_s_dup=$(curl -s -o "$WORK/tbm_s_dup.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/$TBMID/sign")
+curl -s -b "$A" "$BASE/api/tbm/$TBMID" -o "$WORK/tbm_d_a2.json"
+tbm_d_a2=$(python3 - "$WORK/tbm_d_a2.json" "$B" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); inv=d.get('invites',[])
+s=[i for i in inv if i.get('signed')]; u=[i for i in inv if not i.get('signed')]
+ok=(len(s)==1 and s[0].get('loginId')=='ms.song' and (s[0].get('signatureData') or '').startswith('data:image/png;base64,') and isinstance(s[0].get('signedLabel'),str) and len(u)==1 and u[0].get('loginId')=='test.phone' and inv[0].get('signed') is False)
+print(('ok' if ok else 'bad') + f"|{len(s)}|{len(u)}|{(u[0].get('name') if u else '')}")
+PY
+)
+check "18-8" "400|ALREADY_SIGNED|ok" "$c_s_dup|$(jget "$WORK/tbm_s_dup.json" "d.get('code','')")|$(echo "$tbm_d_a2" | cut -d'|' -f1)" "중복 서명 400 ALREADY_SIGNED · 관리자 상세: 서명 $(echo "$tbm_d_a2" | cut -d'|' -f2)명(자필 이미지 포함) · 미서명 $(echo "$tbm_d_a2" | cut -d'|' -f3)명($(echo "$tbm_d_a2" | cut -d'|' -f4))"
+
+# 18-9 내 서명 대기 — 서명한 B 는 0건·mySigned, 서명 전 test.phone 은 1건·bootstrap.tbmPending=1
+curl -s -b "$B" "$BASE/api/tbm" -o "$WORK/tbm_b1.json"
+curl -s -b "$NA" "$BASE/api/tbm" -o "$WORK/tbm_na1.json"
+curl -s -b "$NA" "$BASE/api/bootstrap" -o "$WORK/boot_na1.json"
+tbm_pending=$(python3 - "$WORK/tbm_b1.json" "$WORK/tbm_na1.json" "$WORK/boot_na1.json" <<'PY'
+import json,sys
+b=json.load(open(sys.argv[1],encoding='utf-8')); na=json.load(open(sys.argv[2],encoding='utf-8')); boot=json.load(open(sys.argv[3],encoding='utf-8'))
+bi=b.get('items',[{}])[0]; ni=na.get('items',[{}])[0]
+ok_b=(b.get('pendingCount')==0 and bi.get('mySigned') is True and bi.get('canSign') is False and isinstance(bi.get('mySignedLabel'),str))
+ok_na=(na.get('pendingCount')==1 and ni.get('pending') is True and ni.get('canSign') is True and ni.get('mySigned') is False and boot.get('tbmPending')==1)
+print('|'.join('ok' if x else 'bad' for x in (ok_b,ok_na)) + f"|{na.get('pendingCount')}|{boot.get('tbmPending')}")
+PY
+)
+check "18-9" "ok|ok" "$(echo "$tbm_pending" | cut -d'|' -f1-2)" "목록 내 서명 상태: 서명 완료자 pendingCount=0 · 미서명자 pendingCount=$(echo "$tbm_pending" | cut -d'|' -f3) · bootstrap.tbmPending=$(echo "$tbm_pending" | cut -d'|' -f4)"
+
+# 18-10 마감 ↔ 다시 열기 — 일반 403 · 잘못된 상태 400 · 같은 상태 unchanged · 마감 후 서명 400 TBM_CLOSED
+c_st_b=$(curl -s -o "$WORK/tbm_st_b.json" -w "%{http_code}" -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"closed"}' "$BASE/api/tbm/$TBMID/status")
+c_st_bad=$(curl -s -o "$WORK/tbm_st_bad.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"nope"}' "$BASE/api/tbm/$TBMID/status")
+c_st_same=$(curl -s -o "$WORK/tbm_st_same.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"open"}' "$BASE/api/tbm/$TBMID/status")
+c_st_close=$(curl -s -o "$WORK/tbm_st_close.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"closed"}' "$BASE/api/tbm/$TBMID/status")
+c_s_closed=$(curl -s -o "$WORK/tbm_s_closed.json" -w "%{http_code}" -b "$NA" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/$TBMID/sign")
+c_st_open=$(curl -s -o "$WORK/tbm_st_open.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"open"}' "$BASE/api/tbm/$TBMID/status")
+check "18-10" "403|FORBIDDEN|400|BAD_STATUS|200|true|200|closed|400|TBM_CLOSED|200|open" "$c_st_b|$(jget "$WORK/tbm_st_b.json" "d.get('code','')")|$c_st_bad|$(jget "$WORK/tbm_st_bad.json" "d.get('code','')")|$c_st_same|$(jget "$WORK/tbm_st_same.json" "d.get('unchanged')")|$c_st_close|$(jget "$WORK/tbm_st_close.json" "d['tbm']['status']")|$c_s_closed|$(jget "$WORK/tbm_s_closed.json" "d.get('code','')")|$c_st_open|$(jget "$WORK/tbm_st_open.json" "d['tbm']['status']")" "TBM 마감(PATCH /api/tbm/:id/status): 일반 403 · 잘못된 상태 400 · 같은 상태 unchanged=true · 마감 후 미서명자 서명 400 TBM_CLOSED · 다시 열기 200"
+
+# 18-11 서명부 CSV — 일반 403 · 관리자 200 UTF-8 BOM · 헤더·2행(서명 완료/미서명)
+c_csv_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/tbm/$TBMID/export.csv")
+c_csv=$(curl -s -D "$WORK/tbm_csv.headers" -o "$WORK/tbm.csv" -w "%{http_code}" -b "$A" "$BASE/api/tbm/$TBMID/export.csv")
+tbm_csv=$(python3 - "$WORK/tbm.csv" <<'PY'
+import sys
+b=open(sys.argv[1],'rb').read(); t=b.decode('utf-8')
+lines=[x for x in t.replace('\ufeff','').split('\r\n') if x.strip()]
+hdr=lines[0] if lines else ''
+want='번호,TBM제목,TBM일자,구역,이름,사번,아이디,소속,파트,근무조,서명여부,서명시각'
+ok=(b.startswith(b'\xef\xbb\xbf') and hdr==want and len(lines)==3 and any('ms.song' in l and ',서명 완료,' in l for l in lines[1:]) and any('test.phone' in l and ',미서명,' in l for l in lines[1:]))
+print(('ok' if ok else 'bad') + f"|{len(lines)-1}|{hdr[:24]}")
+PY
+)
+tbm_csv_fn=$(grep -i '^content-disposition:' "$WORK/tbm_csv.headers" | tr -d '\r' | grep -o "hs2-tbm-$TBMID-signatures\.csv" | head -1)
+check "18-11" "403|200|text/csv;|ok|yes" "$c_csv_b|$c_csv|$(grep -i '^content-type:' "$WORK/tbm_csv.headers" | tr -d '\r' | awk '{print $2}')|$(echo "$tbm_csv" | cut -d'|' -f1)|$( [ -n "$tbm_csv_fn" ] && echo yes || echo no )" "TBM 서명부 CSV: 일반 403 · 관리자 200 · BOM·헤더 일치·$(echo "$tbm_csv" | cut -d'|' -f2)행(서명 완료 1·미서명 1) · 파일명 ${tbm_csv_fn:-없음}"
+
+# 18-12 초대 대상자 후보(GET /api/tbm/invitees) — 관리자 200 활성 계정 목록·소속/근무조 필터 · 일반 403
+c_inv_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/tbm/invitees")
+c_inv=$(curl -s -o "$WORK/tbm_inv.json" -w "%{http_code}" -b "$A" "$BASE/api/tbm/invitees")
+tbm_inv=$(python3 - "$WORK/tbm_inv.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); us=d.get('users',[])
+leak=any('password_hash' in u or 'passwordHash' in u for u in us)
+have=all(any(u.get('loginId')==lid for u in us) for lid in ('ms.song','test.phone','kim.dh'))
+ok=(d.get('ok') is True and len(us)>=7 and have and not leak and '관리' in d.get('teams',[]) and '기흥2팀' in d.get('teams',[]) and '교대-B' in d.get('shifts',[]) and 'zones' in d and all(isinstance(u.get('id'),int) for u in us))
+print(('ok' if ok else 'bad') + f"|{len(us)}|{len(d.get('teams',[]))}|{len(d.get('shifts',[]))}")
+PY
+)
+check "18-12" "403|200|ok" "$c_inv_b|$c_inv|$(echo "$tbm_inv" | cut -d'|' -f1)" "초대 후보(GET /api/tbm/invitees): 일반 403 · 관리자 200 활성 $(echo "$tbm_inv" | cut -d'|' -f2)명 · 소속 $(echo "$tbm_inv" | cut -d'|' -f3)종 · 근무조 $(echo "$tbm_inv" | cut -d'|' -f4)종 · 비번해시 미노출"
+
+# 18-13 전체 백업에 tbmSessions·tbmInvites(서명 이미지 포함) + 활동 이력 TBM 유형/라벨
+curl -s -b "$A" "$BASE/api/admin/backup.json" -o "$WORK/backup_tbm.json"
+bk_tbm=$(python3 - "$WORK/backup_tbm.json" "$TBMID" <<'PY'
+import json,sys
+raw=open(sys.argv[1],encoding='utf-8').read(); d=json.loads(raw); c=d.get('meta',{}).get('counts',{})
+ts=d.get('tbmSessions') or []; ti=d.get('tbmInvites') or []
+me=[x for x in ts if str(x.get('id'))==sys.argv[2]]
+signed=[x for x in ti if x.get('signedAt')]
+ok=(len(me)==1 and c.get('tbmSessions',0)==len(ts) and c.get('tbmInvites',0)==len(ti) and len(ti)>=2 and any((x.get('signatureData') or '').startswith('data:image/png;base64,') for x in signed) and d.get('meta',{}).get('signaturesIncluded') is True and 'password_hash' not in raw)
+print(('ok' if ok else 'bad') + f"|{c.get('tbmSessions')}|{c.get('tbmInvites')}")
+PY
+)
+check "18-13" "ok" "$(echo "$bk_tbm" | cut -d'|' -f1)" "전체 백업 JSON에 TBM 포함: tbmSessions $(echo "$bk_tbm" | cut -d'|' -f2)건 · tbmInvites $(echo "$bk_tbm" | cut -d'|' -f3)건(자필 서명 이미지 포함·건수 일치·비번해시 없음)"
+
+curl -s -b "$A" "$BASE/api/admin/activity?category=tbm&limit=200" -o "$WORK/act_tbm.json"
+act_tbm=$(python3 - "$WORK/act_tbm.json" "$TBMID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); logs=d.get('logs',[])
+cats={c.get('key'):c.get('label') for c in d.get('categories',[])}
+want={'tbm.create':'모바일 TBM 개설','tbm.sign':'TBM 자필 서명','tbm.status':'TBM 마감 상태 변경','tbm.export':'TBM 서명부 엑셀'}
+got={l.get('action'):l for l in logs if l.get('category')=='tbm'}
+ok=all(a in got and got[a].get('actionLabel')==lab for a,lab in want.items()) and cats.get('tbm')=='모바일 TBM' and all(l.get('targetLabel')==f"TBM #{sys.argv[2]}" for l in got.values())
+print(('ok' if ok else 'bad') + f"|{len(logs)}|{cats.get('tbm')}")
+PY
+)
+check "18-14" "ok" "$(echo "$act_tbm" | cut -d'|' -f1)" "활동 이력 TBM 유형(category=tbm · '$(echo "$act_tbm" | cut -d'|' -f3)'): $(echo "$act_tbm" | cut -d'|' -f2)건 — tbm.create/tbm.sign/tbm.status/tbm.export 라벨·대상(TBM #id) 확인"
+
+# 18-15 관리자 목록 — 초대 2·서명 1·내 미서명 여부(관리자는 초대받지 않음 → pending 제외)
+curl -s -b "$A" "$BASE/api/tbm" -o "$WORK/tbm_a1.json"
+tbm_a1=$(python3 - "$WORK/tbm_a1.json" "$TBMID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); it=[x for x in d.get('items',[]) if str(x.get('id'))==sys.argv[2]][0]
+ok=(d.get('isAdmin') is True and it.get('inviteCount')==2 and it.get('signedCount')==1 and it.get('unsignedCount')==1 and it.get('pct')==50 and it.get('myInvited') is False and it.get('pending') is False and d.get('pendingCount')==0)
+print(('ok' if ok else 'bad') + f"|{it.get('signedCount')}/{it.get('inviteCount')}|{it.get('pct')}")
+PY
+)
+check "18-15" "ok" "$(echo "$tbm_a1" | cut -d'|' -f1)" "관리자 TBM 목록: 초대 $(echo "$tbm_a1" | cut -d'|' -f2)·$(echo "$tbm_a1" | cut -d'|' -f3)% · 비초대 관리자 pending 제외"
 
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
