@@ -225,6 +225,43 @@ CREATE TABLE IF NOT EXISTS issues (
   resolved_by_name    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_issues_status ON issues(status);
+
+-- 공지사항 읽음 확인 (상세 진입 시 자동 기록) — post_reads(확인 버튼)와 별개로 관리자에게 읽음·미열람 현황을 보여 준다.
+CREATE TABLE IF NOT EXISTS notice_reads (
+  notice_id  TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at    TEXT NOT NULL,
+  PRIMARY KEY (notice_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notice_reads_notice ON notice_reads(notice_id);
+
+-- 구역별 교대 인수인계 — 다음 조 근무자가 인계 확인(ack)을 남긴다.
+CREATE TABLE IF NOT EXISTS handovers (
+  id          ${ID},
+  zone        TEXT NOT NULL,
+  shift       TEXT NOT NULL,
+  content     TEXT NOT NULL,
+  author_id   INTEGER NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  ack_by_id   INTEGER,
+  ack_by_name TEXT,
+  ack_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_handovers_zone ON handovers(zone, id DESC);
+
+-- 포털 오류·건의함 — 직원이 보내고 관리자가 접수/처리완료로 바꾼다.
+CREATE TABLE IF NOT EXISTS feedbacks (
+  id          ${ID},
+  category    TEXT NOT NULL DEFAULT '오류',
+  content     TEXT NOT NULL,
+  user_id     INTEGER NOT NULL,
+  user_name   TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done')),
+  created_at  TEXT NOT NULL,
+  resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_feedbacks_status ON feedbacks(status, id DESC);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -402,7 +439,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -772,6 +809,122 @@ async function deleteRead(postId, userId) {
   return (await run('DELETE FROM post_reads WHERE post_id = ? AND user_id = ?', [postId, userId])).changes;
 }
 
+/* ------------------------------------------------------------- notice_reads */
+
+// 공지 읽음 기록 — 처음 읽은 시각을 유지한다(다시 열어도 시각이 바뀌지 않음). 새로 기록했으면 1, 이미 있으면 0.
+async function recordNoticeRead(noticeId, userId, readAt) {
+  return (await run(`INSERT INTO notice_reads (notice_id, user_id, read_at) VALUES (?, ?, ?)
+              ON CONFLICT (notice_id, user_id) DO NOTHING`, [noticeId, userId, readAt])).changes;
+}
+// 활성 계정 기준 전체 인원(공지 읽음 현황의 '전체 M명').
+async function countActiveUsers() {
+  const r = await get("SELECT COUNT(*) AS n FROM users WHERE active = 1 AND status <> 'disabled'");
+  return Number(r ? r.n : 0);
+}
+// 공지별 읽음 인원(활성 계정만) — { notice_id: n } 형태의 배열.
+async function noticeReadCounts() {
+  return all(`SELECT nr.notice_id, COUNT(*) AS n FROM notice_reads nr
+    JOIN users u ON u.id = nr.user_id
+    WHERE u.active = 1 AND u.status <> 'disabled'
+    GROUP BY nr.notice_id`);
+}
+async function getNoticeReadStat(noticeId) {
+  const r = await get(`SELECT COUNT(*) AS n FROM notice_reads nr JOIN users u ON u.id = nr.user_id
+    WHERE nr.notice_id = ? AND u.active = 1 AND u.status <> 'disabled'`, [noticeId]);
+  return { read: Number(r ? r.n : 0), total: await countActiveUsers() };
+}
+// 관리자 읽음 현황: 활성 계정을 읽은 사람(readers)과 미열람자(unread)로 나눠 돌려준다.
+async function getNoticeReadSummary(noticeId) {
+  const rows = await all(`SELECT u.id, u.login_id, u.sabun, u.name, u.team, u.part, u.shift, u.position, u.role, nr.read_at
+    FROM users u LEFT JOIN notice_reads nr ON nr.user_id = u.id AND nr.notice_id = ?
+    WHERE u.active = 1 AND u.status <> 'disabled'
+    ORDER BY u.team, u.name, u.id`, [noticeId]);
+  const base = r => ({
+    userId: Number(r.id), loginId: r.login_id, sabun: r.sabun, name: r.name, team: r.team || '',
+    part: r.part || '', shift: r.shift || '', position: r.position || '', role: r.role
+  });
+  const readers = [], unread = [];
+  for (const r of rows) {
+    if (r.read_at) readers.push({ ...base(r), readAt: r.read_at });
+    else unread.push(base(r));
+  }
+  readers.sort((a, b) => String(a.readAt).localeCompare(String(b.readAt)) || a.name.localeCompare(b.name, 'ko'));
+  return { total: rows.length, readers, unread };
+}
+async function listAllNoticeReads(max = 50000) {
+  const n = Math.min(Math.max(1, Number(max) || 50000), 200000);
+  return all('SELECT notice_id, user_id, read_at FROM notice_reads ORDER BY notice_id, user_id LIMIT ?', [n]);
+}
+
+/* ---------------------------------------------------------------- handovers */
+
+function handoverRow(r) {
+  return {
+    id: Number(r.id), zone: r.zone, shift: r.shift, content: r.content,
+    authorId: Number(r.author_id), authorName: r.author_name, createdAt: r.created_at,
+    ackById: r.ack_by_id == null ? null : Number(r.ack_by_id),
+    ackByName: r.ack_by_name || null, ackAt: r.ack_at || null
+  };
+}
+async function listHandovers(opts = {}) {
+  const where = [], params = [];
+  if (opts.zone) { where.push('zone = ?'); params.push(String(opts.zone)); }
+  if (opts.shift) { where.push('shift = ?'); params.push(String(opts.shift)); }
+  const n = Math.min(Math.max(1, Number(opts.limit) || 100), 50000);
+  const rows = await all(`SELECT * FROM handovers ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY id DESC LIMIT ?`, [...params, n]);
+  return rows.map(handoverRow);
+}
+async function getHandover(id) {
+  const r = await get('SELECT * FROM handovers WHERE id = ?', [id]);
+  return r ? handoverRow(r) : null;
+}
+async function insertHandover(h) {
+  return insert(`INSERT INTO handovers (zone, shift, content, author_id, author_name, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+    [h.zone, h.shift, h.content, h.author_id, h.author_name, h.created_at]);
+}
+async function ackHandover(id, byId, byName, atIso) {
+  return (await run(`UPDATE handovers SET ack_by_id = ?, ack_by_name = ?, ack_at = ?
+    WHERE id = ? AND ack_at IS NULL`, [byId, byName, atIso, id])).changes;
+}
+
+/* ---------------------------------------------------------------- feedbacks */
+
+function feedbackRow(r) {
+  return {
+    id: Number(r.id), category: r.category, content: r.content,
+    userId: Number(r.user_id), userName: r.user_name, status: r.status,
+    createdAt: r.created_at, resolvedAt: r.resolved_at || null
+  };
+}
+async function listFeedbacks(opts = {}) {
+  const where = [], params = [];
+  if (opts.status === 'open' || opts.status === 'done') { where.push('status = ?'); params.push(opts.status); }
+  const n = Math.min(Math.max(1, Number(opts.limit) || 200), 50000);
+  const rows = await all(`SELECT * FROM feedbacks ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, id DESC LIMIT ?`, [...params, n]);
+  return rows.map(feedbackRow);
+}
+async function getFeedback(id) {
+  const r = await get('SELECT * FROM feedbacks WHERE id = ?', [id]);
+  return r ? feedbackRow(r) : null;
+}
+async function insertFeedback(f) {
+  return insert(`INSERT INTO feedbacks (category, content, user_id, user_name, status, created_at, resolved_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [f.category, f.content, f.user_id, f.user_name, f.status || 'open', f.created_at, f.resolved_at ?? null]);
+}
+async function updateFeedbackStatus(id, status, resolvedAt) {
+  return (await run('UPDATE feedbacks SET status = ?, resolved_at = ? WHERE id = ?', [status, resolvedAt ?? null, id])).changes;
+}
+async function feedbackSummary() {
+  const r = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+      SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done FROM feedbacks`);
+  return { total: Number(r && r.total || 0), open: Number(r && r.open || 0), done: Number(r && r.done || 0) };
+}
+
 /* ------------------------------------------------------------------- shifts */
 
 async function insertShift(memberId, workDate, code, gate) {
@@ -838,6 +991,12 @@ async function listLiveComments(limit = 100) {
 async function listLiveCommentsAfter(afterId, limit = 200) {
   const n = Math.min(Math.max(1, Number(limit) || 200), 500);
   const rows = await all('SELECT * FROM live_comments WHERE id > ? ORDER BY id ASC LIMIT ?', [Number(afterId) || 0, n]);
+  return rows.map(liveCommentRow);
+}
+// 전체 백업 전용 — 실시간 톡 전체(최신순, id 오름차순으로 복원하기 쉽게).
+async function listAllLiveComments(max = 50000) {
+  const n = Math.min(Math.max(1, Number(max) || 50000), 200000);
+  const rows = await all('SELECT * FROM live_comments ORDER BY id ASC LIMIT ?', [n]);
   return rows.map(liveCommentRow);
 }
 async function getLiveComment(id) {
@@ -1099,8 +1258,10 @@ const ACTIVITY_CATEGORY_SQL = {
   patrol: "a.action LIKE 'patrol.%'",
   issue: "a.action LIKE 'issue.%'",
   live: "a.action LIKE 'live.%'",
-  post: "(a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%')",
-  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%')"
+  post: "(a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%')",
+  handover: "a.action LIKE 'handover.%'",
+  feedback: "a.action LIKE 'feedback.%'",
+  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%')"
 };
 const ACTIVITY_SELECT = `SELECT a.id, a.user_id,
     COALESCE(u.login_id, a.login_id) AS login_id, u.sabun, COALESCE(u.name, '') AS user_name,
@@ -1163,9 +1324,12 @@ module.exports = {
   getAttachmentsForPost, getAttachment, insertAttachment, linkAttachmentToPost, unlinkAttachmentsNotIn,
   detachAttachmentsOfPost, listAttachmentsOfUser, deleteAttachment, putAttachmentBlob, getAttachmentBlob,
   getReadsForUser, upsertRead, deleteRead,
+  recordNoticeRead, countActiveUsers, noticeReadCounts, getNoticeReadStat, getNoticeReadSummary, listAllNoticeReads,
+  listHandovers, getHandover, insertHandover, ackHandover,
+  listFeedbacks, getFeedback, insertFeedback, updateFeedbackStatus, feedbackSummary,
   insertShift, insertShiftsBulk, getShiftsBetween,
   insertPatrolLog, listPatrolLogs, getPatrolSummary,
-  listLiveComments, listLiveCommentsAfter, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
+  listLiveComments, listLiveCommentsAfter, listAllLiveComments, getLiveComment, insertLiveComment, deleteLiveComment, countLiveComments,
   listInspections, getInspection, insertInspection, deleteInspection, listInspectionsForExport,
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue, listIssuesForExport,
   getSetting, setSetting,

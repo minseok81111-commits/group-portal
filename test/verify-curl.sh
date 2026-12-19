@@ -986,6 +986,198 @@ PY
 )
 check "16-8" "ok" "$(echo "$pr_act" | cut -d'|' -f1)" "활동 이력(auth)에 auth.privacy_agree $(echo "$pr_act" | cut -d'|' -f2)건 · 표시 '$(echo "$pr_act" | cut -d'|' -f3)'"
 
+echo "=== [17] 운영·현장 기능 4종 — 전체 데이터 백업 · 공지 읽음 확인 · 구역별 교대 인수인계 · 오류·건의함 ==="
+# 17-1 전체 데이터 백업 — 비로그인 401 · 일반 403 · 관리자 200 JSON 파일(hs2-portal-backup-YYYYMMDD.json)
+c_bk_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/admin/backup.json")
+c_bk_user=$(curl -s -o "$WORK/bk_forbidden.json" -w "%{http_code}" -b "$B" "$BASE/api/admin/backup.json")
+c_bk=$(curl -s -D "$WORK/bk.headers" -o "$WORK/backup.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/backup.json")
+bk_ct=$(grep -i '^content-type:' "$WORK/bk.headers" | tr -d '\r' | awk '{print $2}')
+bk_fn=$(grep -i '^content-disposition:' "$WORK/bk.headers" | tr -d '\r' | grep -o 'hs2-portal-backup-[0-9]\{8\}\.json' | head -1)
+check "17-1" "401|403|200|application/json;|yes" "$c_bk_unauth|$c_bk_user|$c_bk|$bk_ct|$( [ -n "$bk_fn" ] && echo yes || echo no )" "백업 API: 비로그인 401 · 일반 403 · 관리자 200 ${bk_fn:-없음} (${bk_ct:-?})"
+
+# 17-2 백업 JSON 구조·건수 일치·민감 비밀정보 미포함
+bk_chk=$(python3 - "$WORK/backup.json" <<'PY'
+import json,sys
+raw=open(sys.argv[1],encoding='utf-8').read()
+d=json.loads(raw)
+m=d.get('meta',{}); c=m.get('counts',{})
+keys=('notices','noticeReads','patrolInspections','issues','liveComments','handovers','feedbacks','accounts')
+sections_ok=all(isinstance(d.get(k),list) for k in keys) and isinstance(m.get('generatedAt'),str) and m.get('generatedBy',{}).get('loginId')=='kim.dh' and m.get('format')=='hs2-portal-backup'
+counts_ok=all(c.get(k)==len(d.get(k,[])) for k in keys) and c.get('accounts',0)>=7 and c.get('notices',0)>=10
+leak=any(x in raw for x in ('password_hash','$2b$','$2a$','$2y$','gp_sid','failed_attempts','locked_until','session_token'))
+accts=d.get('accounts') or [{}]
+acct_keys=set(accts[0].keys())
+acct_ok=('passwordHash' not in acct_keys) and ('hash' not in acct_keys) and ('loginId' in acct_keys) and ('sabun' in acct_keys) and all(('token' not in k.lower()) for k in acct_keys)
+print('|'.join('ok' if x else 'bad' for x in (sections_ok,counts_ok,not leak,acct_ok)) + f"|{c.get('notices')}|{c.get('accounts')}|{c.get('handovers')}|{c.get('feedbacks')}")
+PY
+)
+check "17-2" "ok|ok|ok|ok" "$(echo "$bk_chk" | cut -d'|' -f1-4)" "백업 JSON: 공지·읽음·순회점검·이슈·실시간톡·인수인계·건의함·계정 목록 · 건수 일치 · 비번해시/세션토큰 미포함 (공지=$(echo "$bk_chk" | cut -d'|' -f5) 계정=$(echo "$bk_chk" | cut -d'|' -f6))"
+
+# 17-3 백업 감사로그(admin.backup = '전체 데이터 백업')
+curl -s -b "$A" "$BASE/api/admin/activity?category=admin&limit=200" -o "$WORK/act_backup.json"
+bk_act=$(python3 - "$WORK/act_backup.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+v=[l for l in d.get('logs',[]) if l.get('action')=='admin.backup']
+print(('ok' if v else 'no') + f"|{len(v)}|{(v[0].get('actionLabel') if v else '')}|{(v[0].get('target') if v else '')}")
+PY
+)
+check "17-3" "ok|1|전체 데이터 백업" "$(echo "$bk_act" | cut -d'|' -f1-3)" "감사로그 admin.backup 기록 · 라벨 '전체 데이터 백업' · 대상 $(echo "$bk_act" | cut -d'|' -f4)"
+
+# 17-4 공지 읽음 — 상세 진입 시 POST /api/notices/:id/read (처음 1회 기록, 재열람은 시각 유지)
+c_nr_unauth=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" "$BASE/api/notices/n01/read")
+c_nr_b=$(curl -s -o "$WORK/nr_b.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{}' "$BASE/api/notices/n01/read")
+nr_first=$(jget "$WORK/nr_b.json" "d.get('firstRead')")
+nr_count1=$(jget "$WORK/nr_b.json" "d.get('readCount')")
+nr_total=$(jget "$WORK/nr_b.json" "d.get('total')")
+c_nr_b2=$(curl -s -o "$WORK/nr_b2.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{}' "$BASE/api/notices/n01/read")
+nr_count2=$(jget "$WORK/nr_b2.json" "d.get('readCount')")
+check "17-4" "401|200|true|1|200|false|1" "$c_nr_unauth|$c_nr_b|$nr_first|$nr_count1|$c_nr_b2|$(jget "$WORK/nr_b2.json" "d.get('firstRead')")|$nr_count2" "공지 읽음 기록: 비로그인 401 · 첫 열람 firstRead=true/readCount=1 · 재열람 firstRead=false/그대로 1 (전체 ${nr_total}명)"
+
+# 17-5 /api/bootstrap 의 noticeStats 로 카드의 '읽음 N / 전체 M명' 내려줌
+curl -s -b "$B" "$BASE/api/bootstrap" -o "$WORK/boot_nr.json"
+boot_nr=$(python3 - "$WORK/boot_nr.json" "$nr_total" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+st=(d.get('noticeStats') or {}).get('n01') or {}
+notices=[p['id'] for p in d.get('posts',[]) if p.get('kind')=='notice']
+ok=bool(st) and st.get('read')==1 and st.get('total')==int(sys.argv[2]) and all(n in d.get('noticeStats',{}) for n in notices)
+print(('ok' if ok else 'bad') + f"|{st.get('read')}|{st.get('total')}|{len(d.get('noticeStats',{}))}")
+PY
+)
+check "17-5" "ok|1" "$(echo "$boot_nr" | cut -d'|' -f1-2)" "bootstrap noticeStats.n01 = 읽음 $(echo "$boot_nr" | cut -d'|' -f2) / 전체 $(echo "$boot_nr" | cut -d'|' -f3)명 · 공지 $(echo "$boot_nr" | cut -d'|' -f4)건 포함"
+
+# 17-6 관리자 읽음 현황 — 읽은 인원 + 미열람자 명단, 일반 계정 403
+c_rd_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/notices/n01/reads")
+c_rd=$(curl -s -o "$WORK/nr_reads.json" -w "%{http_code}" -b "$A" "$BASE/api/notices/n01/reads")
+rd_chk=$(python3 - "$WORK/nr_reads.json" "$nr_total" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+rd=d.get('readers') or []; un=d.get('unread') or []
+ok=(d.get('readCount')==1 and d.get('unreadCount')==int(sys.argv[2])-1 and len(rd)==1 and rd[0].get('loginId')=='ms.song' and isinstance(rd[0].get('readLabel'),str) and any(u.get('loginId')=='kim.dh' for u in un) and d.get('notice',{}).get('id')=='n01')
+print(('ok' if ok else 'bad') + f"|{d.get('readCount')}|{d.get('unreadCount')}|{(rd[0].get('name') if rd else '')}")
+PY
+)
+check "17-6" "403|200|ok" "$c_rd_user|$c_rd|$(echo "$rd_chk" | cut -d'|' -f1)" "읽음 현황: 일반 403 · 관리자 200 · 읽음 $(echo "$rd_chk" | cut -d'|' -f2)명($(echo "$rd_chk" | cut -d'|' -f4)) · 미열람 $(echo "$rd_chk" | cut -d'|' -f3)명(명단 포함)"
+
+# 17-7 읽음 현황 CSV — 관리자 200 UTF-8 BOM, 일반 403
+c_rc_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/notices/n01/reads.csv")
+c_rc=$(curl -s -D "$WORK/rc.headers" -o "$WORK/reads.csv" -w "%{http_code}" -b "$A" "$BASE/api/notices/n01/reads.csv")
+rc_chk=$(python3 - "$WORK/reads.csv" "$nr_total" <<'PY'
+import sys
+b=open(sys.argv[1],'rb').read()
+t=b.decode('utf-8')
+lines=[x for x in t.replace('\ufeff','').split('\r\n') if x.strip()]
+hdr=lines[0] if lines else ''
+ok=(b.startswith(b'\xef\xbb\xbf') and hdr=='이름,사번,아이디,소속,근무조,읽음여부,읽은시각' and len(lines)==int(sys.argv[2])+1
+    and any('ms.song' in l and l.split(',')[5]=='읽음' for l in lines[1:])
+    and any(l.split(',')[5]=='미열람' for l in lines[1:]))
+print(('ok' if ok else 'bad') + f"|{len(lines)-1}|{hdr}")
+PY
+)
+check "17-7" "403|200|text/csv;" "$c_rc_user|$c_rc|$(grep -i '^content-type:' "$WORK/rc.headers" | tr -d '\r' | awk '{print $2}')" "읽음 CSV: 일반 403 · 관리자 200 · BOM·헤더·$(echo "$rc_chk" | cut -d'|' -f2)행(미열람+읽음)"
+
+# 17-8 공지가 아닌 문서/없는 공지는 읽음 기록 거부
+c_nr_shift=$(curl -s -o "$WORK/nr_shift.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{}' "$BASE/api/notices/s01/read")
+c_nr_none=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{}' "$BASE/api/notices/nope99/read")
+check "17-8" "400|NOT_NOTICE|404" "$c_nr_shift|$(jget "$WORK/nr_shift.json" "d.get('code','')")|$c_nr_none" "공지가 아닌 글(s01)은 400 NOT_NOTICE · 없는 공지는 404"
+
+# 17-9 구역별 교대 인수인계 — 작성 201 · 본인 확인 거부 · 다음 조 확인 200 · 중복 확인 unchanged
+c_ho_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/handovers")
+c_ho=$(curl -s -o "$WORK/ho_create.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" \
+  -d '{"zone":"정문","shift":"주간","content":"[검증] 정문 방문객 차량 2대 사전 등록됨 · 후문 자동문 센서 점검 필요"}' "$BASE/api/handovers")
+HOID=$(jget "$WORK/ho_create.json" "d['handover']['id']")
+check "17-9" "401|201|정문|주간|false|false" "$c_ho_unauth|$c_ho|$(jget "$WORK/ho_create.json" "d['handover']['zone']")|$(jget "$WORK/ho_create.json" "d['handover']['shift']")|$(jget "$WORK/ho_create.json" "d['handover']['acked']")|$(jget "$WORK/ho_create.json" "d['handover']['canAck']")" "인수인계 작성(POST /api/handovers): 비로그인 401 · 일반 근무자 201 id=$HOID (본인 글 canAck=false)"
+
+c_ho_self=$(curl -s -o "$WORK/ho_self.json" -w "%{http_code}" -b "$B" -X POST "$BASE/api/handovers/$HOID/ack")
+check "17-10" "400|SELF_ACK" "$c_ho_self|$(jget "$WORK/ho_self.json" "d.get('code','')")" "작성자 본인 인계 확인 거부(400 SELF_ACK)"
+
+curl -s -b "$A" "$BASE/api/handovers?limit=100" -o "$WORK/ho_list.json"
+c_ho_list=$(python3 - "$WORK/ho_list.json" "$HOID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+h=[x for x in d.get('handovers',[]) if str(x.get('id'))==sys.argv[2]]
+print(('ok' if h and h[0].get('canAck') is True and h[0].get('mine') is False else 'bad') + f"|{len(d.get('handovers',[]))}|{','.join(d.get('zones',[])[:3])}")
+PY
+)
+check "17-11" "200|ok" "$(curl -s -o /dev/null -w '%{http_code}' -b "$A" "$BASE/api/handovers")|$(echo "$c_ho_list" | cut -d'|' -f1)" "다음 조(관리자 A) 목록 조회: canAck=true · 구역 $(echo "$c_ho_list" | cut -d'|' -f3)"
+
+c_ho_ack=$(curl -s -o "$WORK/ho_ack.json" -w "%{http_code}" -b "$A" -X POST "$BASE/api/handovers/$HOID/ack")
+ho_ack_chk=$(python3 - "$WORK/ho_ack.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); h=d.get('handover',{})
+ok=(h.get('acked') is True and h.get('ackByName')=='김도현' and isinstance(h.get('ackAt'),str) and isinstance(h.get('ackLabel'),str) and h.get('canAck') is False)
+print(('ok' if ok else 'bad') + f"|{h.get('ackByName')}|{h.get('ackLabel')}")
+PY
+)
+check "17-12" "200|ok" "$c_ho_ack|$(echo "$ho_ack_chk" | cut -d'|' -f1)" "인계 확인(POST /api/handovers/:id/ack): 확인자 '$(echo "$ho_ack_chk" | cut -d'|' -f2)' · 확인시각 $(echo "$ho_ack_chk" | cut -d'|' -f3)"
+
+c_ho_ack2=$(curl -s -o "$WORK/ho_ack2.json" -w "%{http_code}" -b "$B" -X POST "$BASE/api/handovers/$HOID/ack")
+check "17-13" "200|true" "$c_ho_ack2|$(jget "$WORK/ho_ack2.json" "d.get('unchanged')")" "이미 확인된 인수인계 재확인 → 200 unchanged=true(중복 기록 없음)"
+
+c_ho_badz=$(curl -s -o "$WORK/ho_badz.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"zone":"옥상","shift":"주간","content":"x"}' "$BASE/api/handovers")
+c_ho_bads=$(curl -s -o "$WORK/ho_bads.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"zone":"정문","shift":"오전","content":"x"}' "$BASE/api/handovers")
+c_ho_empty=$(curl -s -o "$WORK/ho_empty.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"zone":"정문","shift":"야간","content":"   "}' "$BASE/api/handovers")
+c_ho_none=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -X POST "$BASE/api/handovers/999999/ack")
+check "17-14" "400|BAD_ZONE|400|BAD_SHIFT|400|EMPTY_CONTENT|404" "$c_ho_badz|$(jget "$WORK/ho_badz.json" "d.get('code','')")|$c_ho_bads|$(jget "$WORK/ho_bads.json" "d.get('code','')")|$c_ho_empty|$(jget "$WORK/ho_empty.json" "d.get('code','')")|$c_ho_none" "인수인계 검증: 잘못된 구역/근무조/빈 내용 400 · 없는 번호 404"
+
+# 17-15 포털 오류·건의함 — 직원 제출 201 · 관리자 목록/처리완료 PATCH · 일반 403
+c_fb_unauth=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" -d '{"category":"오류","content":"x"}' "$BASE/api/feedback")
+c_fb=$(curl -s -o "$WORK/fb_create.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" \
+  -d '{"category":"오류","content":"[검증] 순회점검 사진이 가끔 두 번 올라갑니다"}' "$BASE/api/feedback")
+FBID=$(jget "$WORK/fb_create.json" "d['feedback']['id']")
+check "17-15" "401|201|오류|open|접수|송민석" "$c_fb_unauth|$c_fb|$(jget "$WORK/fb_create.json" "d['feedback']['category']")|$(jget "$WORK/fb_create.json" "d['feedback']['status']")|$(jget "$WORK/fb_create.json" "d['feedback']['statusLabel']")|$(jget "$WORK/fb_create.json" "d['feedback']['userName']")" "건의 제출(POST /api/feedback): 비로그인 401 · 직원 201 id=$FBID (분류 오류 · status=open)"
+
+c_fb_badc=$(curl -s -o "$WORK/fb_badc.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"category":"칭찬","content":"x"}' "$BASE/api/feedback")
+c_fb_empty=$(curl -s -o "$WORK/fb_empty.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"category":"건의","content":" "}' "$BASE/api/feedback")
+check "17-16" "400|BAD_CATEGORY|400|EMPTY_CONTENT" "$c_fb_badc|$(jget "$WORK/fb_badc.json" "d.get('code','')")|$c_fb_empty|$(jget "$WORK/fb_empty.json" "d.get('code','')")" "건의 검증: 분류(오류·건의) 외 400 · 빈 내용 400"
+
+c_fb_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/admin/feedbacks")
+c_fb_list=$(curl -s -o "$WORK/fb_list.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/feedbacks")
+fb_list_chk=$(python3 - "$WORK/fb_list.json" "$FBID" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+v=[x for x in d.get('feedbacks',[]) if str(x.get('id'))==sys.argv[2]]
+sm=d.get('summary',{})
+ok=bool(v) and v[0].get('status')=='open' and v[0].get('content','').startswith('[검증]') and sm.get('open',0)>=1 and sm.get('total',0)>=1 and sm.get('done',0)>=0
+print(('ok' if ok else 'bad') + f"|{sm.get('open')}|{sm.get('total')}")
+PY
+)
+check "17-17" "403|200|ok" "$c_fb_user|$c_fb_list|$(echo "$fb_list_chk" | cut -d'|' -f1)" "관리자 건의 목록(GET /api/admin/feedbacks): 일반 403 · 관리자 200 (접수 $(echo "$fb_list_chk" | cut -d'|' -f2)건 / 전체 $(echo "$fb_list_chk" | cut -d'|' -f3)건)"
+
+c_fb_user_patch=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/admin/feedbacks/$FBID")
+c_fb_done=$(curl -s -o "$WORK/fb_done.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/admin/feedbacks/$FBID")
+fb_done_chk=$(python3 - "$WORK/fb_done.json" <<'PY'
+import json,sys
+f=json.load(open(sys.argv[1],encoding='utf-8')).get('feedback',{})
+ok=(f.get('status')=='done' and f.get('statusLabel')=='처리완료' and isinstance(f.get('resolvedAt'),str) and isinstance(f.get('resolvedLabel'),str))
+print(('ok' if ok else 'bad') + f"|{f.get('status')}|{f.get('resolvedLabel')}")
+PY
+)
+check "17-18" "403|200|ok|done" "$c_fb_user_patch|$c_fb_done|$(echo "$fb_done_chk" | cut -d'|' -f1)|$(echo "$fb_done_chk" | cut -d'|' -f2)" "처리완료 전환(PATCH /api/admin/feedbacks/:id): 일반 403 · 관리자 200 · done ($(echo "$fb_done_chk" | cut -d'|' -f3))"
+
+c_fb_done2=$(curl -s -o "$WORK/fb_done2.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/admin/feedbacks/$FBID")
+c_fb_badst=$(curl -s -o "$WORK/fb_badst.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"nope"}' "$BASE/api/admin/feedbacks/$FBID")
+c_fb_none=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/admin/feedbacks/999999")
+check "17-19" "200|true|400|BAD_STATUS|404" "$c_fb_done2|$(jget "$WORK/fb_done2.json" "d.get('unchanged')")|$c_fb_badst|$(jget "$WORK/fb_badst.json" "d.get('code','')")|$c_fb_none" "건의 처리: 같은 상태 재요청 unchanged=true · 잘못된 상태 400 · 없는 번호 404"
+
+# 17-20 활동 이력 — 새 행위 라벨·유형(인수인계/건의함/공지 읽음/전체 데이터 백업)
+curl -s -b "$A" "$BASE/api/admin/activity?category=handover&limit=100" -o "$WORK/act_ho.json"
+curl -s -b "$A" "$BASE/api/admin/activity?category=feedback&limit=100" -o "$WORK/act_fb.json"
+curl -s -b "$A" "$BASE/api/admin/activity?category=post&limit=200" -o "$WORK/act_post.json"
+act_new=$(python3 - "$WORK/act_ho.json" "$WORK/act_fb.json" "$WORK/act_post.json" <<'PY'
+import json,sys
+ho=json.load(open(sys.argv[1],encoding='utf-8')).get('logs',[])
+fb=json.load(open(sys.argv[2],encoding='utf-8')).get('logs',[])
+po=json.load(open(sys.argv[3],encoding='utf-8')).get('logs',[])
+ho_ok=any(l.get('action')=='handover.create' and l.get('actionLabel')=='교대 인수인계 작성' for l in ho) and any(l.get('action')=='handover.ack' and l.get('actionLabel')=='교대 인수인계 확인' for l in ho)
+fb_ok=any(l.get('action')=='feedback.create' and l.get('actionLabel')=='포털 오류·건의 접수' for l in fb) and any(l.get('action')=='feedback.status' and l.get('actionLabel')=='건의 처리 상태 변경' for l in fb)
+po_ok=any(l.get('action')=='notice.read' and l.get('actionLabel')=='공지 읽음' for l in po)
+print('|'.join('ok' if x else 'bad' for x in (ho_ok,fb_ok,po_ok)) + f"|{len(ho)}|{len(fb)}")
+PY
+)
+check "17-20" "ok|ok|ok" "$(echo "$act_new" | cut -d'|' -f1-3)" "활동 이력 새 유형/라벨: 인수인계 $(echo "$act_new" | cut -d'|' -f4)건 · 건의함 $(echo "$act_new" | cut -d'|' -f5)건 · 공지 읽음(post 유형) 포함"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

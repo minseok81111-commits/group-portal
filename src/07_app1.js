@@ -297,13 +297,65 @@ async function doInstall() {
   }
   openInstallGuide();
 }
+/* 바탕화면(홈 화면) 아이콘 추가 10초 안내 — #/me · #/menu
+   지금 기기의 브라우저에 맞는 순서를 펼쳐 보여 주고, 다른 기기 안내도 접어서 함께 둔다. */
+const INSTALL_GUIDES = [
+  { key: "android-chrome", title: "안드로이드 · 크롬", steps: [
+    "화면 <b>오른쪽 위</b> 주소창 옆 <b>⋮(점 세 개)</b>를 누릅니다.",
+    "목록에서 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누릅니다. — 보통 위에서 4~5번째에 있습니다.",
+    "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2 포털</b> 아이콘이 생깁니다."
+  ], tip: "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다." },
+  { key: "samsung", title: "삼성 인터넷", steps: [
+    "화면 <b>오른쪽 아래</b> <b>≡(메뉴)</b> 버튼을 누릅니다.",
+    "메뉴를 <b>위로 조금 올려</b> <b>홈 화면에 추가</b>를 누릅니다.",
+    "이름이 <b>HS2 포털</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
+  ], tip: "삼성 인터넷은 자동 설치 창 대신 이 메뉴로 추가합니다." },
+  { key: "ios-safari", title: "아이폰 · 사파리", steps: [
+    "사파리에서 포털을 연 상태에서 화면 <b>아래 가운데</b>의 <b>공유 버튼</b>(□↑)을 누릅니다. — 홈 버튼이 있는 아이폰은 <b>오른쪽 위</b>에 있습니다.",
+    "공유 목록을 <b>위로 올려 내린 뒤</b> <b>홈 화면에 추가</b>를 누릅니다. — 목록 아래쪽에 있습니다.",
+    "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다."
+  ], tip: "아이폰은 사파리에서만 됩니다. 카카오톡·네이버 앱에서 열었다면 먼저 사파리로 열어 주세요." }
+];
+function installGuideCardHtml() {
+  const p = pwaPlatform();
+  const currentKey = p === "android-chrome" ? "android-chrome" : p === "samsung" ? "samsung" : p === "ios-safari" ? "ios-safari" : "";
+  if (isStandalone()) {
+    return `<div class="card me-card ig-card" id="installGuideCard">
+      <div class="card-h"><span class="ig-emoji" aria-hidden="true">📱</span><h3>바탕화면에 앱으로 추가하기</h3><span class="more">${badge("설치됨", "ok", true)}</span></div>
+      <div class="card-b"><p class="ig-lead">${icon("checkc", "sm")} 지금 홈 화면 아이콘(앱)으로 실행 중입니다. 주소창 없이 전체 화면으로 동작합니다.</p></div>
+    </div>`;
+  }
+  let notice = "";
+  if (p === "inapp") notice = `<p class="ig-extra">${icon("alert", "sm")} 지금은 앱(카카오톡·네이버 등) 안에서 열려 있습니다. 오른쪽 위 <b>메뉴(⋮ 또는 ⋯) → 브라우저에서 열기</b>로 크롬·사파리에서 다시 열어 주세요.</p>`;
+  else if (p === "ios-other") notice = `<p class="ig-extra">${icon("alert", "sm")} 아이폰 크롬·네이버 앱에서는 홈 화면 추가가 제한됩니다. <b>사파리</b>로 열어 주세요.</p>`;
+  else if (p === "desktop-chrome" || p === "edge") notice = `<p class="ig-extra">${icon("info", "sm")} PC에서는 주소창 오른쪽 <b>설치 아이콘(⊕)</b> → <b>설치</b>를 누르면 바탕화면에 아이콘이 생깁니다.</p>`;
+  const block = g => {
+    const isCur = currentKey === g.key;
+    return `<details class="ig-plat${isCur ? " on" : ""}"${isCur ? " open" : ""}>
+      <summary class="ig-plat-h"><span class="ig-plat-t">${esc(g.title)}</span>${isCur ? `<span class="badge info plain ig-now">이 기기</span>` : ""}<span class="ig-chev" aria-hidden="true">${icon("chev", "sm")}</span></summary>
+      <div class="ig-plat-b">
+        <div class="ig-steps">${g.steps.map((s, i) => `<div class="ig-step"><span class="ig-no">${i + 1}</span><span>${s}</span></div>`).join("")}</div>
+        <p class="ig-tip">${esc(g.tip)}</p>
+      </div>
+    </details>`;
+  };
+  return `<div class="card me-card ig-card" id="installGuideCard">
+    <div class="card-h"><span class="ig-emoji" aria-hidden="true">📱</span><h3>바탕화면에 앱으로 추가하기</h3><span class="more">${badge("10초", "ok", true)}</span></div>
+    <div class="card-b">
+      <p class="ig-lead">주소창 없이 <b>홈 화면 아이콘</b>으로 바로 열립니다. 아래 순서 그대로 10초면 끝납니다.</p>
+      ${notice}
+      <div class="ig-list">${INSTALL_GUIDES.map(block).join("")}</div>
+      <button class="btn solid ig-go" type="button" data-act="install">${icon("plus", "sm")}앱으로 추가하기</button>
+    </div>
+  </div>`;
+}
 function refreshInstallUi() {
-  // 설치 버튼이 있는 화면(홈·내 계정)만 다시 그린다. 입력 중인 폼(순회점검·이슈)은 건드리지 않는다.
+  // 설치 버튼이 있는 화면(홈·내 계정·전체메뉴)만 다시 그린다. 입력 중인 폼(순회점검·이슈)은 건드리지 않는다.
   try {
     const { segs } = parseHash();
     const first = segs[0] || "";
     if (!state.authed) return;
-    if (!first || first === "me") render();
+    if (!first || first === "me" || first === "menu") render();
   } catch (e) {}
 }
 if (typeof window !== "undefined" && window.addEventListener) {
@@ -592,6 +644,7 @@ function render() {
   else if (first === "live") view.innerHTML = pageLive();
   else if (first === "patrol") view.innerHTML = pagePatrol();
   else if (first === "issues") view.innerHTML = pageIssues();
+  else if (first === "handover") view.innerHTML = pageHandover();
   else if (first === "menu") view.innerHTML = pageMenu();
   else if (first === "board") view.innerHTML = pageBoard();
   else if (first === "gates") view.innerHTML = pageGates();
@@ -635,7 +688,7 @@ function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
   const openIssues = ISSUES.filter(i => i.status === "open").length;
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover"].includes(cur);
   const items = [
     { key: "home", to: "#/", icon: "home", label: "홈", active: !cur },
     { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
@@ -686,6 +739,7 @@ function renderCrumb(segs) {
   else if (first === "live") parts.push({ t: "실시간 톡" });
   else if (first === "patrol") parts.push({ t: "순회점검·사진" });
   else if (first === "issues") parts.push({ t: "이슈·조치" });
+  else if (first === "handover") parts.push({ t: "교대 인수인계" });
   else if (first === "menu") parts.push({ t: "전체메뉴" });
   else if (first === "board") parts.push({ t: "공지·인수인계" });
   else if (first === "gates") parts.push({ t: "게이트 현황" });

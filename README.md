@@ -153,13 +153,23 @@ projects/group-portal/
 | POST | `/api/login` | 누구나 | `{id, pw, keep}` → 세션 쿠키 발급 |
 | POST | `/api/logout` | 로그인 | 세션 삭제 |
 | GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`). 앱을 새로 열거나 새로고침할 때 호출되며, 감사로그에 `auth.visit`('포털 접속')을 남긴다 — 같은 사용자의 최근 `auth.login`/`auth.visit` 이 10분 이내면 건너뜀(10분 쿨다운) |
-| GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) |
+| GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) + `noticeStats`(공지별 `{read, total}` — 카드의 `읽음 N / 전체 M명`) |
 | GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 |
 | GET | `/api/posts/:id` | 로그인 | 상세(조회수 +1) |
 | POST | `/api/posts` | 관리자·최고관리자 | 게시글 작성 |
 | PUT | `/api/posts/:id` | 관리자·최고관리자 | 수정 |
 | DELETE | `/api/posts/:id` | 관리자·최고관리자 | 삭제 (일반 계정은 403) |
 | POST | `/api/posts/:id/read` | 로그인 | `{checked:true/false}` 확인 기록 |
+| POST | `/api/notices/:id/read` | 로그인 | 공지 상세 진입 시 자동 읽음 기록(`notice_reads`) — 공지사항만(그 외 400 `NOT_NOTICE`), 처음 읽은 시각만 유지, 감사로그 `notice.read`, 응답 `{firstRead, readCount, total}` |
+| GET | `/api/notices/:id/reads` | 관리자·최고관리자(일반 403) | 공지 읽음 현황 — 읽은 인원(`readers`, `readLabel`) + 미열람자 명단(`unread`) + 활성 계정 기준 전체 인원 |
+| GET | `/api/notices/:id/reads.csv` | 관리자·최고관리자(일반 403) | 읽음 현황 CSV(UTF-8 BOM, `hs2-notice-<id>-reads.csv`) — 미열람 먼저, 이름·사번·아이디·소속·근무조·읽음여부·읽은시각 |
+| GET | `/api/handovers?zone=&shift=&limit=` | 로그인 | 구역별 교대 인수인계 목록(최신순, `canAck`·`acked`·`ackLabel` 포함) |
+| POST | `/api/handovers` | 로그인 | `{zone, shift, content}` — 구역(정문·서문·검색대·주차장·계단실·옥상·기타)·근무조(주간·야간·교대), 1000자 이하, 감사로그 `handover.create` |
+| POST | `/api/handovers/:id/ack` | 로그인 | 인계 확인 — 작성자 본인은 400 `SELF_ACK`, 다음 조 근무자가 확인하면 `ack_by_id`·`ack_by_name`·`ack_at` 기록(감사로그 `handover.ack`, 중복 확인은 `unchanged:true`) |
+| POST | `/api/feedback` | 로그인 | `{category, content}` — 분류 `오류`/`건의`, 1000자 이하 → `feedbacks` 접수(`open`), 감사로그 `feedback.create` |
+| GET | `/api/admin/feedbacks?status=open|done` | 관리자·최고관리자(일반 403) | 포털 오류·건의 접수 목록 + 요약(접수/처리완료) |
+| PATCH | `/api/admin/feedbacks/:id` | 관리자·최고관리자(일반 403) | `{status: done|open}` — 처리완료 전환 시 `resolved_at` 기록, 감사로그 `feedback.status` |
+| GET | `/api/admin/backup.json` | 관리자·최고관리자(일반 403) | 전체 데이터 백업 JSON 파일(`hs2-portal-backup-YYYYMMDD.json`) — 공지·읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록(비밀번호 해시·세션 토큰·잠금 정보 제외), 감사로그 `admin.backup`('전체 데이터 백업') |
 | POST | `/api/uploads` | 관리자·최고관리자 | multipart `file` 1개, 10MB 이하, 허용 확장자만 |
 | GET | `/api/attachments/:id/download` | 로그인 | 첨부 다운로드(attachment 헤더) |
 | GET | `/api/members` | 로그인 | 구성원 |
@@ -188,7 +198,7 @@ projects/group-portal/
 | POST | `/api/admin/users/:id/reset-password` | 관리자·최고관리자 | 비밀번호를 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료(본인 계정은 불가) |
 | GET | `/api/admin/users/import-template.csv` | 관리자·최고관리자 | 일괄 등록 샘플 CSV 양식 다운로드 |
 | GET | `/api/admin/overview` | 관리자·최고관리자(일반 403) | 운영 현황 대시보드 — 가입·비밀번호 변경 현황(전체/활성/비활성/미변경/활성 세션/최근 24시간 로그인 `logins24h`·포털 접속 `visits24h`/팀별), 저장소(R2 10GB·DB 0.5GB 기준 사용률·남은 용량, R2 파일 건수·용량, 전체 첨부), 포털 활동 요약(오늘/최근 7일/누적: 순회점검·이슈 상태별·실시간 톡·게시글·열람) |
-| GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
+| GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`handover`/`feedback`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
 | GET | `/api/admin/activity.csv?…같은 필터…` | 관리자·최고관리자(일반 403) | 활동 이력 CSV 다운로드(UTF-8 BOM, `Content-Disposition: attachment; filename="hs2-activity-log.csv"`, 최대 10,000행) |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
@@ -202,7 +212,7 @@ projects/group-portal/
 ```
 
 **쓰기 요청은 모두 권한 확인 + `audit_logs` 기록**을 남깁니다.
-기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `user.create`, `user.update`, `user.reset_password`, `user.import`, `user.password.change`, `user.password.change_failed`, `access.denied`(권한 없는 쓰기 시도).
+기록되는 행위: `auth.login`, `auth.login_failed`, `auth.login_locked`, `auth.logout`, `post.create`, `post.update`, `post.delete`, `post.read`, `post.unread`, `notice.read`, `notice.reads_export`, `upload.create`, `live.comment.create`, `live.comment.delete`, `photo.upload`, `patrol.create`, `issue.create`, `issue.status`, `handover.create`, `handover.ack`, `feedback.create`, `feedback.status`, `admin.backup`, `mail.send`(점검·이슈 메일 결과), `mail.test`(테스트 메일), `mail.recipient.update`(받는 이메일 주소 변경), `user.bootstrap`(테스트 계정 보충), `user.create`, `user.update`, `user.reset_password`, `user.import`, `user.password.change`, `user.password.change_failed`, `access.denied`(권한 없는 쓰기 시도).
 
 허용 업로드 확장자: `pdf, hwp, hwpx, doc, docx, xls, xlsx, ppt, pptx, csv, txt, zip, jpg, jpeg, png, gif, webp`
 (그 외는 400 `EXT_NOT_ALLOWED`, 10MB 초과는 413 `FILE_TOO_LARGE`).
@@ -215,7 +225,10 @@ projects/group-portal/
 - `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at
 - `patrol_inspections`: id, zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at (사진은 `attachments` + `attachment_blobs`/`uploads` 재활용)
 - `issues`: id, title, description, location, status(open/doing/done), photo_attachment_id, author_id, author_name, author_role, created_at, updated_at, resolved_at, resolved_by, resolved_by_name
-- 세 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
+- `notice_reads`: notice_id, user_id, read_at, PRIMARY KEY(notice_id, user_id) — 공지 상세 진입 시 자동 읽음 기록(처음 읽은 시각 유지). `post_reads`(확인 버튼)와 별개
+- `handovers`: id, zone, shift, content, author_id, author_name, created_at, ack_by_id, ack_by_name, ack_at — 구역별 교대 인수인계
+- `feedbacks`: id, category(오류/건의), content, user_id, user_name, status(open/done), created_at, resolved_at — 포털 오류·건의함
+- 위 테이블 모두 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성 — 이미 시드된 Neon PostgreSQL·로컬 SQLite 공통 (기존 데이터 유지)
 - `users`: login_id, sabun, name, team, part, shift, position, role(user/admin/superadmin), status, active(1/0), password_hash(bcrypt), must_change_password(1=초기 비번 사용 중), failed_attempts, locked_until, member_id, created_at, updated_at
   - 기존 운영 DB(SQLite·PostgreSQL)에는 서버 시작 시 `part`, `shift`, `active`, `must_change_password`, `updated_at` 컬럼을 자동으로 추가(무중단 마이그레이션)
 - `posts`: kind, cat, title, summary, body, author_id, publish_state(draft/published), pinned, work_status, tone, place, occurred_at, period, tags_json, table_json, gantt_json, related_json, views, published_at, created_at, updated_at
@@ -392,6 +405,14 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+
+- 2026-12-19: **운영·현장 기능 4종 (전체 데이터 백업 · 공지 읽음 확인 · 구역별 교대 인수인계 · 앱 추가 안내 + 오류·건의함) · SW v20** —
+  (1) **관리자 전체 데이터 백업** — `GET /api/admin/backup.json`(`requireAdmin`, 일반 403·비로그인 401). 공지(본문·태그·첨부 메타)·공지 읽음·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록을 `hs2-portal-backup-YYYYMMDD.json`(`Content-Disposition: attachment`, `Cache-Control: no-store`)으로 내려받고 감사로그 `admin.backup`('전체 데이터 백업')을 남깁니다. **민감 정보 제외**: 비밀번호 해시 · 세션 토큰 · 로그인 실패·잠금 정보 · 첨부 파일 본문. `#/admin/overview` 상단에 **💾 전체 데이터 백업 받기** 버튼(390px 에서는 도구 줄이 줄바꿈으로 모두 보이도록 `ov-tools` 보정).
+  (2) **공지사항 읽음 확인(미열람자 파악)** — `notice_reads(notice_id, user_id, read_at, PRIMARY KEY(notice_id, user_id))` 테이블(SQLite·PostgreSQL 공통 `CREATE TABLE IF NOT EXISTS`). 공지 상세를 열면 `POST /api/notices/:id/read` 가 자동으로 읽음을 기록하고(공지 외 400 `NOT_NOTICE`, 처음 읽은 시각 유지, 감사로그 `notice.read`), 공지 카드·상세에 `읽음 N / 전체 M명`(전체 M = 활성 계정 수, `bootstrap.noticeStats`)을 표시합니다. 관리자에게만 **읽음 현황** 버튼이 보이며 시트에서 읽은 인원·미열람자 명단과 `GET /api/notices/:id/reads.csv`(UTF-8 BOM) 다운로드를 제공합니다(`GET /api/notices/:id/reads` — 모두 일반 403).
+  (3) **구역별 교대 인수인계 (`#/handover`)** — `handovers` 테이블(id, zone, shift, content, author_id, author_name, created_at, ack_by_id, ack_by_name, ack_at). 구역(정문·서문·검색대·주차장·계단실·옥상·기타)과 근무조(주간·야간·교대)를 골라 전달사항을 남기면(`POST /api/handovers`), 다음 조 근무자가 **✅ 인계 확인**(`POST /api/handovers/:id/ack`)으로 확인자·확인시각을 기록합니다(작성자 본인 400 `SELF_ACK`, 중복 확인 `unchanged:true`, 감사로그 `handover.create`·`handover.ack`). 전체메뉴 아코디언 `현장 소통 · 점검` 에 `구역별 교대 인수인계` 링크(17개 링크)와 구역 필터 칩을 추가했습니다.
+  (4) **바탕화면(홈 화면) 앱 추가 10초 안내 + 포털 오류·건의함** — `#/me` 와 `#/menu` 에 **📱 바탕화면에 앱으로 추가하기** 카드(10초 배지, 지금 기기 브라우저의 순서를 펼치고 안드로이드 크롬 · 삼성 인터넷 · 아이폰 사파리 안내를 위치·순서까지 상세히 접어서 제공, 앱 추가 버튼). `feedbacks` 테이블과 `POST /api/feedback`(로그인, `오류`/`건의`) · `GET /api/admin/feedbacks` · `PATCH /api/admin/feedbacks/:id`(관리자, `done`/`open`)를 추가하고, 직원은 `#/me`·`#/menu` 의 **💬 포털 오류·건의 보내기** 폼으로 제출, 관리자는 `#/admin/overview` 의 `포털 오류·건의 접수` 카드에서 **처리완료**(다시 열기 가능)로 바꿉니다. 5초 자동 갱신에도 함께 새로고침됩니다.
+  활동 이력에 새 유형 `인수인계`(`handover.*`)·`건의함`(`feedback.*`)과 라벨(`공지 읽음`, `공지 읽음 현황 엑셀`, `교대 인수인계 작성/확인`, `포털 오류·건의 접수`, `건의 처리 상태 변경`, `전체 데이터 백업`)을 추가했습니다(`notice.*` 는 `공지·게시글` 유형).
+  테스트: `test/verify-curl.sh` 17-1~17-20(백업 파일명·건수 일치·비밀정보 미포함·감사로그, 읽음 기록·bootstrap noticeStats·읽음 현황 403/200·CSV BOM·공지 외 400, 인수인계 작성/본인 확인 거부/확인/중복/검증 400·404, 건의 제출·목록·처리완료·403/400/404, 활동 이력 새 유형·라벨), `test/smoke.mjs`(아코디언 17링크·읽음 표시·관리자 전용 버튼·읽음 현황 시트·인수인계 카드 3상태·설치 안내 3종·건의 폼·관리자 접수 카드·백업 버튼·활동 유형 칩 9개, 라우트 45/45), `test/pg-smoke.cjs` 2-5(PostgreSQL 모드 4종 기능)·6-1(레거시 DB 자동 테이블 생성). 실브라우저 Playwright(`scripts/verify-ops-features.py`) 390×844 다크(Android Chrome UA)·라이트(삼성 인터넷 UA)·1280×800 에서 직원 제출→관리자 처리완료/인계 확인/CSV·백업 실제 다운로드와 전체 라우트 순회 결과 콘솔·네트워크 오류 0 · 가로 넘침 0 · 탭바 가림 0. 스크린샷 `downloads/group-portal-overview/v20-*.png`. `npm test`·`npm run test:pg` 전체 PASS. SW 캐시 `htss-portal-v20`.
 
 - 2026-12-19: **전수 점검(오류·충돌·화면 전환 이질감) 후속 수정 7건 · SW v19** —
   실브라우저(390×844 다크·라이트 · 1280×800)로 로그인·개인정보 동의 게이트·홈 4종 슬라이드·전체 43개 라우트 전환·≡/✕·테마 전환·관리자 5초 자동 갱신·CSV 다운로드를 점검해 찾은 이질감을 바로 고쳤습니다.

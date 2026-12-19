@@ -148,6 +148,41 @@ function startServer(env, logFile) {
     else bad('2-4', `PG auth.visit 쿨다운 이상: me=${m0.status}/${m1.status}/${m2.status} visits=${v0.length}/${v1.length}/${v2.length} label=${v1[0] && v1[0].actionLabel} overview=${ac.logins24h}/${ac.visits24h}`);
   }
 
+  // 2-5 운영·현장 기능 4종 — PostgreSQL 모드에서 공지 읽음·교대 인수인계·건의함·전체 백업
+  {
+    const loginAs = async (id, pw) => {
+      const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pw, keep: false }) });
+      return (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    };
+    const ca = await loginAs('kim.dh', 'Tss-admin-2026!');
+    const cs = await loginAs('ms.song', 'Tss-user-2026!');
+    const post = (url, cookie, body) => fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body || {}) });
+    const nr = await post('/api/notices/n01/read', cs);
+    const nrJ = await nr.json().catch(() => ({}));
+    const nrReads = await (await fetch(BASE + '/api/notices/n01/reads', { headers: { Cookie: ca } })).json().catch(() => ({}));
+    const ho = await post('/api/handovers', cs, { zone: '검색대', shift: '야간', content: '[PG검증] 검색대 자동문 점검 필요' });
+    const hoJ = await ho.json().catch(() => ({}));
+    const hoId = hoJ.handover && hoJ.handover.id;
+    const ack = hoId ? await post(`/api/handovers/${hoId}/ack`, ca) : null;
+    const ackJ = ack ? await ack.json().catch(() => ({})) : {};
+    const fb = await post('/api/feedback', cs, { category: '건의', content: '[PG검증] 근무표 색 구분 건의' });
+    const fbJ = await fb.json().catch(() => ({}));
+    const fbId = fbJ.feedback && fbJ.feedback.id;
+    const fbPatch = fbId ? await fetch(`${BASE}/api/admin/feedbacks/${fbId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: ca }, body: JSON.stringify({ status: 'done' }) }) : null;
+    const fbPatchJ = fbPatch ? await fbPatch.json().catch(() => ({})) : {};
+    const bkRes = await fetch(BASE + '/api/admin/backup.json', { headers: { Cookie: ca } });
+    const bkText = await bkRes.text();
+    const bk = JSON.parse(bkText);
+    const c = bk.meta && bk.meta.counts || {};
+    const okAll = nr.status === 200 && nrJ.readCount === 1 && nrReads.readCount === 1 && nrReads.unreadCount >= 6
+      && ho.status === 201 && ack && ackJ.handover && ackJ.handover.acked === true && ackJ.handover.ackByName === '김도현'
+      && fb.status === 201 && fbPatch && fbPatch.status === 200 && fbPatchJ.feedback && fbPatchJ.feedback.status === 'done'
+      && bkRes.status === 200 && c.handovers >= 1 && c.feedbacks >= 1 && bk.noticeReads && bk.noticeReads.length >= 1
+      && !bkText.includes('password_hash') && !bkText.includes('$2b$') && bk.accounts.length >= 7;
+    if (okAll) ok('2-5', `PG 운영·현장 기능 4종: 공지 읽음 ${nrJ.readCount}/${nrJ.total} · 인수인계 확인 '${ackJ.handover.ackByName}' · 건의 처리완료 · 백업 JSON(읽음 ${bk.noticeReads.length}·인수인계 ${c.handovers}·건의 ${c.feedbacks}·계정 ${c.accounts})`);
+    else bad('2-5', `PG 새 기능 이상: nr=${nr.status}/${JSON.stringify(nrJ)} reads=${JSON.stringify({ r: nrReads.readCount, u: nrReads.unreadCount })} ho=${ho.status}/${hoId} ack=${ack && ack.status}/${ackJ.handover && ackJ.handover.acked} fb=${fb.status}/${fbId} patch=${fbPatch && fbPatch.status}/${fbPatchJ.feedback && fbPatchJ.feedback.status} bk=${bkRes.status}/${JSON.stringify(c)}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {
@@ -227,6 +262,9 @@ function startServer(env, logFile) {
   await dbLegacy.query('DROP TABLE IF EXISTS patrol_inspections');
   await dbLegacy.query('DROP TABLE IF EXISTS issues');
   await dbLegacy.query('DROP TABLE IF EXISTS app_settings');
+  await dbLegacy.query('DROP TABLE IF EXISTS notice_reads');
+  await dbLegacy.query('DROP TABLE IF EXISTS handovers');
+  await dbLegacy.query('DROP TABLE IF EXISTS feedbacks');
   // 구버전 스키마 모사: 계정 관리용 새 컬럼이 없던 배포 당시 users 테이블로 되돌린다.
   for (const col of ['part', 'shift', 'active', 'must_change_password', 'privacy_agreed_at', 'updated_at']) {
     await dbLegacy.query(`ALTER TABLE users DROP COLUMN IF EXISTS ${col}`);
@@ -245,8 +283,8 @@ function startServer(env, logFile) {
   let legacyServer = startServer(legacyEnv, logFile);
   if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
   else {
-    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st");
-    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb");
+    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
     const colsRes = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'users' and column_name in ('part','shift','active','must_change_password','privacy_agreed_at','updated_at')");
     const colNames = colsRes.rows.map(r => r.column_name).sort().join(',');

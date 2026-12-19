@@ -343,7 +343,59 @@ document.addEventListener("click", function (e) {
     case "ovCat": OV_ACT.cat = el.dataset.cat || "all"; loadActivity(true); break;
     case "ovMore": loadActivity(false); break;
     case "ovActRetry": loadActivity(true); break;
-    case "ovRefresh": OV.loaded = false; loadOverview(true); loadActivity(true); toast("운영 현황을 새로 불러옵니다", "refresh"); break;
+    case "ovRefresh": OV.loaded = false; loadOverview(true); loadActivity(true); loadFeedbacks(); toast("운영 현황을 새로 불러옵니다", "refresh"); break;
+    case "fbRetry": loadFeedbacks(); break;
+    case "fbDone": {
+      const id = Number(el.dataset.id); if (!id || el.disabled) break;
+      el.disabled = true;
+      api(`/api/admin/feedbacks/${id}`, { method: "PATCH", body: { status: "done" } })
+        .then(res => {
+          if (res.feedback) {
+            const i = ADMIN_FEEDBACKS.items.findIndex(x => x.id === id);
+            if (i >= 0) ADMIN_FEEDBACKS.items[i] = res.feedback;
+            ADMIN_FEEDBACKS.summary = recalcFeedbackSummary();
+          }
+          const box = $("#ovFeedbacks"); if (box) box.innerHTML = ovFeedbacksHtml();
+          toast("처리완료로 바꿨습니다", "check");
+        })
+        .catch(err => { el.disabled = false; toast(err.message || "상태를 바꾸지 못했습니다", "alert"); });
+      break;
+    }
+    case "fbReopen": {
+      const id = Number(el.dataset.id); if (!id || el.disabled) break;
+      el.disabled = true;
+      api(`/api/admin/feedbacks/${id}`, { method: "PATCH", body: { status: "open" } })
+        .then(res => {
+          if (res.feedback) {
+            const i = ADMIN_FEEDBACKS.items.findIndex(x => x.id === id);
+            if (i >= 0) ADMIN_FEEDBACKS.items[i] = res.feedback;
+            ADMIN_FEEDBACKS.summary = recalcFeedbackSummary();
+          }
+          const box = $("#ovFeedbacks"); if (box) box.innerHTML = ovFeedbacksHtml();
+          toast("다시 접수 상태로 열었습니다", "refresh");
+        })
+        .catch(err => { el.disabled = false; toast(err.message || "상태를 바꾸지 못했습니다", "alert"); });
+      break;
+    }
+    case "handoverAck": {
+      const id = Number(el.dataset.id); if (!id || el.disabled) break;
+      el.disabled = true;
+      api(`/api/handovers/${id}/ack`, { method: "POST" })
+        .then(res => {
+          if (res.handover) {
+            const i = HANDOVERS.items.findIndex(h => h.id === id);
+            if (i >= 0) HANDOVERS.items[i] = res.handover;
+            paintHandovers();
+          }
+          toast(res.unchanged ? "이미 확인된 인수인계입니다" : "인계 확인을 기록했습니다", res.unchanged ? "info" : "check");
+        })
+        .catch(err => { el.disabled = false; toast(err.message || "인계 확인을 기록하지 못했습니다.", "alert"); });
+      break;
+    }
+    case "hoFilter": HANDOVERS.zone = el.dataset.zone || "all"; paintHandovers(); break;
+    case "hoRetry": loadHandovers(true); break;
+    case "noticeReads": openNoticeReads(el.dataset.id); break;
+    case "closeReads": closeNoticeReads(); break;
     case "ovActReset": {
       OV_ACT.q = ""; OV_ACT.cat = "all"; OV_ACT.from = ""; OV_ACT.to = "";
       ["ovActQ", "ovActFrom", "ovActTo"].forEach(id => { const f = $("#" + id); if (f) f.value = ""; });
@@ -436,6 +488,8 @@ document.addEventListener("submit", function (e) {
   if (t.id === "adminImportForm") { e.preventDefault(); onAdminImport(); return; }
   if (t.id === "adminAddForm") { e.preventDefault(); onAdminAdd(); return; }
   if (t.id === "ovActForm") { e.preventDefault(); onActivitySearch(); return; }
+  if (t.id === "handoverForm") { e.preventDefault(); onHandoverSubmit(); return; }
+  if (t.id === "feedbackForm") { e.preventDefault(); onFeedbackSubmit(); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -450,7 +504,7 @@ document.addEventListener("keydown", function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); const q = $("#qInput"); if (q) { q.focus(); q.select(); }
   }
-  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); closeInstallGuide(); }
+  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); closeInstallGuide(); closeNoticeReads(); }
 });
 
 /* ---------- 검색 입력 ---------- */
@@ -855,6 +909,7 @@ function menuGroups() {
       { to: "#/live", t: "실시간 현장 톡" },
       { to: "#/patrol", t: "순회점검 · 사진" },
       { to: "#/issues", t: "이슈 · 조치" },
+      { to: "#/handover", t: "구역별 교대 인수인계" },
       { to: "#/board", t: "공지 · 인수인계" }
     ] },
     { k: "duty", title: "근무 · 출입 관리", items: [
@@ -1272,6 +1327,216 @@ async function onIssueSubmit(e) {
   }
 }
 
+/* ---------- 구역별 교대 인수인계 (#/handover) ---------- */
+function handoverCardHtml(h) {
+  const ackLine = h.acked
+    ? `<span class="ho-ack">${icon("checkc", "sm")}<b>${esc(h.ackByName || "근무자")}</b> 님이 ${esc(h.ackLabel || "")} 확인</span>`
+    : h.canAck
+      ? `<button class="btn solid sm ho-ackbtn" type="button" data-act="handoverAck" data-id="${h.id}">${icon("check", "sm")}✅ 인계 확인</button><span class="ho-wait">${icon("clock", "sm")}확인 대기</span>`
+      : `<span class="ho-wait">${icon("clock", "sm")}다음 조 근무자 확인 대기</span>`;
+  return `<article class="card feed-item ho-card${h.acked ? " is-acked" : ""}" data-id="${h.id}">
+    <div class="fi-head">
+      <span class="fi-zone">${icon("pin", "sm")}${esc(h.zone)}</span>
+      <span class="badge info plain">${esc(h.shift)}조</span>
+      <span class="fi-time mono">${esc(h.timeLabel || liveTimeLabel(h.createdAt))}</span>
+    </div>
+    <p class="fi-txt">${esc(h.content)}</p>
+    <div class="fi-meta"><span>${esc(h.authorName || "운영")}</span>${h.mine ? badge("내가 작성", "neutral", true) : ""}</div>
+    <div class="ho-foot">${ackLine}</div>
+  </article>`;
+}
+function handoverListHtml() {
+  const s = HANDOVERS;
+  if (s.err) return `<div class="card empty">${icon("alert")}<b>${esc(s.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="hoRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
+  if (!s.loaded) return `<div class="card empty">${icon("clock")}<b>인수인계를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  const items = s.zone === "all" ? s.items : s.items.filter(h => h.zone === s.zone);
+  if (!items.length) return `<div class="card empty">${icon("swap")}<b>${s.zone === "all" ? "아직 인수인계 기록이 없습니다" : esc(s.zone) + " 구역 인수인계가 없습니다"}</b><span>위에서 구역과 근무조를 고르고 전달사항을 남겨 보세요.</span></div>`;
+  return items.map(handoverCardHtml).join("");
+}
+function handoverChipsHtml() {
+  const s = HANDOVERS;
+  const counts = {};
+  for (const h of s.items) counts[h.zone] = (counts[h.zone] || 0) + 1;
+  const chip = (v, label) => `<button type="button" class="chip${s.zone === v ? " on" : ""}" data-act="hoFilter" data-zone="${esc(v)}" aria-pressed="${s.zone === v ? "true" : "false"}">${esc(label)} <span class="n">${v === "all" ? s.items.length : (counts[v] || 0)}</span></button>`;
+  return chip("all", "전체") + s.zones.map(z => chip(z, z)).join("");
+}
+function pageHandover() {
+  const s = HANDOVERS;
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("swap", "sm")}현장 소통 · 교대 인수인계</div>
+        <h2 class="ptitle">구역별 교대 인수인계</h2>
+        <p class="desc">구역과 근무조를 고르고 전달사항을 남기면, 다음 조 근무자가 <b>인계 확인</b>으로 확인자와 시각을 기록합니다.</p>
+      </div>
+    </div>
+    <form class="card form-card" id="handoverForm" autocomplete="off" novalidate>
+      <div class="fld-row">
+        <div class="fld"><label for="hoZone">구역</label><select class="select" id="hoZone">${s.zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+        <div class="fld"><label for="hoShift">근무조</label><select class="select" id="hoShift">${s.shifts.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}</select></div>
+      </div>
+      <div class="fld"><label for="hoContent">전달사항</label>
+        <textarea class="input" id="hoContent" rows="3" maxlength="1000" placeholder="예: 정문 방문객 차량 2대 사전 등록됨 · 후문 자동문 센서 점검 필요"></textarea></div>
+      <div class="form-msg" id="hoMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 다음 조 근무자가 확인하면 기록됩니다</span>
+        <button class="btn solid" id="hoSubmit" type="submit">${icon("plus", "sm")}인수인계 남기기</button>
+      </div>
+    </form>
+    <div class="chips ho-chips" id="hoChips" role="group" aria-label="구역 필터">${handoverChipsHtml()}</div>
+    <div class="feed" id="handoverList">${handoverListHtml()}</div>
+  </div>`;
+}
+async function loadHandovers(reset) {
+  const s = HANDOVERS;
+  if (s.loading) return;
+  if (reset) { s.loaded = false; s.err = ""; s.items = []; }
+  s.loading = true;
+  try {
+    const res = await api("/api/handovers?limit=100");
+    s.items = res.handovers || [];
+    if (Array.isArray(res.zones) && res.zones.length) s.zones = res.zones;
+    if (Array.isArray(res.shifts) && res.shifts.length) s.shifts = res.shifts;
+    s.loaded = true; s.err = "";
+  } catch (err) {
+    s.err = err.message || "인수인계를 불러오지 못했습니다.";
+    s.loaded = true;
+  } finally {
+    s.loading = false;
+    paintHandovers();
+  }
+}
+function paintHandovers() {
+  const list = $("#handoverList"), chips = $("#hoChips");
+  if (list) list.innerHTML = handoverListHtml();
+  if (chips) chips.innerHTML = handoverChipsHtml();
+}
+function handoverErr(msg) {
+  const el = $("#hoMsg"); if (el) { el.textContent = msg; el.classList.add("on"); }
+  toast(msg, "alert");
+}
+async function onHandoverSubmit() {
+  const s = HANDOVERS;
+  if (s.sending) return;
+  const zone = ($("#hoZone") && $("#hoZone").value) || "";
+  const shift = ($("#hoShift") && $("#hoShift").value) || "";
+  const content = (($("#hoContent") && $("#hoContent").value) || "").trim();
+  const msg = $("#hoMsg"); if (msg) msg.classList.remove("on");
+  if (!zone) return handoverErr("구역을 선택해 주세요.");
+  if (!shift) return handoverErr("근무조를 선택해 주세요.");
+  if (!content) return handoverErr("전달사항을 입력해 주세요.");
+  const btn = $("#hoSubmit");
+  s.sending = true;
+  if (btn) { btn.disabled = true; btn.textContent = "남기는 중…"; }
+  try {
+    const res = await api("/api/handovers", { method: "POST", body: { zone, shift, content } });
+    if (res.handover) s.items = [res.handover].concat(s.items.filter(h => h.id !== res.handover.id));
+    s.loaded = true; s.err = "";
+    const ta = $("#hoContent"); if (ta) ta.value = "";
+    paintHandovers();
+    toast("인수인계를 남겼습니다. 다음 조 근무자가 확인합니다", "check");
+  } catch (err) {
+    handoverErr(err.message || "인수인계를 남기지 못했습니다.");
+  } finally {
+    s.sending = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("plus", "sm")}인수인계 남기기`; }
+  }
+}
+
+/* ---------- 포털 오류·건의 보내기 (#/me · #/menu) ---------- */
+function feedbackCardHtml() {
+  return `<div class="card me-card fb-card" id="feedbackCard">
+    <div class="card-h"><span class="ig-emoji" aria-hidden="true">💬</span><h3>포털 오류·건의 보내기</h3><span class="more">${badge("관리자에게 전달", "neutral", true)}</span></div>
+    <div class="card-b">
+      <p class="ig-lead">쓰다가 불편했던 점이나 오류를 알려 주세요. 관리자 화면에 접수되고 처리완료로 바뀌면 끝납니다.</p>
+      <form id="feedbackForm" class="fb-form" autocomplete="off" novalidate>
+        <div class="fld"><label for="fbCategory">분류</label>
+          <select class="select" id="fbCategory">
+            <option value="오류">오류 — 화면이 안 되거나 잘못 보여요</option>
+            <option value="건의">건의 — 이런 기능이 있으면 좋겠어요</option>
+          </select></div>
+        <div class="fld"><label for="fbContent">내용</label>
+          <textarea class="input" id="fbContent" rows="3" maxlength="1000" placeholder="예: 순회점검 사진이 가끔 두 번 올라가요 · 근무표에 이번 주 표시가 있으면 좋겠어요"></textarea></div>
+        <div class="form-msg" id="fbMsg"></div>
+        <p class="fb-done" id="fbDone" hidden></p>
+        <div class="form-actions">
+          <span class="f-hint">보낸 이름과 내용이 관리자에게만 보입니다</span>
+          <button class="btn solid" id="fbSubmit" type="submit">${icon("arrow-r", "sm")}보내기</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+}
+async function onFeedbackSubmit() {
+  const msg = $("#fbMsg"), done = $("#fbDone"), btn = $("#fbSubmit"), ta = $("#fbContent"), sel = $("#fbCategory");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  const category = (sel && sel.value) || "오류";
+  const content = ((ta && ta.value) || "").trim();
+  if (!content) return showErr("내용을 입력해 주세요.");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = "보내는 중…"; }
+  try {
+    await api("/api/feedback", { method: "POST", body: { category, content } });
+    if (ta) ta.value = "";
+    if (done) { done.hidden = false; done.textContent = `${category} 접수 완료 — 관리자가 확인합니다.`; }
+    toast("오류·건의를 보냈습니다. 관리자가 확인합니다", "check");
+  } catch (err) {
+    showErr(err.message || "보내지 못했습니다. 다시 시도해 주세요.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("arrow-r", "sm")}보내기`; }
+  }
+}
+
+/* ---------- 관리자: 공지 읽음 현황 패널 ---------- */
+function noticeReadsBodyHtml(d) {
+  const readers = d.readers || [], unread = d.unread || [];
+  const pct = d.total ? Math.round(readers.length / d.total * 100) : 0;
+  const who = u => {
+    const meta = [u.team, u.shift || u.part].filter(Boolean).join(" · ");
+    return `<div class="nr-person">
+      <span class="nr-av" aria-hidden="true">${esc((u.name || "?").slice(0, 1))}</span>
+      <span class="nr-who"><b>${esc(u.name)}</b><span>${esc([u.sabun, meta].filter(Boolean).join(" · "))}</span></span>
+      ${u.readLabel ? `<span class="nr-time mono">${esc(u.readLabel)}</span>` : `<span class="badge warn plain">미열람</span>`}
+    </div>`;
+  };
+  return `<div class="nr-summary">
+      <div class="nr-nums"><b>읽음 ${readers.length}</b> / 전체 ${d.total}명 <span class="nr-unread">${unread.length ? `미열람 ${unread.length}명` : "모두 읽음"}</span></div>
+      <div class="bar ok" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    </div>
+    <div class="nr-csv"><a class="btn ghost sm" href="/api/notices/${encodeURIComponent(d.notice.id)}/reads.csv" download>${icon("download", "sm")}엑셀(CSV) 다운로드</a><span class="nr-csv-h">미열람자 명단 포함</span></div>
+    ${unread.length ? `<h4 class="nr-h">${icon("alert", "sm")}미열람자 ${unread.length}명</h4><div class="nr-list">${unread.map(who).join("")}</div>` : ""}
+    <h4 class="nr-h">${icon("checkc", "sm")}읽은 인원 ${readers.length}명</h4>
+    <div class="nr-list">${readers.length ? readers.map(who).join("") : `<div class="nr-none">아직 읽은 사람이 없습니다.</div>`}</div>`;
+}
+async function openNoticeReads(id) {
+  const sheet = $("#noticeReadsSheet"), body = $("#noticeReadsBody"), title = $("#noticeReadsTitle");
+  if (!sheet || !body) return;
+  const p = byId(id);
+  if (title) title.textContent = p ? `읽음 현황 · ${p.title}` : "공지 읽음 현황";
+  body.innerHTML = `<div class="empty" style="padding:24px">${icon("clock")}<b>읽음 현황을 불러오는 중입니다</b></div>`;
+  sheet.hidden = false;
+  try {
+    const res = await api(`/api/notices/${encodeURIComponent(id)}/reads`);
+    body.innerHTML = noticeReadsBodyHtml(res);
+  } catch (err) {
+    body.innerHTML = `<div class="empty" style="padding:24px">${icon("alert")}<b>${esc(err.message || "읽음 현황을 불러오지 못했습니다.")}</b></div>`;
+  }
+}
+function closeNoticeReads() { const s = $("#noticeReadsSheet"); if (s) s.hidden = true; }
+function markNoticeRead(id) {
+  const p = byId(id);
+  if (!p || p.kind !== "notice") return;
+  api(`/api/notices/${encodeURIComponent(id)}/read`, { method: "POST", body: {} })
+    .then(res => {
+      if (!res || !res.ok) return;
+      NOTICE_STATS[id] = { read: Number(res.readCount) || 0, total: Number(res.total) || 0 };
+      const stEl = $("#noticeReadStat"); if (stEl) stEl.innerHTML = `${icon("checkc", "sm")}${noticeReadText(id)}`;
+      const kv = $("#noticeReadKv"); if (kv) kv.textContent = `${NOTICE_STATS[id].read} / ${NOTICE_STATS[id].total}명`;
+    })
+    .catch(() => {});
+}
+
 /* ---------- 전체메뉴 · 게이트 · TBM · 내 계정 ---------- */
 function pageMenu() {
   return `<div class="page">
@@ -1288,6 +1553,10 @@ function pageMenu() {
     </form>
     <div class="home-menu" aria-label="전체메뉴 목록">
       ${menuAccordionHtml()}
+    </div>
+    <div class="menu-extra" aria-label="앱 설치와 오류·건의">
+      ${installGuideCardHtml()}
+      ${feedbackCardHtml()}
     </div>
   </div>`;
 }
@@ -1308,7 +1577,7 @@ function pageBoard() {
     </div>
     <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice/list">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
     <div class="card"><div class="list">
-      ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span><span class="sep">·</span><span>조회 ${p.views}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
+      ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span><span class="sep">·</span><span>조회 ${p.views}</span><span class="sep">·</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
     </div></div>
     <div class="home-sec"><h3>최근 인수인계 · 교대</h3><a class="sec-link" href="#/shift/list">전체 ${counts("shift")}건 ${icon("chev", "sm")}</a></div>
     <div class="card"><div class="list">
@@ -1491,7 +1760,8 @@ function pageMe() {
     </div>
     ${themeCardHtml()}
     ${pwChangeCardHtml()}
-    ${installCtaHtml()}
+    ${installGuideCardHtml()}
+    ${feedbackCardHtml()}
     ${mailCardHtml()}
     ${isAdmin() ? `<div class="card me-card"><div class="card-b me-admin-links"><a class="me-link" href="#/admin/overview"><span class="me-link-ic" aria-hidden="true">${icon("chart")}</span><span class="me-link-b"><b>운영 현황 · 활동 이력</b><span>가입·저장소 사용량 · 활동 이력 CSV</span></span>${icon("chev", "sm")}</a><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">${icon("users")}</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
     <div class="card me-actions">
@@ -1746,7 +2016,8 @@ const OV_AUTO_MS = 5000;
 const OV_ACT = { q: "", cat: "all", from: "", to: "", items: [], total: 0, limit: 50, offset: 0, loaded: false, loading: false, err: "", seq: 0 };
 const OV_CATS = [
   { key: "all", label: "전체" }, { key: "auth", label: "로그인" }, { key: "patrol", label: "순회점검" },
-  { key: "issue", label: "이슈" }, { key: "live", label: "실시간 톡" }, { key: "post", label: "공지·게시글" }, { key: "admin", label: "계정·설정" }
+  { key: "issue", label: "이슈" }, { key: "live", label: "실시간 톡" }, { key: "post", label: "공지·게시글" },
+  { key: "handover", label: "인수인계" }, { key: "feedback", label: "건의함" }, { key: "admin", label: "계정·설정" }
 ];
 const ovNum = n => Number(n || 0).toLocaleString("ko-KR");
 
@@ -1829,7 +2100,7 @@ async function ovAutoTick() {
   if (segs[0] !== "admin" || segs[1] !== "overview" || !isAdmin() || !state.authed) { stopOvAuto(); return; }
   if (ovAutoWhy()) { paintOvAuto(); return; }
   if (OV.loading || OV_ACT.loading) return;
-  const results = await Promise.all([refreshOverviewSilent(), refreshActivitySilent()]);
+  const results = await Promise.all([refreshOverviewSilent(), refreshActivitySilent(), refreshFeedbacksSilent()]);
   OV.auto.fail = results.includes("fail");
   const still = parseHash().segs;
   if (still[0] !== "admin" || still[1] !== "overview") return;
@@ -1942,7 +2213,7 @@ function ovCatChipsHtml() {
   return OV_CATS.map(c => `<button type="button" class="chip${OV_ACT.cat === c.key ? " on" : ""}" data-act="ovCat" data-cat="${c.key}" aria-pressed="${OV_ACT.cat === c.key ? "true" : "false"}">${esc(c.label)}</button>`).join("");
 }
 function activityLogHtml(l) {
-  const tone = { auth: "info", patrol: "ok", issue: "bad", live: "warn", post: "neutral", admin: "info" }[l.category] || "neutral";
+  const tone = { auth: "info", patrol: "ok", issue: "bad", live: "warn", post: "neutral", handover: "ok", feedback: "warn", admin: "info" }[l.category] || "neutral";
   const who = l.user_name || l.login_id || "알 수 없음";
   const meta = [l.team, l.sabun ? `사번 ${l.sabun}` : "", l.login_id].filter(Boolean).join(" · ");
   return `<article class="card ov-log">
@@ -1969,6 +2240,61 @@ function ovActMetaHtml() {
   if (s.from || s.to) f.push(`${esc(s.from || "처음")} ~ ${esc(s.to || "오늘")}`);
   return `전체 <b>${ovNum(s.total)}건</b> 중 <b>${ovNum(s.items.length)}건</b> 표시${f.length ? " · " + f.join(" · ") : ""}`;
 }
+function fbItemHtml(f) {
+  const isDone = f.status === "done";
+  const tone = f.category === "오류" ? "bad" : "info";
+  return `<article class="ov-fb${isDone ? " done" : ""}" data-id="${f.id}">
+    <div class="ov-fb-top">${badge(f.category, tone, true)}${badge(f.statusLabel || (isDone ? "처리완료" : "접수"), isDone ? "ok" : "warn")}
+      <span class="ov-fb-who">${esc(f.userName || "직원")}</span><time class="ov-fb-time mono">${esc(f.timeLabel || liveTimeLabel(f.createdAt))}</time></div>
+    <p class="ov-fb-txt">${esc(f.content)}</p>
+    <div class="ov-fb-foot">
+      ${isDone
+        ? `<span class="ov-fb-res">${icon("checkc", "sm")}${esc(f.resolvedLabel || "")} 처리완료</span><button type="button" class="btn ghost sm" data-act="fbReopen" data-id="${f.id}">${icon("refresh", "sm")}다시 열기</button>`
+        : `<button type="button" class="btn solid sm" data-act="fbDone" data-id="${f.id}">${icon("check", "sm")}처리완료</button>`}
+    </div>
+  </article>`;
+}
+function ovFeedbacksHtml() {
+  const s = ADMIN_FEEDBACKS;
+  const sm = s.summary || { total: 0, open: 0, done: 0 };
+  const head = `<div class="card-h"><span class="ig-emoji" aria-hidden="true">💬</span><h3>포털 오류·건의 접수</h3><span class="more">${badge(`접수 ${ovNum(sm.open)} · 처리완료 ${ovNum(sm.done)}`, sm.open ? "warn" : "ok", true)}</span></div>`;
+  if (s.err) return `<div class="card ov-card">${head}<div class="empty">${icon("alert")}<b>${esc(s.err)}</b><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="fbRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div></div>`;
+  if (!s.loaded) return `<div class="card ov-card">${head}<div class="card-b"><div class="sk sk-line sk-t" style="width:42%;margin:0 0 10px"></div><div class="sk sk-line sk-s" style="width:80%;margin:0"></div></div></div>`;
+  if (!s.items.length) return `<div class="card ov-card">${head}<div class="empty">${icon("chat")}<b>접수된 오류·건의가 없습니다</b><span>직원이 #/me 또는 #/menu에서 보내면 여기에 표시됩니다.</span></div></div>`;
+  return `<div class="card ov-card">${head}<div class="card-b ov-fblist">${s.items.map(fbItemHtml).join("")}</div><div class="card-f"><span>접수 ${ovNum(sm.open)}건 · 처리완료 ${ovNum(sm.done)}건</span><span>최신 접수 순</span></div></div>`;
+}
+function recalcFeedbackSummary() {
+  const open = ADMIN_FEEDBACKS.items.filter(f => f.status === "open").length;
+  return { total: ADMIN_FEEDBACKS.items.length, open, done: ADMIN_FEEDBACKS.items.length - open };
+}
+async function loadFeedbacks() {
+  const s = ADMIN_FEEDBACKS;
+  if (!isAdmin() || s.loading) return;
+  s.loading = true;
+  try {
+    const res = await api("/api/admin/feedbacks?limit=200");
+    s.items = res.feedbacks || [];
+    s.summary = res.summary || recalcFeedbackSummary();
+    s.loaded = true; s.err = "";
+  } catch (err) {
+    s.err = err.message || "오류·건의를 불러오지 못했습니다.";
+    s.loaded = true;
+  } finally {
+    s.loading = false;
+    const el = $("#ovFeedbacks"); if (el) el.innerHTML = ovFeedbacksHtml();
+  }
+}
+async function refreshFeedbacksSilent() {
+  const s = ADMIN_FEEDBACKS;
+  if (s.loading || !s.loaded) return "skipped";
+  try {
+    const res = await api("/api/admin/feedbacks?limit=200");
+    s.items = res.feedbacks || [];
+    s.summary = res.summary || recalcFeedbackSummary();
+    s.err = "";
+    return "ok";
+  } catch (err) { return "fail"; }
+}
 function pageAdminDenied() {
   return `<div class="page">
     <div class="card empty">
@@ -1985,13 +2311,14 @@ function pageAdminOverview() {
       <div class="grow"><div class="eyebrow">${icon("chart", "sm")}관리자 · 운영 현황</div>
         <h2 class="ptitle">운영 현황</h2>
         <p class="desc">가입·비밀번호 변경, 저장소 사용량, 포털 활동과 전체 활동 이력을 확인합니다.</p></div>
-      <div class="tools"><span class="ov-auto" id="ovAuto">${ovAutoInnerHtml()}</span><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}새로고침</button></div>
+      <div class="tools ov-tools"><a class="btn ghost sm ov-backup" id="ovBackupLink" href="/api/admin/backup.json" download title="공지·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록을 JSON 파일로 내려받습니다">💾 전체 데이터 백업 받기</a><span class="ov-auto" id="ovAuto">${ovAutoInnerHtml()}</span><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}새로고침</button></div>
     </div>
     ${adminTabsHtml("overview")}
     <div class="ov-sec" id="ovSummary">${ovAccountsHtml(OV.data)}</div>
     <div class="ov-sec" id="ovStorage">${ovStorageHtml(OV.data)}</div>
     <div class="ov-sec" id="ovActivity">${ovActivityHtml(OV.data)}</div>
     <div class="ov-sec" id="ovTeams">${ovTeamsHtml(OV.data)}</div>
+    <div class="ov-sec" id="ovFeedbacks">${ovFeedbacksHtml()}</div>
     <div class="home-sec"><h3>활동 이력</h3><span>최근 순</span></div>
     <form class="card ov-search" id="ovActForm" autocomplete="off" novalidate>
       <div class="ov-q-row">
@@ -2021,6 +2348,7 @@ function paintAdminOverview() {
   set("#ovStorage", ovStorageHtml(OV.data));
   set("#ovActivity", ovActivityHtml(OV.data));
   set("#ovTeams", ovTeamsHtml(OV.data));
+  set("#ovFeedbacks", ovFeedbacksHtml());
   set("#ovActChips", ovCatChipsHtml());
   set("#ovActMeta", ovActMetaHtml());
   set("#ovActList", ovActListHtml());
@@ -2085,6 +2413,7 @@ async function loadActivity(reset) {
 function hydrateAdminOverview() {
   loadOverview(false);
   loadActivity(true);
+  loadFeedbacks();
   startOvAuto();
   const bindChange = id => {
     const el = $("#" + id);
@@ -2123,6 +2452,7 @@ function titleFor(segs) {
   if (first === "live") return "실시간 톡 · 휴먼TSS 시설·안전 포털";
   if (first === "patrol") return "순회점검·사진 · 휴먼TSS 시설·안전 포털";
   if (first === "issues") return "이슈·조치 · 휴먼TSS 시설·안전 포털";
+  if (first === "handover") return "교대 인수인계 · 휴먼TSS 시설·안전 포털";
   if (first === "menu") return "전체메뉴 · 휴먼TSS 시설·안전 포털";
   if (first === "board") return "공지·인수인계 · 휴먼TSS 시설·안전 포털";
   if (first === "gates") return "게이트 현황 · 휴먼TSS 시설·안전 포털";
@@ -2152,6 +2482,7 @@ function hydrate(segs) {
   if (!first) startHeroSlides();
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
+  if (first === "handover") loadHandovers(true);
   if ((first === "patrol" || first === "issues") && !MAIL.loaded) {
     loadMailStatus().then(() => {
       const { segs: s2 } = parseHash();
@@ -2166,6 +2497,8 @@ function hydrate(segs) {
 
   const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list") hydrateList(kind);
+  // 공지 상세를 열면 자동으로 읽음 기록(POST /api/notices/:id/read)
+  if (kind === "notice" && segs[1] === "p" && segs[2]) markNoticeRead(segs[2]);
 
   if (first === "write") {
     const f = $("#composeForm");

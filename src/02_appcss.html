@@ -2669,5 +2669,96 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 @keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
 
+
+/* ============================================================
+   운영·현장 기능 4종 — 공지 읽음 확인 · 구역별 교대 인수인계
+   · 포털 오류·건의함 · 바탕화면(홈 화면) 앱 추가 10초 안내
+   ============================================================ */
+/* 공지 카드의 읽음 N / 전체 M명 + 관리자 읽음 현황 버튼 */
+.nr-stat { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-3); white-space: nowrap; }
+.nr-stat .ic { width: 13px; height: 13px; }
+.li.nr-row { padding: 0; gap: 0; align-items: stretch; }
+.li.nr-row .li-a { display: flex; gap: 13px; padding: 14px 16px; align-items: flex-start; flex: 1; min-width: 0; color: inherit; }
+.li.nr-row .nr-act { display: flex; align-items: center; padding: 0 12px 0 0; flex: none; }
+.li.nr-row .nr-btn { white-space: nowrap; }
+@media (max-width: 520px) {
+  .li.nr-row { flex-direction: column; }
+  .li.nr-row .li-a { padding-bottom: 8px; }
+  .li.nr-row .nr-act { padding: 0 14px 12px; justify-content: flex-end; }
+}
+
+/* 바탕화면(홈 화면) 앱 추가 10초 안내 */
+.ig-card, .fb-card { border-radius: var(--r); overflow: hidden; }
+.ig-emoji { font-size: 16px; line-height: 1; flex: none; }
+.ig-lead { font-size: var(--fs-sm); color: var(--ink-2); line-height: var(--lh-body); }
+.ig-extra { display: flex; gap: 6px; align-items: flex-start; margin-top: var(--sp-2); padding: 9px 11px; border-radius: var(--r-md); background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn); font-size: var(--fs-xs); line-height: 1.5; }
+.ig-extra .ic { flex: none; margin-top: 2px; }
+.ig-list { display: flex; flex-direction: column; gap: 6px; margin: var(--sp-3) 0; }
+.ig-plat { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); overflow: hidden; }
+.ig-plat.on { border-color: var(--brand-line); background: var(--brand-soft); }
+.ig-plat-h { display: flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 12px; cursor: pointer; list-style: none; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--ink); }
+.ig-plat-h::-webkit-details-marker { display: none; }
+.ig-plat-t { flex: 1; min-width: 0; }
+.ig-now { flex: none; }
+.ig-chev { display: grid; place-items: center; color: var(--ink-3); transition: transform var(--dur) var(--ease); flex: none; }
+.ig-plat[open] .ig-chev { transform: rotate(90deg); }
+.ig-plat-b { padding: 2px 12px 12px; }
+.ig-steps { display: flex; flex-direction: column; gap: 7px; }
+.ig-step { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-xs); line-height: 1.6; color: var(--ink-2); }
+.ig-step b { color: var(--ink); font-weight: 650; }
+.ig-no { flex: none; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--brand-line); color: var(--brand-ink); font-family: var(--mono); font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+.ig-tip { margin-top: 7px; font-size: var(--fs-2xs); color: var(--ink-3); line-height: 1.55; }
+.ig-go { width: 100%; }
+.menu-extra { display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--sp-2); }
+
+/* 포털 오류·건의 보내기 */
+.fb-form { margin-top: var(--sp-3); }
+.fb-done { margin: 0 0 var(--sp-2); padding: 9px 11px; border-radius: var(--r-md); background: var(--ok-soft); border: 1px solid var(--ok-line); color: var(--ok); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.fb-done[hidden] { display: none; }
+
+/* 관리자: 오류·건의 접수 목록 */
+.ov-fblist { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ov-fb { padding: 11px 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); }
+.ov-fb.done { background: var(--surface); }
+.ov-fb-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ov-fb-who { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--ink-2); }
+.ov-fb-time { margin-left: auto; font-size: var(--fs-2xs); color: var(--ink-4); white-space: nowrap; }
+.ov-fb-txt { margin: 7px 0 0; font-size: var(--fs-sm); color: var(--ink-2); line-height: var(--lh-body); white-space: pre-wrap; word-break: break-word; }
+.ov-fb-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ov-fb-res { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--ok); }
+.ov-backup { white-space: nowrap; }
+/* 운영 현황 상단 도구(백업·자동 갱신 알약·새로고침)는 좁은 화면에서도 잘리지 않게 줄바꿈으로 모두 보여 준다. */
+@media (max-width: 700px) {
+  .pagehead .tools.ov-tools { flex-wrap: wrap; overflow-x: visible; }
+  .pagehead .tools.ov-tools .btn { flex: 1 1 auto; }
+}
+
+/* 구역별 교대 인수인계 */
+.ho-chips { margin: 0; }
+.ho-card.is-acked { border-left: 4px solid var(--ok); }
+.ho-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.ho-ack { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--ok); font-weight: var(--fw-semibold); }
+.ho-ack b { color: var(--ink); }
+.ho-ack .ic, .ho-wait .ic { flex: none; }
+.ho-wait { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-2xs); color: var(--ink-3); }
+.ho-ackbtn { min-height: var(--tap); }
+
+/* 관리자: 공지 읽음 현황 패널 */
+.nr-summary { padding: 4px 0 10px; }
+.nr-nums { font-size: var(--fs-md); font-weight: var(--fw-bold); color: var(--ink); margin-bottom: 8px; }
+.nr-nums b { color: var(--brand-ink); }
+.nr-unread { margin-left: 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--warn); }
+.nr-csv { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.nr-csv-h { font-size: var(--fs-2xs); color: var(--ink-3); }
+.nr-h { display: flex; align-items: center; gap: 5px; margin: 12px 0 6px; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--ink-2); }
+.nr-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); max-height: 220px; overflow-y: auto; background: var(--surface-2); }
+.nr-person { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-width: 0; }
+.nr-person:last-child { border-bottom: 0; }
+.nr-av { width: 28px; height: 28px; flex: none; border-radius: var(--r-s); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); }
+.nr-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.nr-who b { font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--ink); }
+.nr-who span { font-size: var(--fs-2xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nr-time { flex: none; font-size: var(--fs-2xs); color: var(--ink-3); white-space: nowrap; }
+.nr-none { padding: 12px; font-size: var(--fs-xs); color: var(--ink-3); text-align: center; }
 </style>
 </head>

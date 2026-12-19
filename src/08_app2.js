@@ -62,7 +62,7 @@ function pageCategory(kind) {
               <span class="body">
                 <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}${p.state ? badge(p.status || "", statusTone(p)) : ""}</span>
                 <span class="sum">${esc(p.summary)}</span>
-                <span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)}</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span></span>
+                <span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)}</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span>${kind === "notice" ? `<span class="sep">·</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}</span>
               </span>
               <span class="right"><span>${p.files ? icon("paperclip", "sm") : ""}</span><span>${dateShort(p.date)}</span></span>
             </a>`).join("")}
@@ -105,6 +105,16 @@ function pageCategory(kind) {
 
 /* ---------- 목록 ---------- */
 const LIST = { kind: "notice", q: "", cat: "", sort: "latest", page: 1, pin: false, per: 6 };
+
+/* 공지 읽음 현황 — NOTICE_STATS[notice_id] = { read, total } (전체 = 활성 계정 수) */
+function noticeStat(id) {
+  const s = NOTICE_STATS[id];
+  return { read: s ? Number(s.read || 0) : 0, total: s ? Number(s.total || 0) : 0 };
+}
+function noticeReadText(id) {
+  const s = noticeStat(id);
+  return `읽음 ${s.read} / 전체 ${s.total}명`;
+}
 
 function pageList(kind) {
   const kd = KIND[kind];
@@ -189,17 +199,22 @@ function paintList() {
   } else {
     body.innerHTML = `<div class="list">${rows.map((p, i) => {
       const a = mem(p.author);
-      return `<a class="li ${p.pinned ? "pinned" : ""}" href="#/${route}/p/${p.id}">
-        <span class="idx">${String(start + i + 1).padStart(2, "0")}</span>
+      const inner = `<span class="idx">${String(start + i + 1).padStart(2, "0")}</span>
         <span class="body">
           <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}
             ${p.state ? badge(p.status || "", statusTone(p)) : ""}
             ${p.files ? `<span style="color:var(--ink-4);display:inline-flex;align-items:center;gap:3px;font-size:11px">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}</span>
           <span class="sum">${esc(p.summary)}</span>
-          <span class="meta"><span>${esc(a ? a.name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)} (${weekday(p.date)})</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span></span>
+          <span class="meta"><span>${esc(a ? a.name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)} (${weekday(p.date)})</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span>${kind === "notice" ? `<span class="sep">·</span><span class="nr-stat" id="nrStat-${esc(p.id)}">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}</span>
         </span>
-        <span class="right">${p.pinned && LIST.page === 1 ? `<span class="new">고정</span>` : ""}<span>${dateShort(p.date)}</span></span>
-      </a>`;
+        <span class="right">${p.pinned && LIST.page === 1 ? `<span class="new">고정</span>` : ""}<span>${dateShort(p.date)}</span></span>`;
+      if (kind === "notice" && isAdmin()) {
+        return `<div class="li nr-row${p.pinned ? " pinned" : ""}">
+          <a class="li-a" href="#/${route}/p/${p.id}">${inner}</a>
+          <span class="nr-act"><button type="button" class="btn ghost sm nr-btn" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button></span>
+        </div>`;
+      }
+      return `<a class="li ${p.pinned ? "pinned" : ""}" href="#/${route}/p/${p.id}">${inner}</a>`;
     }).join("")}</div>`;
   }
 
@@ -308,12 +323,14 @@ function pageDetail(kind, id) {
   const relMembers = (p.related || []).map(mem).filter(Boolean);
   const kindOf = x => x.kind === "report" ? "reports" : x.kind;
   const photoFiles = (p.files || []).filter(isImageAttachment);
+  const nStat = noticeStat(p.id);
 
   const metaVals = [
     ["작성자", a ? `<a href="#/about/member/${a.id}" style="color:var(--amber)">${esc(a.name)}</a>` : "운영"],
     [kind === "report" ? "보고 기간" : "게시일", kind === "report" ? esc(p.period || "") : `${dateFull(p.date)}`],
     ["분류", esc(p.cat)],
     ["조회", `<span class="mono">${p.views}</span>`],
+    ...(kind === "notice" ? [["읽음", `<span class="mono" id="noticeReadKv">${nStat.read} / ${nStat.total}명</span>`]] : []),
     ["첨부", p.files ? `${p.files.length}개` : "없음"],
     kind === "access" ? ["발생", `<span class="mono">${esc(p.at || "")}</span>`] : ["상태", p.status ? badge(p.status, statusTone(p)) : badge("게시", "neutral", true)],
     kind === "access" ? ["장소", esc(p.place || "")] : ["문서 번호", `<span class="mono">${esc(p.id.toUpperCase())}</span>`]
@@ -336,6 +353,7 @@ function pageDetail(kind, id) {
               <a class="au" href="#/about/member/${p.author}"><span class="av">${esc((a ? a.name : "운").slice(0, 1))}</span>${esc(a ? a.name : "운영")} <span style="color:var(--ink-4);font-weight:500">· ${esc(a ? a.role : "")}</span></a>
               <span>${dateFull(p.date)} (${weekday(p.date)})</span>
               <span>조회 ${p.views}</span>
+              ${kind === "notice" ? `<span class="nr-stat" id="noticeReadStat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}
               ${p.files ? `<span style="display:inline-flex;align-items:center;gap:4px">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}
             </div>
           </div>
@@ -388,6 +406,7 @@ function pageDetail(kind, id) {
 
           <div class="a-actions">
             ${kind !== "safety" ? `<span id="ackArea" style="display:contents">${ackHtml(p)}</span>` : ""}
+            ${kind === "notice" && isAdmin() ? `<button class="btn ghost" type="button" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button>` : ""}
             ${isAdmin() ? `<a class="btn ghost" href="#/write?edit=${p.id}">${icon("file", "sm")}수정</a>
               <button class="btn ghost" data-act="del" data-id="${p.id}" data-title="${esc(p.title)}" data-route="${route}" style="color:var(--bad)">${icon("x", "sm")}삭제</button>` : ""}
             <a class="btn ghost" href="#/${route}/list">${icon("list", "sm")}목록으로</a>

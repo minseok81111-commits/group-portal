@@ -139,7 +139,7 @@ const routes = [
   "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
   "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
   "#/write?kind=notice", "#/write?edit=n01",
-  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users", "#/admin/overview",
+  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/handover", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users", "#/admin/overview",
   "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
 ];
 
@@ -299,13 +299,13 @@ const accBtns = menuHtml.match(/class="acc-btn"/g) || [];
 check("menu accordion 4 categories closed by default", accItems.length === 4 && accBtns.length === 4 && (menuHtml.match(/aria-expanded="false"/g) || []).length === 4 && !menuHtml.includes("acc-item open") && !menuHtml.includes('aria-hidden="false"'));
 const accTitles = ["현장 소통 · 점검", "근무 · 출입 관리", "안전 · 교육 자료", "사업팀 · 계정 관리"];
 check("menu accordion category titles", accTitles.every(t => menuHtml.includes(">" + t + "</span>")), accTitles.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "4/4");
-const accRoutes = ["#/live", "#/patrol", "#/issues", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
-check("menu accordion links every route (16)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "16/16");
-const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
-check("menu accordion link labels (16)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "16/16");
-check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("menu-grid") && !menuHtml.includes("menu-item"));
+const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
+check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
+const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
+check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "17/17");
+check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
 check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
-check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 16);
+check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 17);
 check("appbar button on #/menu = ✕ (closes to previous screen)", menuBtn.innerHTML.includes("#i-x") && menuBtn.getAttribute("aria-label") === "메뉴 닫기" && menuBtn.getAttribute("aria-expanded") === "true" && vm.runInContext('menuToggleTarget()', sandbox) === "#/");
 // 아코디언 동작: 한 번에 하나만 열림 · 다시 누르면 닫힘 · 화면 이동 시 초기화
 vm.runInContext('state.openAcc = null', sandbox);
@@ -319,7 +319,7 @@ vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; lo
 check("accordion resets to closed after route change", !view.innerHTML.includes("acc-item open") && (view.innerHTML.match(/aria-expanded="false"/g) || []).length === 4);
 check("menu ✕ returns to the screen before menu", vm.runInContext('menuToggleTarget()', sandbox) === "#/live");
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
-check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
+check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 15);
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/live"; render();', sandbox);
 check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
 location.hash = "#/live"; sandbox.render();
@@ -436,7 +436,7 @@ const csvU = vm.runInContext('activityCsvUrl()', sandbox);
 check("activity CSV url carries filters", csvU.startsWith("/api/admin/activity.csv?") && csvU.includes("category=auth") && csvU.includes("from=2026-12-01") && csvU.includes("to=2026-12-19") && csvU.includes("q="));
 vm.runInContext('OV_ACT.q=""; OV_ACT.cat="all"; OV_ACT.from=""; OV_ACT.to="";', sandbox);
 const chips = vm.runInContext('ovCatChipsHtml()', sandbox);
-check("activity category chips (7) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 7 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"'));
+check("activity category chips (9) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 9 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"') && chips.includes('data-cat="handover"') && chips.includes('data-cat="feedback"'));
 location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview renders data when loaded", view.innerHTML.includes("750") && view.innerHTML.includes("Cloudflare R2") && view.innerHTML.includes("팀별 참여 현황"));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/overview"; render();', sandbox);
@@ -468,6 +468,66 @@ check("non-image attachment not inlined", !photoDetail.includes('/api/attachment
 check("demo attachment not inlined", !photoDetail.includes('/api/attachments/9003/view'));
 check("download buttons kept for all files", (photoDetail.match(/data-act="file"/g) || []).length === 4);
 
+// ===== 운영·현장 기능 4종 (공지 읽음 · 교대 인수인계 · 오류·건의함 · 앱 추가 안내) =====
+// 1) 공지 읽음 확인 — 카드의 '읽음 N / 전체 M명', 관리자만 읽음 현황 버튼
+vm.runInContext('NOTICE_STATS = Object.assign({}, NOTICE_STATS, { n01: { read: 3, total: 12 }, n02: { read: 12, total: 12 } });', sandbox);
+check("notice read text helper", vm.runInContext('noticeReadText("n01")', sandbox) === "읽음 3 / 전체 12명" && vm.runInContext('noticeStat("n02").read', sandbox) === 12);
+vm.runInContext('LIST.kind="notice"; LIST.q=""; LIST.cat=""; LIST.pin=false; LIST.sort="latest"; LIST.page=1; paintList();', sandbox);
+const noticeListHtml = sandbox.document.querySelector("#listBody").innerHTML;
+check("notice list card shows 읽음 N / 전체 M명", noticeListHtml.includes("읽음 3 / 전체 12명") && noticeListHtml.includes("nr-stat"));
+check("notice list admin sees 읽음 현황 button", noticeListHtml.includes('data-act="noticeReads" data-id="n01"') && noticeListHtml.includes("읽음 현황") && noticeListHtml.includes('class="li nr-row'));
+vm.runInContext('AUTH.user.role = "user"; paintList();', sandbox);
+const noticeListStaff = sandbox.document.querySelector("#listBody").innerHTML;
+check("notice list staff hides 읽음 현황 button (still shows count)", !noticeListStaff.includes('data-act="noticeReads"') && noticeListStaff.includes("읽음 3 / 전체 12명"));
+vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
+
+location.hash = "#/notice/p/n01"; sandbox.render();
+check("notice detail shows read stat + admin 읽음 현황", view.innerHTML.includes('id="noticeReadStat"') && view.innerHTML.includes("읽음 3 / 전체 12명") && view.innerHTML.includes('data-act="noticeReads" data-id="n01"') && view.innerHTML.includes('id="noticeReadKv"'));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/notice/p/n01"; render();', sandbox);
+check("notice detail staff has no 읽음 현황 button", !view.innerHTML.includes('data-act="noticeReads"') && view.innerHTML.includes('id="noticeReadStat"'));
+vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
+
+const nrBody = vm.runInContext('noticeReadsBodyHtml({ notice:{id:"n01"}, total:2, readers:[{name:"김도현", sabun:"TSS-2016-0301", team:"관리", shift:"", part:"", readLabel:"12/19 10:05"}], unread:[{name:"이지현", sabun:"TSS-2019-0412", team:"주간조", shift:"주간", part:""}] })', sandbox);
+check("notice reads panel: counts + unread list + CSV link", nrBody.includes("읽음 1") && nrBody.includes("전체 2명") && nrBody.includes("미열람 1명") && nrBody.includes("이지현") && nrBody.includes("김도현") && nrBody.includes("/api/notices/n01/reads.csv") && nrBody.includes("엑셀(CSV) 다운로드"));
+check("notice reads panel all-read state", vm.runInContext('noticeReadsBodyHtml({ notice:{id:"n01"}, total:1, readers:[{name:"김도현", readLabel:"12/19 10:05"}], unread:[] })', sandbox).includes("모두 읽음"));
+check("shell has noticeReadsSheet + closeReads", html.includes('id="noticeReadsSheet"') && html.includes('data-act="closeReads"') && html.includes('id="noticeReadsBody"'));
+
+// 2) 구역별 교대 인수인계 (#/handover)
+location.hash = "#/handover"; sandbox.render();
+const hoPage = view.innerHTML;
+check("handover page: form (zone·shift·content) + zones + shifts", ["handoverForm", "hoZone", "hoShift", "hoContent", "정문", "서문", "검색대", "주간", "야간", "교대", "인수인계 남기기"].every(t => hoPage.includes(t)));
+check("handover route title/crumb", sandbox.document.title.includes("교대 인수인계") && crumb.innerHTML.includes("교대 인수인계") && vm.runInContext('titleFor(["handover"])', sandbox).includes("교대 인수인계"));
+const hoWait = vm.runInContext('handoverCardHtml({id:5, zone:"정문", shift:"주간", content:"차량 2대 등록", authorName:"김도현", timeLabel:"12/19 09:00", acked:false, canAck:true, mine:false})', sandbox);
+check("handover card: 다른 근무자에게 인계 확인 버튼", hoWait.includes('data-act="handoverAck" data-id="5"') && hoWait.includes("인계 확인") && hoWait.includes("정문") && hoWait.includes("주간조") && hoWait.includes("확인 대기"));
+const hoAck = vm.runInContext('handoverCardHtml({id:5, zone:"검색대", shift:"야간", content:"이상 없음", authorName:"김도현", timeLabel:"12/19 09:00", acked:true, canAck:false, mine:false, ackByName:"이지현", ackLabel:"12/19 18:05"})', sandbox);
+check("handover card: 확인 완료 표시(확인자·시각)", hoAck.includes("이지현") && hoAck.includes("12/19 18:05 확인") && hoAck.includes("is-acked") && !hoAck.includes('data-act="handoverAck"'));
+const hoMine = vm.runInContext('handoverCardHtml({id:6, zone:"정문", shift:"주간", content:"내 글", authorName:"김도현", timeLabel:"12/19 09:00", acked:false, canAck:false, mine:true})', sandbox);
+check("handover card: 내 글은 다음 조 대기 표시", hoMine.includes("다음 조 근무자 확인 대기") && hoMine.includes("내가 작성") && !hoMine.includes('data-act="handoverAck"'));
+vm.runInContext('HANDOVERS.items = [{id:5, zone:"정문", shift:"주간", content:"차량 2대", authorName:"김도현", timeLabel:"12/19 09:00", acked:false, canAck:true, mine:false}]; HANDOVERS.loaded = true; HANDOVERS.zone = "all"; paintHandovers();', sandbox);
+check("handover list + zone chips render", sandbox.document.querySelector("#handoverList").innerHTML.includes("차량 2대") && sandbox.document.querySelector("#hoChips").innerHTML.includes('data-act="hoFilter" data-zone="정문"'));
+vm.runInContext('HANDOVERS.zone = "서문"; paintHandovers();', sandbox);
+check("handover zone filter", sandbox.document.querySelector("#handoverList").innerHTML.includes("서문 구역 인수인계가 없습니다"));
+vm.runInContext('HANDOVERS.zone = "all"; HANDOVERS.items = []; HANDOVERS.loaded = false;', sandbox);
+check("handover/feedback/read functions exist", vm.runInContext('typeof markNoticeRead === "function" && typeof openNoticeReads === "function" && typeof onHandoverSubmit === "function" && typeof onFeedbackSubmit === "function" && typeof loadHandovers === "function"', sandbox));
+
+// 3) 포털 오류·건의함 + 바탕화면(홈 화면) 앱 추가 10초 안내 (#/menu · #/me)
+location.hash = "#/menu"; sandbox.render();
+check("menu has install guide card (10초)", view.innerHTML.includes('id="installGuideCard"') && view.innerHTML.includes("📱") && view.innerHTML.includes("바탕화면에 앱으로 추가하기") && view.innerHTML.includes("10초") && view.innerHTML.includes("안드로이드 · 크롬") && view.innerHTML.includes("삼성 인터넷") && view.innerHTML.includes("아이폰 · 사파리"));
+check("install guide has position/order detail", view.innerHTML.includes("오른쪽 위") && view.innerHTML.includes("오른쪽 아래") && view.innerHTML.includes("아래 가운데") && view.innerHTML.includes("홈 화면에 추가") && view.innerHTML.includes("공유 버튼") && view.innerHTML.includes("위로 올려"));
+check("menu has feedback form", view.innerHTML.includes('id="feedbackForm"') && view.innerHTML.includes("💬") && view.innerHTML.includes("포털 오류·건의 보내기") && view.innerHTML.includes('id="fbCategory"') && view.innerHTML.includes("오류") && view.innerHTML.includes("건의") && view.innerHTML.includes('id="fbSubmit"'));
+location.hash = "#/me"; sandbox.render();
+check("me has install guide card + feedback form", view.innerHTML.includes('id="installGuideCard"') && view.innerHTML.includes('id="feedbackForm"') && view.innerHTML.includes("바탕화면에 앱으로 추가하기"));
+const fbDoneHtml = vm.runInContext('fbItemHtml({id:3, category:"오류", content:"사진이 두 번 올라가요", userName:"이지현", timeLabel:"12/19 10:00", status:"open", statusLabel:"접수"})', sandbox);
+check("admin feedback item: open → 처리완료 button", fbDoneHtml.includes('data-act="fbDone" data-id="3"') && fbDoneHtml.includes("처리완료") && fbDoneHtml.includes("사진이 두 번 올라가요") && fbDoneHtml.includes("이지현"));
+const fbClosed = vm.runInContext('fbItemHtml({id:3, category:"건의", content:"근무표 색 구분", userName:"이지현", timeLabel:"12/19 10:00", status:"done", statusLabel:"처리완료", resolvedLabel:"12/19 11:00"})', sandbox);
+check("admin feedback item: done → 다시 열기 button + resolved time", fbClosed.includes('data-act="fbReopen" data-id="3"') && fbClosed.includes("12/19 11:00 처리완료") && !fbClosed.includes('data-act="fbDone"'));
+vm.runInContext('ADMIN_FEEDBACKS.items = [{id:3, category:"오류", content:"사진이 두 번 올라가요", userName:"이지현", timeLabel:"12/19 10:00", status:"open", statusLabel:"접수"}]; ADMIN_FEEDBACKS.summary = { total:1, open:1, done:0 }; ADMIN_FEEDBACKS.loaded = true; ADMIN_FEEDBACKS.err = "";', sandbox);
+const fbCardHtml = vm.runInContext('ovFeedbacksHtml()', sandbox);
+check("admin overview feedback panel", fbCardHtml.includes("포털 오류·건의 접수") && fbCardHtml.includes("접수 1 · 처리완료 0") && fbCardHtml.includes('data-act="fbDone"'));
+location.hash = "#/admin/overview"; sandbox.render();
+check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
+vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
+
 console.log("\n--- interaction ---");
 for (const [n, ok, extra] of ix) console.log(`${ok ? " ok " : "FAIL"} ${n}${extra ? "  (" + extra + ")" : ""}`);
 
@@ -482,7 +542,7 @@ const usedVars = new Set();
 const hrefs = new Set();
 let dupIds = 0;
 
-const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin"]);
+const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "handover", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin"]);
 
 for (const h of routes) {
   location.hash = h;

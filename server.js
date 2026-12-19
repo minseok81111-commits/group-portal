@@ -51,6 +51,10 @@ const ALLOWED_EXT = new Set(['.pdf', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
 const ISSUE_STATUS = ['open', 'doing', 'done'];
 const ISSUE_STATUS_LABEL = { open: '미조치', doing: '조치중', done: '조치완료' };
+const HANDOVER_ZONES = ['정문', '서문', '검색대', '주차장', '계단실·옥상', '기타'];
+const HANDOVER_SHIFTS = ['주간', '야간', '교대'];
+const FEEDBACK_CATEGORIES = ['오류', '건의'];
+const FEEDBACK_STATUS_LABEL = { open: '접수', done: '처리완료' };
 const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heif' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
@@ -180,6 +184,33 @@ function issueView(r, user) {
     resolvedLabel: r.resolvedAt ? kstShort(r.resolvedAt) : null,
     photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
     mine: !!user && Number(r.authorId) === Number(user.id)
+  };
+}
+function handoverView(r, user) {
+  const mine = !!user && Number(r.authorId) === Number(user.id);
+  return {
+    ...r,
+    timeLabel: kstShort(r.createdAt),
+    acked: !!r.ackAt,
+    ackLabel: r.ackAt ? kstShort(r.ackAt) : null,
+    mine,
+    canAck: !r.ackAt && !mine
+  };
+}
+function noticeReadUserView(r) {
+  return {
+    userId: Number(r.userId), loginId: r.loginId, sabun: r.sabun, name: r.name,
+    team: r.team || '', part: r.part || '', shift: r.shift || '', position: r.position || '',
+    role: r.role, roleLabel: ROLE_LABEL[r.role] || r.role,
+    readAt: r.readAt || null, readLabel: r.readAt ? kstShort(r.readAt) : null
+  };
+}
+function feedbackView(r) {
+  return {
+    ...r,
+    statusLabel: FEEDBACK_STATUS_LABEL[r.status] || r.status,
+    timeLabel: kstShort(r.createdAt),
+    resolvedLabel: r.resolvedAt ? kstShort(r.resolvedAt) : null
   };
 }
 function parsePhotoId(raw) {
@@ -525,10 +556,18 @@ function staticDemo() {
 app.get('/api/bootstrap', requireAuth, async (req, res) => {
   const posts = (await db.listPosts({ includeDrafts: isAdmin(req.user) })).items;
   const d = staticDemo();
+  // 공지 카드의 '읽음 N / 전체 M명' — 전체 M명은 활성 계정 수(관리자 포함).
+  const totalUsers = await db.countActiveUsers();
+  const noticeStats = {};
+  for (const p of posts) if (p.kind === 'notice') noticeStats[p.id] = { read: 0, total: totalUsers };
+  for (const r of await db.noticeReadCounts()) {
+    if (noticeStats[r.notice_id]) noticeStats[r.notice_id].read = Number(r.n || 0);
+  }
   res.json({
     ok: true,
     user: publicUser(req.user),
     reads: await readLabels(req.user.id),
+    noticeStats,
     posts,
     members: await db.listMembers(),
     gates: await db.listGates(),
@@ -681,6 +720,54 @@ app.post('/api/posts/:id/read', requireAuth, async (req, res) => {
   await db.upsertRead(post.id, req.user.id, at);
   await audit(req, 'post.read', post.id, { title: post.title });
   res.json({ ok: true, checked: true, readAt: at, readLabel: kstShort(at) });
+});
+
+/* ------------------------------------------------- 공지사항 읽음 확인 (notice_reads) */
+// 공지 상세를 열면 자동으로 호출된다. 공지사항만 허용, 처음 읽은 시각만 기록한다.
+app.post('/api/notices/:id/read', requireAuth, async (req, res) => {
+  const post = await db.getPost(req.params.id);
+  if (!post || (post.postState === 'draft' && !isAdmin(req.user))) return err(res, 404, '공지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (post.kind !== 'notice') return err(res, 400, '공지사항만 읽음 기록을 남길 수 있습니다.', 'NOT_NOTICE');
+  const at = nowIso();
+  const first = await db.recordNoticeRead(post.id, req.user.id, at);
+  if (first) await audit(req, 'notice.read', post.id, { title: post.title });
+  const stat = await db.getNoticeReadStat(post.id);
+  res.json({
+    ok: true, noticeId: post.id, firstRead: !!first,
+    readAt: at, readLabel: kstShort(at), readCount: stat.read, total: stat.total
+  });
+});
+
+// 관리자 읽음 현황 — 읽은 인원 + 미열람자 명단 (일반 계정 403)
+app.get('/api/notices/:id/reads', requireAdmin, async (req, res) => {
+  const post = await db.getPost(req.params.id);
+  if (!post) return err(res, 404, '공지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (post.kind !== 'notice') return err(res, 400, '공지사항만 읽음 현황을 볼 수 있습니다.', 'NOT_NOTICE');
+  const s = await db.getNoticeReadSummary(post.id);
+  res.json({
+    ok: true,
+    notice: { id: post.id, title: post.title, date: post.date },
+    total: s.total, readCount: s.readers.length, unreadCount: s.unread.length,
+    readers: s.readers.map(noticeReadUserView), unread: s.unread.map(noticeReadUserView)
+  });
+});
+
+// 관리자 읽음 현황 CSV — 활성 계정 전체를 읽음/미열람으로 표시(엑셀 UTF-8 BOM)
+app.get('/api/notices/:id/reads.csv', requireAdmin, async (req, res) => {
+  const post = await db.getPost(req.params.id);
+  if (!post) return err(res, 404, '공지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (post.kind !== 'notice') return err(res, 400, '공지사항만 읽음 현황을 내려받을 수 있습니다.', 'NOT_NOTICE');
+  const s = await db.getNoticeReadSummary(post.id);
+  const header = ['이름', '사번', '아이디', '소속', '근무조', '읽음여부', '읽은시각'];
+  const lines = [header.join(',')];
+  const row = (u, read) => [u.name, u.sabun, u.loginId, u.team, u.shift || u.part, read ? '읽음' : '미열람', read ? kstFull(read) : ''].map(csvCell).join(',');
+  for (const u of s.unread) lines.push(row(u, null));
+  for (const u of s.readers) lines.push(row(u, u.readAt));
+  await audit(req, 'notice.reads_export', post.id, { title: post.title, total: s.total, readCount: s.readers.length, unread: s.unread.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="hs2-notice-${String(post.id).replace(/[^a-z0-9_-]/gi, '')}-reads.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
 
 /* ---------------------------------------------------------------- uploads */
@@ -963,6 +1050,8 @@ const ACTIVITY_CATEGORIES = [
   { key: 'issue', label: '이슈' },
   { key: 'live', label: '실시간 톡' },
   { key: 'post', label: '공지·게시글' },
+  { key: 'handover', label: '인수인계' },
+  { key: 'feedback', label: '건의함' },
   { key: 'admin', label: '계정·설정' }
 ];
 const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
@@ -975,6 +1064,10 @@ const ACTIVITY_ACTION_LABEL = {
   'upload.create': '파일 업로드', 'photo.upload': '사진 업로드',
   'patrol.create': '순회점검 기록', 'issue.create': '이슈 등록', 'issue.status': '이슈 상태 변경',
   'patrol.export': '순회점검 엑셀 받기', 'issue.export': '이슈 엑셀 받기',
+  'notice.read': '공지 읽음', 'notice.reads_export': '공지 읽음 현황 엑셀',
+  'handover.create': '교대 인수인계 작성', 'handover.ack': '교대 인수인계 확인',
+  'feedback.create': '포털 오류·건의 접수', 'feedback.status': '건의 처리 상태 변경',
+  'admin.backup': '전체 데이터 백업',
   'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',
   'mail.send': '자동 메일 발송', 'mail.recipient.update': '받는 이메일 변경', 'mail.test': '테스트 메일',
@@ -988,7 +1081,9 @@ function activityCategory(action) {
   if (a.startsWith('patrol.')) return 'patrol';
   if (a.startsWith('issue.')) return 'issue';
   if (a.startsWith('live.')) return 'live';
-  if (a.startsWith('post.') || a.startsWith('upload.') || a.startsWith('photo.')) return 'post';
+  if (a.startsWith('post.') || a.startsWith('upload.') || a.startsWith('photo.') || a.startsWith('notice.')) return 'post';
+  if (a.startsWith('handover.')) return 'handover';
+  if (a.startsWith('feedback.')) return 'feedback';
   return 'admin';
 }
 // 상세(detail) JSON 의 키를 사람이 읽기 쉬운 이름으로 바꿔 한 줄 텍스트로 만든다.
@@ -1001,7 +1096,10 @@ const DETAIL_KEY_LABEL = {
   autoPassword: '초기 비밀번호 자동', status: '결과', provider: '발송 방식', attachments: '첨부', dropped: '제외',
   error: '오류', changes: '변경 내용', tempPasswordIsSabun: '사번으로 초기화', moderated: '관리자 삭제', author: '작성자',
   accounts: '계정', source: '출처', fromSource: '이전 출처',
-  count: '건수', filter: '필터', agreed: '동의'
+  count: '건수', filter: '필터', agreed: '동의',
+  readCount: '읽음', total: '전체', unread: '미열람', handover: '인수인계', feedback: '건의',
+  category: '분류', notices: '공지', patrol: '순회점검', issues: '이슈', live: '실시간 톡',
+  handovers: '인수인계', feedbacks: '건의함', backups: '백업'
 };
 function detailToText(d) {
   if (d == null || d === '') return '';
@@ -1022,6 +1120,9 @@ function activityTargetLabel(action, target) {
   if (a.startsWith('patrol.')) return `점검 #${t}`;
   if (a.startsWith('issue.')) return `이슈 #${t}`;
   if (a.startsWith('post.')) return `문서 ${t}`;
+  if (a.startsWith('notice.')) return `공지 ${t}`;
+  if (a.startsWith('handover.')) return `인수인계 #${t}`;
+  if (a.startsWith('feedback.')) return `건의 #${t}`;
   if (a.startsWith('upload.') || a.startsWith('photo.')) return `첨부 #${t}`;
   if (a === 'user.create' || a === 'user.update' || a === 'user.reset_password') return `계정 ${t}`;
   if (a === 'mail.send' && t.includes(':')) return `${t.split(':')[0] === 'issue' ? '이슈' : '순회점검'} #${t.split(':').slice(1).join(':')}`;
@@ -1155,6 +1256,92 @@ app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
   res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
 
+/* ------------------------------------------- 관리자 전체 데이터 백업 (JSON 파일) */
+// 공지·순회점검·이슈·실시간톡·교대 인수인계·건의함·계정 목록을 JSON 파일로 내려받는다.
+// 민감 정보(password_hash, 세션 토큰, 첨부 파일 본문)는 넣지 않는다.
+app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
+  const generatedAt = nowIso();
+  const filename = `hs2-portal-backup-${kstDate(new Date()).replace(/-/g, '')}.json`;
+  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows] = await Promise.all([
+    db.listPosts({ kind: 'notice', includeDrafts: true }),
+    db.listMembers(),
+    db.listInspectionsForExport(50000),
+    db.listIssuesForExport(null, 50000),
+    db.listAllLiveComments(50000),
+    db.listHandovers({ limit: 50000 }),
+    db.listFeedbacks({ limit: 50000 }),
+    db.listUsers({}),
+    db.listAllNoticeReads(200000)
+  ]);
+  const memberName = id => { const m = members.find(x => x.id === id); return m ? m.name : ''; };
+  const notices = noticeRes.items.map(p => ({
+    id: p.id, cat: p.cat, title: p.title, summary: p.summary, body: p.body,
+    authorId: p.author, authorName: memberName(p.author), state: p.postState, pinned: !!p.pinned,
+    workStatus: p.status || null, tone: p.state || null, place: p.place || null,
+    occurredAt: p.at || null, period: p.period || null, tags: p.tags || [], related: p.related || [],
+    views: Number(p.views || 0), publishedAt: p.date, createdAt: p.createdAt, updatedAt: p.updatedAt,
+    files: (p.files || []).map(f => ({ filename: f[0], ext: f[1], sizeLabel: f[2], attachmentId: f[3], hasFile: !!f[4] }))
+  }));
+  const backup = {
+    meta: {
+      app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 1,
+      generatedAt, generatedLabel: kstFull(generatedAt),
+      generatedBy: { loginId: req.user.login_id, name: req.user.name, role: req.user.role },
+      excludes: ['비밀번호 해시', '세션 토큰', '로그인 실패·잠금 정보', '첨부 파일 본문'],
+      counts: {
+        notices: notices.length,
+        noticeReads: noticeReadRows.length,
+        patrolInspections: inspections.length,
+        issues: issues.length,
+        liveComments: live.length,
+        handovers: handovers.length,
+        feedbacks: feedbacks.length,
+        accounts: userRows.length
+      }
+    },
+    notices,
+    noticeReads: noticeReadRows.map(r => ({ noticeId: r.notice_id, userId: Number(r.user_id), readAt: r.read_at })),
+    patrolInspections: inspections.map(r => ({
+      id: r.id, zone: r.zone, content: r.content,
+      beforeAttachmentId: r.beforeAttachmentId, afterAttachmentId: r.afterAttachmentId,
+      authorId: r.authorId, authorName: r.authorName, authorRole: r.authorRole, deviceLabel: r.deviceLabel,
+      createdAt: r.createdAt, authorLoginId: r.authorLoginId || '', authorSabun: r.authorSabun || ''
+    })),
+    issues: issues.map(r => ({
+      id: r.id, title: r.title, description: r.description, location: r.location, status: r.status,
+      photoAttachmentId: r.photoAttachmentId, authorId: r.authorId, authorName: r.authorName, authorRole: r.authorRole,
+      createdAt: r.createdAt, updatedAt: r.updatedAt, resolvedAt: r.resolvedAt || null,
+      resolvedBy: r.resolvedBy || null, resolvedByName: r.resolvedByName || null,
+      authorLoginId: r.authorLoginId || '', authorSabun: r.authorSabun || ''
+    })),
+    liveComments: live.map(c => ({
+      id: c.id, authorId: c.authorId, authorName: c.authorName, authorRole: c.authorRole,
+      deviceLabel: c.deviceLabel, content: c.content, createdAt: c.createdAt
+    })),
+    handovers: handovers.map(h => ({
+      id: h.id, zone: h.zone, shift: h.shift, content: h.content,
+      authorId: h.authorId, authorName: h.authorName, createdAt: h.createdAt,
+      ackById: h.ackById, ackByName: h.ackByName, ackAt: h.ackAt
+    })),
+    feedbacks: feedbacks.map(f => ({
+      id: f.id, category: f.category, content: f.content, userId: f.userId, userName: f.userName,
+      status: f.status, createdAt: f.createdAt, resolvedAt: f.resolvedAt
+    })),
+    accounts: userRows.map(u => ({
+      id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
+      team: u.team || '', part: u.part || '', shift: u.shift || '', position: u.position || '',
+      role: u.role, status: u.status, active: u.status !== 'disabled' && Number(u.active) !== 0,
+      mustChangePassword: Number(u.must_change_password) === 1, memberId: u.member_id || null,
+      createdAt: u.created_at || null, updatedAt: u.updated_at || null, lastLoginAt: u.last_login_at || null
+    }))
+  };
+  await audit(req, 'admin.backup', filename, { counts: backup.meta.counts });
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(JSON.stringify(backup, null, 2));
+});
+
 /* --------------------------------------------------- patrol inspections & issues */
 app.get('/api/patrol-inspections', requireAuth, async (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit || 100) || 100));
@@ -1280,6 +1467,95 @@ app.get('/api/issues.csv', requireAdmin, async (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="hs2-issues.csv"');
   res.setHeader('Cache-Control', 'no-store');
   res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+
+/* ------------------------------------------- 구역별 교대 인수인계 (#/handover) */
+// 근무자가 구역·근무조와 전달사항을 남기면, 다음 조 근무자가 '인계 확인'으로 확인자·시각을 기록한다.
+app.get('/api/handovers', requireAuth, async (req, res) => {
+  const zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const shift = req.query.shift ? String(req.query.shift).trim() : '';
+  if (zone && !HANDOVER_ZONES.includes(zone)) return err(res, 400, '알 수 없는 구역입니다.', 'BAD_ZONE');
+  if (shift && !HANDOVER_SHIFTS.includes(shift)) return err(res, 400, '근무조는 주간·야간·교대 중 하나여야 합니다.', 'BAD_SHIFT');
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit || 100) || 100));
+  const rows = await db.listHandovers({ zone: zone || undefined, shift: shift || undefined, limit });
+  res.json({ ok: true, handovers: rows.map(r => handoverView(r, req.user)), zones: HANDOVER_ZONES, shifts: HANDOVER_SHIFTS });
+});
+
+app.post('/api/handovers', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const zone = String(body.zone == null ? '' : body.zone).trim();
+  const shift = String(body.shift == null ? '' : body.shift).trim();
+  const content = String(body.content == null ? '' : body.content).replace(/\r\n/g, '\n').trim();
+  if (!HANDOVER_ZONES.includes(zone)) return err(res, 400, '구역을 선택해 주세요(정문·서문·검색대 등).', 'BAD_ZONE');
+  if (!HANDOVER_SHIFTS.includes(shift)) return err(res, 400, '근무조를 선택해 주세요(주간·야간·교대).', 'BAD_SHIFT');
+  if (!content) return err(res, 400, '인수인계 내용을 입력해 주세요.', 'EMPTY_CONTENT');
+  if (content.length > 1000) return err(res, 400, '인수인계 내용은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const createdAt = nowIso();
+  const id = await db.insertHandover({
+    zone, shift, content, author_id: req.user.id, author_name: req.user.name || req.user.login_id, created_at: createdAt
+  });
+  await audit(req, 'handover.create', id, { zone, shift, length: content.length });
+  res.status(201).json({ ok: true, handover: handoverView(await db.getHandover(id), req.user) });
+});
+
+app.post('/api/handovers/:id/ack', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '인수인계 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getHandover(id);
+  if (!existing) return err(res, 404, '인수인계를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (existing.ackAt) return res.json({ ok: true, handover: handoverView(existing, req.user), unchanged: true });
+  if (Number(existing.authorId) === Number(req.user.id)) {
+    return err(res, 400, '작성자 본인은 인계 확인을 할 수 없습니다. 다음 조 근무자가 확인해 주세요.', 'SELF_ACK');
+  }
+  const at = nowIso();
+  const changed = await db.ackHandover(id, req.user.id, req.user.name || req.user.login_id, at);
+  if (changed) await audit(req, 'handover.ack', id, { zone: existing.zone, shift: existing.shift, author: existing.authorName, by: req.user.login_id });
+  const saved = await db.getHandover(id);
+  res.json({ ok: true, handover: handoverView(saved, req.user), unchanged: !changed });
+});
+
+/* ------------------------------------------------ 포털 오류·건의함 (feedbacks) */
+// 직원은 #/me · #/menu 에서 제출, 관리자는 #/admin/overview 접수 목록에서 처리완료로 바꾼다.
+app.post('/api/feedback', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const category = String(body.category == null ? '오류' : body.category).trim();
+  const content = String(body.content == null ? '' : body.content).replace(/\r\n/g, '\n').trim();
+  if (!FEEDBACK_CATEGORIES.includes(category)) return err(res, 400, '분류는 오류·건의 중 하나여야 합니다.', 'BAD_CATEGORY');
+  if (!content) return err(res, 400, '의견 내용을 입력해 주세요.', 'EMPTY_CONTENT');
+  if (content.length > 1000) return err(res, 400, '내용은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const createdAt = nowIso();
+  const id = await db.insertFeedback({
+    category, content, user_id: req.user.id, user_name: req.user.name || req.user.login_id,
+    status: 'open', created_at: createdAt, resolved_at: null
+  });
+  await audit(req, 'feedback.create', id, { category, length: content.length });
+  res.status(201).json({ ok: true, feedback: feedbackView(await db.getFeedback(id)) });
+});
+
+app.get('/api/admin/feedbacks', requireAdmin, async (req, res) => {
+  const raw = String(req.query.status == null ? '' : req.query.status).trim().toLowerCase();
+  if (raw && raw !== 'open' && raw !== 'done' && raw !== 'all') return err(res, 400, '상태는 open·done·all 중 하나여야 합니다.', 'BAD_STATUS');
+  const status = raw === 'open' || raw === 'done' ? raw : undefined;
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit || 200) || 200));
+  const rows = await db.listFeedbacks({ status, limit });
+  res.json({ ok: true, feedbacks: rows.map(feedbackView), summary: await db.feedbackSummary(), categories: FEEDBACK_CATEGORIES });
+});
+
+app.patch('/api/admin/feedbacks/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '건의 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getFeedback(id);
+  if (!existing) return err(res, 404, '접수된 건의를 찾을 수 없습니다.', 'NOT_FOUND');
+  const body = req.body || {};
+  const raw = body.status !== undefined ? body.status : body.resolved;
+  const status = (raw === 'done' || raw === 'resolved' || raw === true || raw === 'true' || raw === 1 || raw === '1') ? 'done'
+    : (raw === 'open' || raw === false || raw === 'false' || raw === 0 || raw === '0') ? 'open' : null;
+  if (!status) return err(res, 400, '상태는 done(처리완료) 또는 open(접수) 이어야 합니다.', 'BAD_STATUS');
+  if (existing.status === status) return res.json({ ok: true, feedback: feedbackView(existing), unchanged: true });
+  const now = nowIso();
+  await db.updateFeedbackStatus(id, status, status === 'done' ? now : null);
+  await audit(req, 'feedback.status', id, { from: existing.status, to: status, category: existing.category, by: req.user.login_id });
+  res.json({ ok: true, feedback: feedbackView(await db.getFeedback(id)) });
 });
 
 /* -------------------------------------------------------- live comments */

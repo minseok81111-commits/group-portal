@@ -16,6 +16,9 @@ let NOTIFS = [];
 let POSTS = [];
 
 let READS = {};          // post_id -> "MM/DD HH:MM" (서버 post_reads 에서 내려온 내 확인 기록)
+let NOTICE_STATS = {};   // notice_id -> { read, total } (공지 읽음 N / 전체 M명)
+let HANDOVERS = { items: [], zones: ["정문", "서문", "검색대", "주차장", "계단실·옥상", "기타"], shifts: ["주간", "야간", "교대"], zone: "all", loaded: false, loading: false, err: "", sending: false };
+let ADMIN_FEEDBACKS = { items: [], summary: { total: 0, open: 0, done: 0 }, loaded: false, loading: false, err: "" };
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
@@ -41,6 +44,7 @@ function applyBootstrap(d) {
     sabun: AUTH.user.sabun, mid: AUTH.user.memberId
   } : null;
   READS = d.reads || {};
+  NOTICE_STATS = d.noticeStats || {};
   POSTS = d.posts || [];
   MEMBERS = d.members || [];
   GATES = d.gates || [];
