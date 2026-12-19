@@ -2024,7 +2024,9 @@ app.post('/api/admin/users', requireAdmin, async (req, res) => {
   if (!VALID_LOGIN_ID.test(username)) return err(res, 400, '아이디는 영문·숫자·. _ - 조합 30자 이하로 입력해 주세요.', 'BAD_USERNAME');
   if (!name) return err(res, 400, '이름을 입력해 주세요.', 'EMPTY_NAME');
   const role = cleanUserField(body.role || 'user', 20) || 'user';
-  if (!['user', 'admin'].includes(role)) return err(res, 400, '권한은 user(일반) 또는 admin(관리자)만 지정할 수 있습니다.', 'BAD_ROLE');
+  // 최고관리자(superadmin)는 최고관리자만 새로 지정할 수 있다. 일반 관리자는 user/admin만.
+  const allowedRoles = isSuper(req.user) ? ['user', 'admin', 'superadmin'] : ['user', 'admin'];
+  if (!allowedRoles.includes(role)) return err(res, 400, '권한은 user(일반) 또는 admin(관리자)만 지정할 수 있습니다.', 'BAD_ROLE');
   const team = org.normalizeTeamInput(cleanUserField(body.team, 120)), part = cleanUserField(body.part, 60), shift = cleanUserField(body.shift, 60), position = cleanUserField(body.position, 60);
   const empStatus = org.normalizeEmpStatus(body.empStatus !== undefined ? body.empStatus : body.emp_status);
 

@@ -541,7 +541,7 @@ check "12-3b" "200|true" "$c_newlogin|$(jget "$WORK/adm_newlogin.json" "d['user'
 
 # 12-4 검증(중복·권한·이름)
 c_dup=$(curl -s -o "$WORK/adm_dup.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261234","name":"중복"}' "$BASE/api/admin/users")
-c_badrole=$(curl -s -o "$WORK/adm_badrole.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261299","name":"권한오류","role":"superadmin"}' "$BASE/api/admin/users")
+c_badrole=$(curl -s -o "$WORK/adm_badrole.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261299","name":"권한오류","role":"owner"}' "$BASE/api/admin/users")
 c_noname=$(curl -s -o "$WORK/adm_noname.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"empNo":"20261298"}' "$BASE/api/admin/users")
 check "12-4" "409|DUPLICATE_USER|400|BAD_ROLE|400|EMPTY_NAME" "$c_dup|$(jget "$WORK/adm_dup.json" "d.get('code','')")|$c_badrole|$(jget "$WORK/adm_badrole.json" "d.get('code','')")|$c_noname|$(jget "$WORK/adm_noname.json" "d.get('code','')")" "중복 사번 409 · 허용되지 않는 권한 400 · 이름 누락 400"
 
