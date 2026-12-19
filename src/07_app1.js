@@ -573,7 +573,12 @@ function render() {
   else if (first === "gates") view.innerHTML = pageGates();
   else if (first === "me") view.innerHTML = pageMe();
   else if (first === "tbm") view.innerHTML = pageTbm();
-  else if (first === "admin") view.innerHTML = (segs[1] === "users" && isAdmin()) ? pageAdminUsers() : page404("관리자만 볼 수 있는 화면입니다.");
+  else if (first === "admin") {
+    if (isAdmin() && segs[1] === "overview") view.innerHTML = pageAdminOverview();
+    else if (isAdmin() && segs[1] === "users") view.innerHTML = pageAdminUsers();
+    else if (segs[1] === "overview") view.innerHTML = pageAdminDenied();
+    else view.innerHTML = page404("관리자만 볼 수 있는 화면입니다.");
+  }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
   else if (first === "about") {
@@ -662,7 +667,7 @@ function renderCrumb(segs) {
   else if (first === "gates") parts.push({ t: "게이트 현황" });
   else if (first === "me") parts.push({ t: "내 계정·설정" });
   else if (first === "tbm") parts.push({ t: "TBM·교육" });
-  else if (first === "admin") parts.push({ t: "계정·직원 관리" });
+  else if (first === "admin") parts.push({ t: segs[1] === "overview" ? "운영 현황 · 활동 이력" : "계정·직원 관리" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about") {

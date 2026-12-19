@@ -671,6 +671,138 @@ PY
 )
 check "12-13" "OK" "$(echo "$acc_audit" | awk '{print $1}')" "감사로그 user.create/update/reset_password/import/password.change — $(echo "$acc_audit" | cut -d' ' -f2-)"
 
+echo "=== [13] 관리자 운영 현황 · 활동 이력 · CSV (일반 계정 403) ==="
+# 13-1 접근 제어 — 비로그인 401, 일반 계정은 overview / activity / activity.csv 모두 403
+c_ov_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/admin/overview")
+c_ov_user=$(curl -s -o "$WORK/ov_forbidden.json" -w "%{http_code}" -b "$B" "$BASE/api/admin/overview")
+c_ov_user_code=$(jget "$WORK/ov_forbidden.json" "d.get('code','')")
+c_ac_user=$(curl -s -o "$WORK/ac_forbidden.json" -w "%{http_code}" -b "$B" "$BASE/api/admin/activity")
+c_ac_user_code=$(jget "$WORK/ac_forbidden.json" "d.get('code','')")
+c_csv_user=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/admin/activity.csv")
+check "13-1" "401|403|FORBIDDEN|403|FORBIDDEN|403" "$c_ov_unauth|$c_ov_user|$c_ov_user_code|$c_ac_user|$c_ac_user_code|$c_csv_user" "비로그인 401 · 일반 계정 overview/activity/activity.csv 모두 403 FORBIDDEN"
+
+# 13-2 운영 현황 구조·값 — 계정 요약, R2 10GB·DB 0.5GB 기준, 활동 요약(오늘/7일/누적)
+c_ov=$(curl -s -o "$WORK/ov.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/overview")
+ov_chk=$(python3 - "$WORK/ov.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+a=d.get('accounts',{}); s=d.get('storage',{}); act=d.get('activity',{})
+r2=s.get('r2',{}); db=s.get('db',{})
+keys_ok=all(k in a for k in ('total','active','inactive','mustChange','changed','activeSessions','activeSessionUsers','logins24h','teams'))
+r2_ok=(r2.get('quotaBytes')==10737418240 and r2.get('files') is not None and 'remainingBytes' in r2 and 'usedPct' in r2 and 'remainingLabel' in r2)
+db_ok=(db.get('quotaBytes')==536870912 and db.get('kind') in ('sqlite','pg') and db.get('bytes',0)>0 and 'remainingLabel' in db)
+act_ok=all(k in act for k in ('today','week','total')) and all(all(k in act[p].get('issues',{}) for k in ('total','open','doing','done')) for p in ('today','week','total')) and all(k in act['total'] for k in ('patrolInspections','liveComments','posts','postReads'))
+num_ok=(isinstance(a.get('total'),int) and a.get('total',0)>=7 and a.get('changed',0)+a.get('mustChange',0)==a.get('total') and a.get('logins24h',0)>=1 and a.get('activeSessions',0)>=1)
+print('|'.join('ok' if x else 'bad' for x in (keys_ok,r2_ok,db_ok,act_ok,num_ok)) + f"|{a.get('total')}|{act.get('total',{}).get('patrolInspections')}")
+PY
+)
+check "13-2" "200|ok|ok|ok|ok|ok" "$c_ov|$(echo "$ov_chk" | cut -d'|' -f1-5)" "관리자 운영 현황 200 · 계정/R2 10GB·DB 0.5GB/활동 요약 구조·값 (total/patrol=$(echo "$ov_chk" | cut -d'|' -f6-7))"
+
+# 13-3 활동 이력 — 최신순 5건, 필드 완비
+c_ac=$(curl -s -o "$WORK/act.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/activity?limit=5")
+ac_chk=$(python3 - "$WORK/act.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+logs=d.get('logs',[])
+fields=('id','user_id','login_id','sabun','user_name','team','role','action','target','detail','ip','created_at')
+shape=len(logs)==5 and all(all(k in l for k in fields) for l in logs)
+ordered=all(logs[i]['created_at']>=logs[i+1]['created_at'] for i in range(len(logs)-1))
+has_total=isinstance(d.get('total'),int) and d.get('total')>=20
+print(f"{'ok' if shape else 'bad'}|{'ok' if ordered else 'bad'}|{'ok' if has_total else 'bad'}|{d.get('total')}")
+PY
+)
+check "13-3" "200|ok|ok|ok" "$c_ac|$(echo "$ac_chk" | cut -d'|' -f1-3)" "활동 이력 200 · 필드 완비 · 최신순 5건 (total=$(echo "$ac_chk" | cut -d'|' -f4))"
+
+# 13-4 유형 필터 — auth / patrol / issue / live / post / admin, 잘못된 유형은 400
+cat_ok="ok"; cat_sum=""
+for cat in auth patrol issue live post; do
+  res=$(curl -s -b "$A" --get --data-urlencode "category=$cat" --data-urlencode "limit=200" "$BASE/api/admin/activity" | python3 -c "
+import json,sys
+d=json.load(sys.stdin); logs=d.get('logs',[])
+cat='$cat'
+allowed={'post':('post.','upload.','photo.')}.get(cat,(cat+'.',))
+bad=[l['action'] for l in logs if not any(l['action'].startswith(p) for p in allowed)]
+print(('ok' if logs and not bad else 'bad')+'|'+str(len(logs)))")
+  [ "$(echo "$res" | cut -d'|' -f1)" = "ok" ] || cat_ok="bad"
+  cat_sum="$cat_sum $cat=$(echo "$res" | cut -d'|' -f2)"
+done
+admin_res=$(curl -s -b "$A" --get --data-urlencode "category=admin" --data-urlencode "limit=200" "$BASE/api/admin/activity" | python3 -c "
+import json,sys
+d=json.load(sys.stdin); logs=d.get('logs',[])
+pre=('auth.','patrol.','issue.','live.','post.','upload.','photo.')
+bad=[l['action'] for l in logs if any(l['action'].startswith(p) for p in pre)]
+print(('ok' if logs and not bad else 'bad')+'|'+str(len(logs)))")
+[ "$(echo "$admin_res" | cut -d'|' -f1)" = "ok" ] || cat_ok="bad"
+cat_sum="$cat_sum admin=$(echo "$admin_res" | cut -d'|' -f2)"
+c_badcat=$(curl -s -o "$WORK/act_badcat.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/activity?category=nope")
+check "13-4" "ok|400|BAD_CATEGORY" "$cat_ok|$c_badcat|$(jget "$WORK/act_badcat.json" "d.get('code','')")" "유형 필터가 해당 유형만 반환 —$cat_sum · 잘못된 유형 400"
+
+# 13-5 검색(q) · 페이지네이션(limit/offset) · 기간(from/to)
+q_chk=$(curl -s -b "$A" --get --data-urlencode "q=kim.dh" --data-urlencode "limit=100" "$BASE/api/admin/activity" | python3 -c "
+import json,sys
+d=json.load(sys.stdin); logs=d.get('logs',[])
+blob=[(l['login_id']+' '+l['target']+' '+l['detail']+' '+l['user_name']+' '+l['sabun']).lower() for l in logs]
+print(('ok' if logs and all('kim.dh' in b for b in blob) else 'bad')+'|'+str(len(logs)))")
+q_none=$(curl -s -b "$A" --get --data-urlencode "q=zzzz-no-such-user" "$BASE/api/admin/activity" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('total')==0 and not d.get('logs') else 'bad')")
+page_chk=$(python3 - "$BASE" "$A" <<'PY'
+import json,sys,urllib.request,http.cookiejar
+base,jar=sys.argv[1],sys.argv[2]
+tok=''
+for line in open(jar,encoding='utf-8'):
+    parts=line.split('\t')
+    if len(parts)>=7 and parts[5]=='gp_sid': tok=parts[6].strip()
+def get(qs):
+    req=urllib.request.Request(base+'/api/admin/activity?'+qs, headers={'Cookie':'gp_sid='+tok})
+    return json.load(urllib.request.urlopen(req))
+p1=get('limit=3&offset=0'); p2=get('limit=3&offset=3')
+ids1=[l['id'] for l in p1.get('logs',[])]; ids2=[l['id'] for l in p2.get('logs',[])]
+disjoint=set(ids1).isdisjoint(set(ids2))
+pcap=get('limit=500')
+print(('ok' if len(ids1)==3 and len(ids2)==3 and disjoint and p1.get('hasMore') else 'bad')+'|'+str(pcap.get('limit')))
+PY
+)
+TODAY_KST=$(TZ=Asia/Seoul date +%F); TOMORROW_KST=$(TZ=Asia/Seoul date -d tomorrow +%F)
+today_total=$(curl -s -b "$A" --get --data-urlencode "from=$TODAY_KST" --data-urlencode "to=$TODAY_KST" "$BASE/api/admin/activity" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('total',0)>=1 else 'bad')")
+tomorrow_total=$(curl -s -b "$A" --get --data-urlencode "from=$TOMORROW_KST" "$BASE/api/admin/activity" | python3 -c "import json,sys; d=json.load(sys.stdin); print('ok' if d.get('total')==0 else 'bad')")
+c_baddate=$(curl -s -o "$WORK/act_baddate.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/activity?from=2026-13-99")
+c_badrange=$(curl -s -o "$WORK/act_badrange.json" -w "%{http_code}" -b "$A" "$BASE/api/admin/activity?from=2026-12-19&to=2026-12-01")
+check "13-5" "ok|ok|ok|200|ok|ok" "$(echo "$q_chk" | cut -d'|' -f1)|$q_none|$(echo "$page_chk" | cut -d'|' -f1)|$(echo "$page_chk" | cut -d'|' -f2)|$today_total|$tomorrow_total" "검색(q=kim.dh $(echo "$q_chk" | cut -d'|' -f2)건 · 없는 검색 0건) · offset 페이지 분리 · limit 최대 200 · 오늘 기간 포함/내일 0건"
+check "13-5b" "400|BAD_DATE|400|BAD_RANGE" "$c_baddate|$(jget "$WORK/act_baddate.json" "d.get('code','')")|$c_badrange|$(jget "$WORK/act_badrange.json" "d.get('code','')")" "잘못된 날짜 400 BAD_DATE · 시작>종료 400 BAD_RANGE"
+
+# 13-6 CSV — UTF-8 BOM · Content-Disposition attachment; filename="hs2-activity-log.csv" · 필터 반영
+c_csv=$(curl -s -D "$WORK/csv.headers" -o "$WORK/activity.csv" -w "%{http_code}" -b "$A" --get --data-urlencode "category=auth" "$BASE/api/admin/activity.csv")
+csv_ct=$(grep -i '^content-type:' "$WORK/csv.headers" | tr -d '\r' | grep -c 'text/csv')
+csv_disp=$(grep -i '^content-disposition:' "$WORK/csv.headers" | tr -d '\r' | grep -c 'attachment; filename="hs2-activity-log.csv"')
+csv_chk=$(python3 - "$WORK/activity.csv" <<'PY'
+import csv,io,sys
+raw=open(sys.argv[1],'rb').read()
+bom=raw.startswith(b'\xef\xbb\xbf')
+text=raw.decode('utf-8-sig')
+rows=list(csv.reader(io.StringIO(text)))
+head=rows[0]; body=[r for r in rows[1:] if r]
+head_ok=head[:5]==['번호','일시','유형','행위','설명'] and '이름' in head and 'IP' in head
+body_ok=len(body)>=3 and all(len(r)==len(head) and r[3].startswith('auth.') for r in body)
+print(f"{'bom' if bom else 'nobom'}|{'ok' if head_ok else 'bad'}|{'ok' if body_ok else 'bad'}|{len(body)}")
+PY
+)
+check "13-6" "200|1|1|bom|ok|ok" "$c_csv|$csv_ct|$csv_disp|$(echo "$csv_chk" | cut -d'|' -f1-3)" "활동 이력 CSV 200 · text/csv · attachment filename · UTF-8 BOM · 헤더·auth 행 (행 $(echo "$csv_chk" | cut -d'|' -f4))"
+
+# 13-7 감사로그 일관성 — 로그인·순회점검·이슈·실시간 톡·공지·메일 설정·계정관리 주요 쓰기가 모두 activity/CSV 에 남아야 한다
+curl -s -o "$WORK/activity_all.csv" -b "$A" "$BASE/api/admin/activity.csv"
+audit_chk=$(python3 - "$WORK/activity_all.csv" <<'PY'
+import csv,io,sys
+raw=open(sys.argv[1],'rb').read().decode('utf-8-sig')
+rows=list(csv.reader(io.StringIO(raw)))
+head=rows[0]; body=[r for r in rows[1:] if r]
+ai=head.index('행위')
+actions={r[ai] for r in body if len(r)>ai}
+need=['auth.login','auth.login_failed','patrol.create','issue.create','issue.status','live.comment.create','post.create','post.read','mail.recipient.update','mail.test','user.create','user.update','user.import','user.reset_password','user.password.change']
+missing=[a for a in need if a not in actions]
+print(('OK' if not missing else 'MISSING:'+','.join(missing))+'|'+str(len(body)))
+PY
+)
+check "13-7" "OK" "$(echo "$audit_chk" | cut -d'|' -f1)" "감사로그 주요 쓰기 15종이 활동 CSV 에 모두 기록(전체 $(echo "$audit_chk" | cut -d'|' -f2)행)"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

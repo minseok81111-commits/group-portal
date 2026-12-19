@@ -931,6 +931,195 @@ app.get('/api/audit', requireAuth, async (req, res) => {
   res.json({ ok: true, logs: await db.listAudit(limit) });
 });
 
+/* ------------------------------------------- administrator overview & activity */
+// 운영 현황 대시보드(#/admin/overview) · 750명 활동 이력 — 관리자 전용(requireAdmin)
+const ACTIVITY_CATEGORIES = [
+  { key: 'all', label: '전체' },
+  { key: 'auth', label: '로그인' },
+  { key: 'patrol', label: '순회점검' },
+  { key: 'issue', label: '이슈' },
+  { key: 'live', label: '실시간 톡' },
+  { key: 'post', label: '공지·게시글' },
+  { key: 'admin', label: '계정·설정' }
+];
+const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
+const ACTIVITY_ACTION_LABEL = {
+  'auth.login': '로그인', 'auth.logout': '로그아웃', 'auth.login_failed': '로그인 실패',
+  'auth.login_locked': '로그인 잠금', 'auth.login_blocked': '잠금 중 로그인 시도',
+  'access.denied': '권한 없는 접근',
+  'post.create': '공지·게시글 작성', 'post.update': '공지·게시글 수정', 'post.delete': '공지·게시글 삭제',
+  'post.read': '공지 확인', 'post.unread': '공지 확인 해제',
+  'upload.create': '파일 업로드', 'photo.upload': '사진 업로드',
+  'patrol.create': '순회점검 기록', 'issue.create': '이슈 등록', 'issue.status': '이슈 상태 변경',
+  'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',
+  'mail.send': '자동 메일 발송', 'mail.recipient.update': '받는 이메일 변경', 'mail.test': '테스트 메일',
+  'user.bootstrap': '테스트 계정 보충', 'user.password.change': '비밀번호 변경',
+  'user.password.change_failed': '비밀번호 변경 실패', 'user.create': '계정 추가',
+  'user.import': '계정 일괄 등록', 'user.update': '계정 수정', 'user.reset_password': '비밀번호 초기화'
+};
+function activityCategory(action) {
+  const a = String(action || '');
+  if (a.startsWith('auth.')) return 'auth';
+  if (a.startsWith('patrol.')) return 'patrol';
+  if (a.startsWith('issue.')) return 'issue';
+  if (a.startsWith('live.')) return 'live';
+  if (a.startsWith('post.') || a.startsWith('upload.') || a.startsWith('photo.')) return 'post';
+  return 'admin';
+}
+// 상세(detail) JSON 의 키를 사람이 읽기 쉬운 이름으로 바꿔 한 줄 텍스트로 만든다.
+const DETAIL_KEY_LABEL = {
+  device: '기기', length: '길이', zone: '구역', before: '점검 전', after: '조치 후', title: '제목', kind: '분류',
+  state: '상태', location: '위치', from: '이전', to: '변경', by: '처리자', targetId: '계정 번호', sabun: '사번',
+  name: '이름', team: '팀', part: '파트', shift: '근무조', role: '권한', filename: '파일', size: '크기',
+  duplicateMode: '중복 처리', created: '신규', updated: '수정', skipped: '건너뜀', invalid: '오류', sheets: '시트',
+  dataRows: '데이터 행', unique: '고유 사번', reason: '사유', otherSessionsRevoked: '다른 기기 세션 종료',
+  autoPassword: '초기 비밀번호 자동', status: '결과', provider: '발송 방식', attachments: '첨부', dropped: '제외',
+  error: '오류', changes: '변경 내용', tempPasswordIsSabun: '사번으로 초기화', moderated: '관리자 삭제', author: '작성자',
+  accounts: '계정', source: '출처', fromSource: '이전 출처'
+};
+function detailToText(d) {
+  if (d == null || d === '') return '';
+  try {
+    const o = JSON.parse(d);
+    if (o && typeof o === 'object' && !Array.isArray(o)) {
+      return Object.entries(o).map(([k, v]) => `${DETAIL_KEY_LABEL[k] || k}=${v !== null && typeof v === 'object' ? JSON.stringify(v) : v}`).join('; ');
+    }
+  } catch (e) { /* JSON 이 아니면 원문 그대로 */ }
+  return String(d);
+}
+// 대상(target)도 행위에 맞게 읽기 좋은 이름으로 바꾼다 (예: live.comment.create 의 댓글 번호 → 메시지 #12).
+function activityTargetLabel(action, target) {
+  const t = target == null ? '' : String(target);
+  if (!t) return '';
+  const a = String(action || '');
+  if (a.startsWith('live.comment.')) return `메시지 #${t}`;
+  if (a.startsWith('patrol.')) return `점검 #${t}`;
+  if (a.startsWith('issue.')) return `이슈 #${t}`;
+  if (a.startsWith('post.')) return `문서 ${t}`;
+  if (a.startsWith('upload.') || a.startsWith('photo.')) return `첨부 #${t}`;
+  if (a === 'user.create' || a === 'user.update' || a === 'user.reset_password') return `계정 ${t}`;
+  if (a === 'mail.send' && t.includes(':')) return `${t.split(':')[0] === 'issue' ? '이슈' : '순회점검'} #${t.split(':').slice(1).join(':')}`;
+  return t;
+}
+function kstFull(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso || '');
+  const t = new Date(d.getTime() + 9 * 3600 * 1000);
+  const p = v => String(v).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
+}
+function activityLogView(r) {
+  const action = String(r.action || '');
+  const cat = activityCategory(action);
+  return {
+    ...r,
+    actionLabel: ACTIVITY_ACTION_LABEL[action] || action,
+    category: cat,
+    categoryLabel: ACTIVITY_CATEGORY_LABEL[cat] || cat,
+    targetLabel: activityTargetLabel(action, r.target),
+    detailText: detailToText(r.detail),
+    timeLabel: kstShort(r.created_at)
+  };
+}
+// 쿼리 파라미터(q·category·from·to)를 검증해 DB 필터로 바꾼다. from/to 는 한국 시간 날짜(YYYY-MM-DD) 기준.
+function activityFilterFromQuery(query) {
+  const raw = query || {};
+  const q = String(raw.q == null ? '' : raw.q).trim().slice(0, 80);
+  const categoryRaw = String(raw.category == null || raw.category === '' ? 'all' : raw.category).trim().toLowerCase();
+  if (!ACTIVITY_CATEGORIES.some(c => c.key === categoryRaw)) {
+    return { error: '알 수 없는 유형 필터입니다.', code: 'BAD_CATEGORY' };
+  }
+  const fromRaw = raw.from == null ? '' : String(raw.from).trim();
+  const toRaw = raw.to == null ? '' : String(raw.to).trim();
+  const validKstDate = s => {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const d = new Date(s + 'T00:00:00Z');
+    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  };
+  if (fromRaw && !validKstDate(fromRaw)) return { error: '시작일이 올바른 날짜가 아닙니다. YYYY-MM-DD 형식으로 입력해 주세요.', code: 'BAD_DATE' };
+  if (toRaw && !validKstDate(toRaw)) return { error: '종료일이 올바른 날짜가 아닙니다. YYYY-MM-DD 형식으로 입력해 주세요.', code: 'BAD_DATE' };
+  if (fromRaw && toRaw && fromRaw > toRaw) return { error: '시작일이 종료일보다 늦을 수 없습니다.', code: 'BAD_RANGE' };
+  const fromIso = fromRaw ? new Date(fromRaw + 'T00:00:00+09:00').toISOString() : null;
+  const toIso = toRaw ? new Date(new Date(toRaw + 'T00:00:00+09:00').getTime() + 86400000).toISOString() : null;
+  return { q, category: categoryRaw, from: fromRaw, to: toRaw, fromIso, toIso };
+}
+function formatBytesLabel(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  const GB = 1024 ** 3, MB = 1024 ** 2, KB = 1024;
+  if (n >= GB) return (n / GB).toFixed(2).replace(/\.?0+$/, '') + ' GB';
+  if (n >= MB) return (n / MB).toFixed(1).replace(/\.0$/, '') + ' MB';
+  if (n >= KB) return Math.round(n / KB) + ' KB';
+  return n + ' B';
+}
+function decorateOverview(d) {
+  const st = d.storage;
+  const withLabel = q => ({
+    ...q,
+    bytesLabel: formatBytesLabel(q.bytes),
+    quotaLabel: formatBytesLabel(q.quotaBytes),
+    remainingLabel: formatBytesLabel(q.remainingBytes)
+  });
+  return {
+    ...d,
+    storage: {
+      ...st,
+      r2: withLabel(st.r2),
+      db: withLabel(st.db),
+      attachments: { ...st.attachments, bytesLabel: formatBytesLabel(st.attachments.bytes) }
+    }
+  };
+}
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// 가입·로그인 현황, 저장소(R2 10GB·DB 0.5GB) 사용량, 포털 활동 요약.
+app.get('/api/admin/overview', requireAdmin, async (req, res) => {
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const todayStartIso = new Date(kstDate(now) + 'T00:00:00+09:00').toISOString();
+  const weekStartIso = new Date(now.getTime() - 7 * 86400000).toISOString();
+  const data = await db.adminOverview({ nowIso, todayStartIso, weekStartIso });
+  res.json({ ok: true, ...decorateOverview(data) });
+});
+
+// 750명 활동 이력(감사로그) — 검색·유형·기간·페이지네이션
+app.get('/api/admin/activity', requireAdmin, async (req, res) => {
+  const f = activityFilterFromQuery(req.query);
+  if (f.error) return err(res, 400, f.error, f.code);
+  const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit) || 50)));
+  const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+  const r = await db.adminActivity({ q: f.q, category: f.category, fromIso: f.fromIso, toIso: f.toIso, limit, offset });
+  const logs = r.logs.map(activityLogView);
+  res.json({
+    ok: true, logs, total: r.total, limit: r.limit, offset: r.offset,
+    hasMore: r.offset + logs.length < r.total,
+    categories: ACTIVITY_CATEGORIES,
+    filters: { q: f.q, category: f.category, from: f.from, to: f.to }
+  });
+});
+
+// 활동 이력 CSV(엑셀에서 바로 열리도록 UTF-8 BOM 포함)
+app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
+  const f = activityFilterFromQuery(req.query);
+  if (f.error) return err(res, 400, f.error, f.code);
+  const rows = (await db.adminActivityExport({ q: f.q, category: f.category, fromIso: f.fromIso, toIso: f.toIso })).map(activityLogView);
+  const header = ['번호', '일시', '유형', '행위', '설명', '아이디', '사번', '이름', '팀', '권한', '대상', '상세', 'IP'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    lines.push([
+      r.id, kstFull(r.created_at), r.categoryLabel, r.action, r.actionLabel,
+      r.login_id, r.sabun, r.user_name, r.team, ROLE_LABEL[r.role] || r.role,
+      r.targetLabel || r.target, r.detailText, r.ip
+    ].map(csvCell).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-activity-log.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+
 /* --------------------------------------------------- patrol inspections & issues */
 app.get('/api/patrol-inspections', requireAuth, async (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit || 100) || 100));

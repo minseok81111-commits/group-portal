@@ -186,6 +186,9 @@ projects/group-portal/
 | PATCH | `/api/admin/users/:id` | 관리자·최고관리자 | `{name?, team?, part?, shift?, position?, role?:'user'|'admin', active?:true|false, unlock?:true}` — 본인 권한 해재·비활성화 불가, 비활성화 시 기존 세션 종료 |
 | POST | `/api/admin/users/:id/reset-password` | 관리자·최고관리자 | 비밀번호를 사번으로 초기화 + `must_change_password=1` + 기존 세션 종료(본인 계정은 불가) |
 | GET | `/api/admin/users/import-template.csv` | 관리자·최고관리자 | 일괄 등록 샘플 CSV 양식 다운로드 |
+| GET | `/api/admin/overview` | 관리자·최고관리자(일반 403) | 운영 현황 대시보드 — 가입·비밀번호 변경 현황(전체/활성/비활성/미변경/활성 세션/최근 24시간 로그인/팀별), 저장소(R2 10GB·DB 0.5GB 기준 사용률·남은 용량, R2 파일 건수·용량, 전체 첨부), 포털 활동 요약(오늘/최근 7일/누적: 순회점검·이슈 상태별·실시간 톡·게시글·열람) |
+| GET | `/api/admin/activity?q=&category=&from=&to=&limit=50&offset=0` | 관리자·최고관리자(일반 403) | 750명 활동 이력(`audit_logs` + `users` 조인, 최신순). `category`: `all`/`auth`/`patrol`/`issue`/`live`/`post`/`admin`, `from`·`to` 는 한국시간 `YYYY-MM-DD`(포함), `limit` 최대 200 |
+| GET | `/api/admin/activity.csv?…같은 필터…` | 관리자·최고관리자(일반 403) | 활동 이력 CSV 다운로드(UTF-8 BOM, `Content-Disposition: attachment; filename="hs2-activity-log.csv"`, 최대 10,000행) |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
 **저장은 메일과 무관하게 항상 먼저 성공**하며, 메일 결과만 정직하게 알려 줍니다.
@@ -389,6 +392,8 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
+- 2026-12-19: **관리자 운영 현황 · 활동 이력 대시보드 (`#/admin/overview`)** —
+  관리자·최고관리자가 750명 규모 포털의 운영 상태를 한 화면에서 보도록 구현했습니다. 백엔드는 `GET /api/admin/overview`(가입·비밀번호 변경·활성 세션·24시간 로그인·팀별 집계, R2 10GB·DB 0.5GB 기준 사용률과 남은 용량, 오늘/최근 7일/누적 활동 요약), `GET /api/admin/activity`(이름·사번·아이디·대상·상세 검색, 유형 7종 필터, 기간, limit 50·최대 200, offset), `GET /api/admin/activity.csv`(UTF-8 BOM CSV, `hs2-activity-log.csv`)이며 모두 `requireAdmin`(일반 계정 403 `FORBIDDEN`). DB 집계는 SQLite·PostgreSQL 공통 SQL(`pg_database_size` 는 PG 모드)로 `db.js` 에 추가했고, 기존 주요 쓰기 API(로그인·순회점검·이슈·실시간 톡·공지·메일 설정·계정관리)가 모두 `audit_logs` 에 남는 것을 CSV 검사로 확인했습니다. 화면은 기존 디자인 토큰·3단 테마를 따르라 390×844에서 가로 넘침 0건이며, 상단 전환 탭·전체메뉴 `사업팀 · 계정 관리`·`#/me` 관리자 바로가기에서 이동합니다(일반 계정은 권한 안내 후 `#/`로 이동). 활동 이력은 더 보기(50건씩), 유형 칩, 검색, 기간 선택, 엑셀(CSV) 다운로드 버튼을 제공합니다. 테스트는 `test/verify-curl.sh` 13-1~13-7(overview/activity/CSV·일반 403·날짜 검증·감사로그 15종 일관성), `test/smoke.mjs`, `test/pg-smoke.cjs` 2-3(PG `pg_database_size`)에 추가했고 `npm test`·`npm run test:pg` 전체 PASS, Playwright 스크린샷은 `downloads/group-portal-overview/`. SW 캐시 `htss-portal-v14`.
 - 2026-12-19: **모바일 스크롤 렉 성능 최적화** —
   Android Chrome·삼성 인터넷·인앱 브라우저에서 포털을 위아래로 스크롤할 때 버벅이던 문제를 줄이기 위해 `src/01_head.html`·`src/02_appcss.html`·`src/10_app4.js` 를 전수 점검했습니다.
   (1) **모바일 `backdrop-filter` 끄기** — `@media (max-width: 900px), (hover: none) and (pointer: coarse)` 에서 `.appbar`·`.tabbar`·`.topbar`·`.sheet`·`.scrim`·`.fi-photo figcaption`·`.brand-hero` 칩류·`.cc-icon`/`.cc-count` 의 `backdrop-filter` 를 `none` 으로 하고 `color-mix(in srgb, var(--bg/surface) 97~98%, transparent)` 등 근불투명 표면색으로 대체해 다크·라이트 톤을 유지했습니다(스크롤 매 프레임 배경 재블러 제거).

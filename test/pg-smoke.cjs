@@ -104,6 +104,21 @@ function startServer(env, logFile) {
   });
   if (apiExit === 0) ok('2-2', 'verify-curl.sh 통과'); else bad('2-2', 'verify-curl.sh 실패');
 
+  // 2-3 운영 현황 대시보드가 PG 모드에서 DB 용량(pg_database_size)과 활동 이력을 정확히 내려주는지
+  {
+    const l = await fetch(BASE + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'kim.dh', pw: 'Tss-admin-2026!', keep: false })
+    });
+    const c = (l.headers.getSetCookie ? l.headers.getSetCookie() : [l.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    const ov = await fetch(BASE + '/api/admin/overview', { headers: { Cookie: c } });
+    const j = await ov.json().catch(() => ({}));
+    const st = j.storage || {}; const db = st.db || {}; const act = (j.activity && j.activity.total) || {};
+    if (ov.status === 200 && db.kind === 'pg' && db.bytes > 0 && db.quotaBytes === 536870912 && st.r2 && st.r2.quotaBytes === 10737418240 && act.patrolInspections >= 1 && act.issues && act.issues.total >= 1)
+      ok('2-3', `PG 운영 현황: DB 용량 pg_database_size=${db.bytesLabel} · R2 기준 10GB · 활동 누적(순회 ${act.patrolInspections}·이슈 ${act.issues.total})`);
+    else bad('2-3', `PG 운영 현황 이상 status=${ov.status} db=${JSON.stringify(db)} act=${JSON.stringify(act)}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {

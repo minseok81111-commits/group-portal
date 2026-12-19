@@ -340,6 +340,16 @@ document.addEventListener("click", function (e) {
 
     case "adminMore": ADMIN_USERS.limit += 80; paintAdminUsers(); break;
     case "adminRetry": loadAdminUsers(); break;
+    case "ovCat": OV_ACT.cat = el.dataset.cat || "all"; loadActivity(true); break;
+    case "ovMore": loadActivity(false); break;
+    case "ovActRetry": loadActivity(true); break;
+    case "ovRefresh": OV.loaded = false; loadOverview(true); loadActivity(true); toast("운영 현황을 새로 불러옵니다", "refresh"); break;
+    case "ovActReset": {
+      OV_ACT.q = ""; OV_ACT.cat = "all"; OV_ACT.from = ""; OV_ACT.to = "";
+      ["ovActQ", "ovActFrom", "ovActTo"].forEach(id => { const f = $("#" + id); if (f) f.value = ""; });
+      loadActivity(true);
+      break;
+    }
     case "adminResetPw": {
       const id = Number(el.dataset.id), nm = el.dataset.name || "이 계정";
       if (!confirm(`${nm} 님의 비밀번호를 사번으로 초기화할까요? 기존 로그인 세션도 모두 끊깁니다.`)) break;
@@ -425,6 +435,7 @@ document.addEventListener("submit", function (e) {
   if (t.id === "adminSearchForm") { e.preventDefault(); onAdminSearch(); return; }
   if (t.id === "adminImportForm") { e.preventDefault(); onAdminImport(); return; }
   if (t.id === "adminAddForm") { e.preventDefault(); onAdminAdd(); return; }
+  if (t.id === "ovActForm") { e.preventDefault(); onActivitySearch(); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -846,7 +857,7 @@ function menuGroups() {
       { to: "#/about", t: "HS2 사업팀 소개" },
       { to: "#/about/org", t: "조직도" },
       { to: "#/me", t: "내 계정 · 설정" },
-      ...(isAdmin() ? [{ to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
+      ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
     ] }
   ];
 }
@@ -1388,7 +1399,7 @@ function pageMe() {
     ${pwChangeCardHtml()}
     ${installCtaHtml()}
     ${mailCardHtml()}
-    ${isAdmin() ? `<div class="card me-card"><div class="card-b"><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">${icon("users")}</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
+    ${isAdmin() ? `<div class="card me-card"><div class="card-b me-admin-links"><a class="me-link" href="#/admin/overview"><span class="me-link-ic" aria-hidden="true">${icon("chart")}</span><span class="me-link-b"><b>운영 현황 · 활동 이력</b><span>가입·저장소 사용량 · 활동 이력 CSV</span></span>${icon("chev", "sm")}</a><a class="me-link" href="#/admin/users"><span class="me-link-ic" aria-hidden="true">${icon("users")}</span><span class="me-link-b"><b>계정·직원 관리</b><span>엑셀 일괄 등록 · 권한 · 비밀번호 초기화</span></span>${icon("chev", "sm")}</a></div></div>` : ""}
     <div class="card me-actions">
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
@@ -1495,6 +1506,7 @@ function pageAdminUsers() {
         <h2 class="ptitle">계정 · 직원 관리</h2>
         <p class="desc">엑셀·CSV로 계정을 한 번에 등록하고 권한·비밀번호·사용 여부를 관리합니다.</p></div>
     </div>
+    ${adminTabsHtml("users")}
     <div class="admin-sum" id="adminSummary">${adminSummaryHtml()}</div>
     <form class="card form-card admin-search" id="adminSearchForm" autocomplete="off" novalidate>
       <input class="input" id="adminQ" type="search" maxlength="40" placeholder="이름·사번·아이디 검색" value="${esc(s.q)}">
@@ -1634,6 +1646,272 @@ async function onAdminAdd() {
   }
 }
 
+/* ---------- 관리자: 운영 현황 · 활동 이력 (#/admin/overview) ---------- */
+const OV = { loaded: false, loading: false, err: "", data: null };
+const OV_ACT = { q: "", cat: "all", from: "", to: "", items: [], total: 0, limit: 50, offset: 0, loaded: false, loading: false, err: "", seq: 0 };
+const OV_CATS = [
+  { key: "all", label: "전체" }, { key: "auth", label: "로그인" }, { key: "patrol", label: "순회점검" },
+  { key: "issue", label: "이슈" }, { key: "live", label: "실시간 톡" }, { key: "post", label: "공지·게시글" }, { key: "admin", label: "계정·설정" }
+];
+const ovNum = n => Number(n || 0).toLocaleString("ko-KR");
+
+function adminTabsHtml(active) {
+  const tab = (key, to, label) => `<a class="adm-tab${active === key ? " on" : ""}" href="${to}"${active === key ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
+  return `<nav class="adm-tabs" aria-label="관리자 메뉴">${tab("overview", "#/admin/overview", "운영 현황 · 활동 이력")}${tab("users", "#/admin/users", "계정 · 직원 관리")}</nav>`;
+}
+function ovSkeleton(n) {
+  return Array.from({ length: n }).map(() => `<div class="card ov-card" aria-hidden="true"><div class="card-b"><div class="sk sk-line sk-t" style="width:42%;margin:0 0 10px"></div><div class="sk sk-line sk-s" style="width:80%;margin:0"></div></div></div>`).join("");
+}
+function ovErrCard(msg) {
+  return `<div class="card empty">${icon("alert")}<b>${esc(msg)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
+}
+function ovStatTile(label, value, unit, sub, tone) {
+  return `<div class="ov-kpi${tone ? " " + tone : ""}"><span class="ov-kpi-l">${esc(label)}</span><b class="ov-kpi-v">${esc(String(value))}${unit ? `<small>${esc(unit)}</small>` : ""}</b>${sub ? `<span class="ov-kpi-s">${esc(sub)}</span>` : ""}</div>`;
+}
+function ovAccountsHtml(data) {
+  if (!data) return OV.err ? ovErrCard("운영 현황을 불러오지 못했습니다.") : ovSkeleton(2);
+  const a = data.accounts;
+  const pwdPct = a.total ? Math.round(a.changed / a.total * 1000) / 10 : 0;
+  return `<div class="card ov-card">
+    <div class="card-h">${icon("users", "sm")}<h3>가입 · 비밀번호 변경 현황</h3><span class="more">${badge("실시간", "ok", true)}</span></div>
+    <div class="card-b">
+      <div class="ov-kpis">
+        ${ovStatTile("전체 계정", ovNum(a.total), "명", `활성 ${ovNum(a.active)} · 비활성 ${ovNum(a.inactive)}`, "info")}
+        ${ovStatTile("활성 계정", ovNum(a.active), "명", "로그인할 수 있는 계정", a.active ? "ok" : "")}
+        ${ovStatTile("초기 비밀번호 미변경", ovNum(a.mustChange), "명", a.mustChange ? "첫 로그인 후 변경이 필요합니다" : "모두 변경 완료", a.mustChange ? "warn" : "ok")}
+        ${ovStatTile("활성 세션", ovNum(a.activeSessions), "개", `${ovNum(a.activeSessionUsers)}명 접속 중`)}
+      </div>
+      <div class="ov-bar-block">
+        <div class="ov-bar-top"><span>비밀번호 변경 완료</span><b>${ovNum(a.changed)} / ${ovNum(a.total)}명 · ${pwdPct}%</b></div>
+        <div class="bar ok" role="progressbar" aria-valuenow="${pwdPct}" aria-valuemin="0" aria-valuemax="100" aria-label="비밀번호 변경 완료율"><i style="width:${Math.min(100, Math.max(0, pwdPct))}%"></i></div>
+      </div>
+    </div>
+    <div class="card-f"><span>최근 24시간 로그인</span><span class="mono">${ovNum(a.logins24h)}회</span></div>
+  </div>`;
+}
+function ovStorageHtml(data) {
+  if (!data) return OV.err ? "" : ovSkeleton(1);
+  const s = data.storage, r2 = s.r2, db = s.db;
+  const bar = q => {
+    const pct = Math.min(100, Math.max(0, Number(q.usedPct) || 0));
+    const cls = q.usedPct >= 90 ? "bad" : q.usedPct >= 70 ? "" : "ok";
+    return `<div class="bar ${cls}" role="progressbar" aria-valuenow="${q.usedPct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+  };
+  const pctTone = p => p >= 90 ? "bad" : p >= 70 ? "warn" : "ok";
+  return `<div class="card ov-card">
+    <div class="card-h">${icon("folder", "sm")}<h3>저장소 · 남은 용량</h3></div>
+    <div class="card-b ov-sto">
+      <div class="ov-sto-row">
+        <div class="ov-sto-top"><b>${icon("folder", "sm")}Cloudflare R2 사진·파일</b>${badge(`${r2.usedPct}%`, pctTone(r2.usedPct), true)}</div>
+        ${bar(r2)}
+        <div class="ov-sto-nums"><span>사용 <b>${esc(r2.bytesLabel)}</b> · ${ovNum(r2.files)}개</span><span>남음 <b>${esc(r2.remainingLabel)}</b> / ${esc(r2.quotaLabel)}</span></div>
+      </div>
+      <div class="ov-sto-row">
+        <div class="ov-sto-top"><b>${icon("grid", "sm")}데이터베이스 · ${db.kind === "pg" ? "PostgreSQL" : "SQLite"}</b>${badge(`${db.usedPct}%`, pctTone(db.usedPct), true)}</div>
+        ${bar(db)}
+        <div class="ov-sto-nums"><span>사용 <b>${esc(db.bytesLabel)}</b></span><span>남음 <b>${esc(db.remainingLabel)}</b> / ${esc(db.quotaLabel)}</span></div>
+      </div>
+      <div class="ov-sto-foot">전체 첨부 ${ovNum(s.attachments.total)}건 · ${esc(s.attachments.bytesLabel)}</div>
+    </div>
+  </div>`;
+}
+function ovActivityHtml(data) {
+  if (!data) return OV.err ? "" : ovSkeleton(1);
+  const t = data.activity;
+  const rows = [
+    { l: "순회점검 기록", f: d => d.patrolInspections },
+    { l: "이슈 등록", f: d => d.issues.total },
+    { l: "미조치", f: d => d.issues.open, s: true },
+    { l: "조치중", f: d => d.issues.doing, s: true },
+    { l: "조치완료", f: d => d.issues.done, s: true },
+    { l: "실시간 톡 메시지", f: d => d.liveComments },
+    { l: "공지 · 게시글", f: d => d.posts },
+    { l: "공지 열람", f: d => d.postReads }
+  ];
+  return `<div class="card ov-card">
+    <div class="card-h">${icon("chart", "sm")}<h3>포털 활동 요약</h3></div>
+    <div class="card-b ov-actb">
+      <div class="ov-at ov-at-head"><span>항목</span><span>오늘</span><span>최근 7일</span><span>누적</span></div>
+      ${rows.map(r => `<div class="ov-at${r.s ? " is-sub" : ""}"><span>${esc(r.l)}</span><b class="mono">${ovNum(r.f(t.today))}</b><b class="mono">${ovNum(r.f(t.week))}</b><b class="mono is-total">${ovNum(r.f(t.total))}</b></div>`).join("")}
+    </div>
+  </div>`;
+}
+function ovTeamsHtml(data) {
+  if (!data) return OV.err ? "" : ovSkeleton(1);
+  const a = data.accounts, teams = a.teams || [];
+  return `<div class="card ov-card">
+    <div class="card-h">${icon("building", "sm")}<h3>팀별 참여 현황</h3><span class="more">${teams.length}개 팀</span></div>
+    <div class="card-b ov-teams">
+      <div class="ov-team ov-team-head"><span>팀</span><span>등록</span><span>비밀번호 변경</span><span>활성</span></div>
+      ${teams.length ? teams.map(t => `<div class="ov-team"><span class="ov-team-n">${esc(t.team || "팀 미지정")}</span><b class="mono">${ovNum(t.total)}</b><b class="mono">${ovNum(t.changed)}</b><b class="mono">${ovNum(t.active)}</b></div>`).join("") : `<div class="empty"><b>등록된 계정이 없습니다</b></div>`}
+    </div>
+    <div class="card-f"><span>비활성 ${ovNum(a.inactive)}명</span><span>초기 비밀번호 미변경 ${ovNum(a.mustChange)}명</span></div>
+  </div>`;
+}
+function activityCsvUrl() {
+  const p = new URLSearchParams();
+  if (OV_ACT.q) p.set("q", OV_ACT.q);
+  if (OV_ACT.cat && OV_ACT.cat !== "all") p.set("category", OV_ACT.cat);
+  if (OV_ACT.from) p.set("from", OV_ACT.from);
+  if (OV_ACT.to) p.set("to", OV_ACT.to);
+  const s = p.toString();
+  return "/api/admin/activity.csv" + (s ? "?" + s : "");
+}
+function ovCatChipsHtml() {
+  return OV_CATS.map(c => `<button type="button" class="chip${OV_ACT.cat === c.key ? " on" : ""}" data-act="ovCat" data-cat="${c.key}" aria-pressed="${OV_ACT.cat === c.key ? "true" : "false"}">${esc(c.label)}</button>`).join("");
+}
+function activityLogHtml(l) {
+  const tone = { auth: "info", patrol: "ok", issue: "bad", live: "warn", post: "neutral", admin: "info" }[l.category] || "neutral";
+  const who = l.user_name || l.login_id || "알 수 없음";
+  const meta = [l.team, l.sabun ? `사번 ${l.sabun}` : "", l.login_id].filter(Boolean).join(" · ");
+  return `<article class="card ov-log">
+    <div class="ov-log-top">${badge(l.actionLabel || l.action || "활동", tone, true)}<span class="ov-log-who">${esc(who)}</span><time class="ov-log-time">${esc(l.timeLabel || "")}</time></div>
+    ${meta ? `<div class="ov-log-meta">${esc(meta)}</div>` : ""}
+    ${(l.targetLabel || l.target) ? `<div class="ov-log-row"><span>대상</span><b>${esc(l.targetLabel || l.target)}</b></div>` : ""}
+    ${l.detailText ? `<div class="ov-log-row"><span>상세</span><b>${esc(l.detailText)}</b></div>` : ""}
+  </article>`;
+}
+function ovActListHtml() {
+  const s = OV_ACT;
+  if (s.err) return `<div class="card empty">${icon("alert")}<b>${esc(s.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="ovActRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
+  if (!s.loaded) return ovSkeleton(2);
+  if (!s.items.length) return `<div class="card empty">${icon("search")}<b>조건에 맞는 활동 이력이 없습니다</b><span>검색어·유형·기간을 바꿔 보세요.</span></div>`;
+  const rest = s.total - s.items.length;
+  return s.items.map(activityLogHtml).join("") + (rest > 0 ? `<button type="button" class="btn ghost ov-more" data-act="ovMore">${icon("down", "sm")}더 보기 (남은 ${ovNum(rest)}건)</button>` : "");
+}
+function ovActMetaHtml() {
+  const s = OV_ACT;
+  if (!s.loaded) return s.loading ? "활동 이력을 불러오는 중…" : "";
+  const f = [];
+  if (s.q) f.push(`“${esc(s.q)}”`);
+  if (s.cat !== "all") f.push(esc((OV_CATS.find(c => c.key === s.cat) || {}).label || s.cat));
+  if (s.from || s.to) f.push(`${esc(s.from || "처음")} ~ ${esc(s.to || "오늘")}`);
+  return `전체 <b>${ovNum(s.total)}건</b> 중 <b>${ovNum(s.items.length)}건</b> 표시${f.length ? " · " + f.join(" · ") : ""}`;
+}
+function pageAdminDenied() {
+  return `<div class="page">
+    <div class="card empty">
+      ${icon("lock")}
+      <b>관리자만 볼 수 있는 화면입니다</b>
+      <span>관리자 또는 최고관리자 계정으로 로그인해 주세요. 잠시 후 홈으로 이동합니다.</span>
+      <div style="margin-top:12px"><a class="btn solid sm" href="#/">${icon("home", "sm")}홈으로 이동</a></div>
+    </div>
+  </div>`;
+}
+function pageAdminOverview() {
+  return `<div class="page">
+    <div class="pagehead compact">
+      <div class="grow"><div class="eyebrow">${icon("chart", "sm")}관리자 · 운영 현황</div>
+        <h2 class="ptitle">운영 현황</h2>
+        <p class="desc">가입·비밀번호 변경, 저장소 사용량, 포털 활동과 전체 활동 이력을 확인합니다.</p></div>
+      <div class="tools"><button type="button" class="btn ghost sm" data-act="ovRefresh">${icon("refresh", "sm")}새로고침</button></div>
+    </div>
+    ${adminTabsHtml("overview")}
+    <div class="ov-sec" id="ovSummary">${ovAccountsHtml(OV.data)}</div>
+    <div class="ov-sec" id="ovStorage">${ovStorageHtml(OV.data)}</div>
+    <div class="ov-sec" id="ovActivity">${ovActivityHtml(OV.data)}</div>
+    <div class="ov-sec" id="ovTeams">${ovTeamsHtml(OV.data)}</div>
+    <div class="home-sec"><h3>활동 이력</h3><span>최근 순</span></div>
+    <form class="card ov-search" id="ovActForm" autocomplete="off" novalidate>
+      <div class="ov-q-row">
+        <input class="input" id="ovActQ" type="search" maxlength="80" placeholder="이름·사번·아이디·대상·상세 검색" value="${esc(OV_ACT.q)}" aria-label="활동 이력 검색">
+        <button class="btn solid sm" type="submit">${icon("search", "sm")}검색</button>
+      </div>
+      <div class="ov-date-row">
+        <label class="ov-date-f" for="ovActFrom"><span>시작일</span><input class="input" id="ovActFrom" type="date" value="${esc(OV_ACT.from)}"></label>
+        <span class="ov-date-sep" aria-hidden="true">~</span>
+        <label class="ov-date-f" for="ovActTo"><span>종료일</span><input class="input" id="ovActTo" type="date" value="${esc(OV_ACT.to)}"></label>
+      </div>
+      <div class="ov-search-btns">
+        <button class="btn ghost sm" type="button" data-act="ovActReset">${icon("refresh", "sm")}초기화</button>
+        <a class="btn ghost sm ov-csv" id="ovCsvLink" href="${esc(activityCsvUrl())}" download>${icon("download", "sm")}엑셀(CSV) 다운로드</a>
+      </div>
+    </form>
+    <div class="chips ov-chips" id="ovActChips" role="group" aria-label="활동 유형 필터">${ovCatChipsHtml()}</div>
+    <div class="ov-act-meta" id="ovActMeta">${ovActMetaHtml()}</div>
+    <div class="ov-logs" id="ovActList">${ovActListHtml()}</div>
+  </div>`;
+}
+function paintAdminOverview() {
+  const { segs } = parseHash();
+  if (segs[0] !== "admin" || segs[1] !== "overview") return;
+  const set = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
+  set("#ovSummary", ovAccountsHtml(OV.data));
+  set("#ovStorage", ovStorageHtml(OV.data));
+  set("#ovActivity", ovActivityHtml(OV.data));
+  set("#ovTeams", ovTeamsHtml(OV.data));
+  set("#ovActChips", ovCatChipsHtml());
+  set("#ovActMeta", ovActMetaHtml());
+  set("#ovActList", ovActListHtml());
+  const csv = $("#ovCsvLink"); if (csv) csv.setAttribute("href", activityCsvUrl());
+  const q = $("#ovActQ"); if (q && document.activeElement !== q && q.value !== OV_ACT.q) q.value = OV_ACT.q;
+  const f = $("#ovActFrom"); if (f) f.value = OV_ACT.from;
+  const t = $("#ovActTo"); if (t) t.value = OV_ACT.to;
+}
+async function loadOverview(force) {
+  if (!isAdmin()) return;
+  if (OV.loading) return;
+  if (OV.loaded && !force) { paintAdminOverview(); return; }
+  OV.loading = true; OV.err = "";
+  if (force && !OV.data) paintAdminOverview();
+  try {
+    OV.data = await api("/api/admin/overview");
+    OV.loaded = true; OV.err = "";
+  } catch (err) {
+    OV.err = err.message || "운영 현황을 불러오지 못했습니다.";
+    toast(OV.err, "alert");
+  } finally {
+    OV.loading = false;
+    paintAdminOverview();
+  }
+}
+async function loadActivity(reset) {
+  if (!isAdmin()) return;
+  const s = OV_ACT;
+  if (reset) { s.offset = 0; s.items = []; s.loaded = false; s.total = 0; }
+  const seq = ++s.seq;
+  s.loading = true; s.err = "";
+  paintAdminOverview();
+  try {
+    const p = new URLSearchParams();
+    if (s.q) p.set("q", s.q);
+    if (s.cat && s.cat !== "all") p.set("category", s.cat);
+    if (s.from) p.set("from", s.from);
+    if (s.to) p.set("to", s.to);
+    p.set("limit", String(s.limit));
+    p.set("offset", String(s.offset));
+    const res = await api("/api/admin/activity?" + p.toString());
+    if (seq !== s.seq) return;
+    const logs = res.logs || [];
+    s.total = Number(res.total || 0);
+    s.items = reset ? logs : s.items.concat(logs);
+    s.offset = s.offset + logs.length;
+    s.loaded = true; s.err = "";
+  } catch (err) {
+    if (seq !== s.seq) return;
+    s.err = err.message || "활동 이력을 불러오지 못했습니다.";
+  } finally {
+    if (seq === s.seq) { s.loading = false; paintAdminOverview(); }
+  }
+}
+function hydrateAdminOverview() {
+  loadOverview(false);
+  loadActivity(true);
+  const bindChange = id => {
+    const el = $("#" + id);
+    if (el && !el._ovBound) { el._ovBound = true; el.addEventListener("change", onActivitySearch); }
+  };
+  bindChange("ovActFrom"); bindChange("ovActTo");
+}
+function onActivitySearch() {
+  const from = ($("#ovActFrom") && $("#ovActFrom").value) || "";
+  const to = ($("#ovActTo") && $("#ovActTo").value) || "";
+  if (from && to && from > to) { toast("시작일이 종료일보다 늦을 수 없습니다.", "alert"); return; }
+  OV_ACT.q = (($("#ovActQ") && $("#ovActQ").value) || "").trim();
+  OV_ACT.from = from; OV_ACT.to = to;
+  loadActivity(true);
+}
+
 /* ---------- 화면 후처리 ---------- */
 function titleFor(segs) {
   const first = segs[0] || "";
@@ -1646,7 +1924,7 @@ function titleFor(segs) {
   if (first === "gates") return "게이트 현황 · 휴먼TSS 시설·안전 포털";
   if (first === "me") return "내 계정·설정 · 휴먼TSS 시설·안전 포털";
   if (first === "tbm") return "TBM·교육 · 휴먼TSS 시설·안전 포털";
-  if (first === "admin") return "계정·직원 관리 · 휴먼TSS 시설·안전 포털";
+  if (first === "admin") return (segs[1] === "overview" ? "운영 현황·활동 이력" : "계정·직원 관리") + " · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about") {
@@ -1691,6 +1969,14 @@ function hydrate(segs) {
   }
 
   if (first === "admin" && segs[1] === "users" && isAdmin()) hydrateAdminUsers();
+  if (first === "admin" && segs[1] === "overview" && isAdmin()) hydrateAdminOverview();
+  if (first === "admin" && segs[1] === "overview" && !isAdmin()) {
+    toast("관리자만 볼 수 있는 화면입니다. 홈으로 이동합니다.", "alert");
+    setTimeout(() => {
+      const s2 = parseHash().segs;
+      if (s2[0] === "admin" && s2[1] === "overview" && !isAdmin() && location.hash !== "#/") location.hash = "#/";
+    }, 1500);
+  }
 
   if (first === "shift" && segs[1] === "table" && !SHIFT_CACHE[shiftWeek]) {
     ensureShift(shiftWeek).then(() => {

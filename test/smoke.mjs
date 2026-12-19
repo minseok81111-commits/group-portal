@@ -135,7 +135,7 @@ const routes = [
   "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
   "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
   "#/write?kind=notice", "#/write?edit=n01",
-  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users",
+  "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users", "#/admin/overview",
   "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
 ];
 
@@ -275,13 +275,13 @@ const accBtns = menuHtml.match(/class="acc-btn"/g) || [];
 check("menu accordion 4 categories closed by default", accItems.length === 4 && accBtns.length === 4 && (menuHtml.match(/aria-expanded="false"/g) || []).length === 4 && !menuHtml.includes("acc-item open") && !menuHtml.includes('aria-hidden="false"'));
 const accTitles = ["현장 소통 · 점검", "근무 · 출입 관리", "안전 · 교육 자료", "사업팀 · 계정 관리"];
 check("menu accordion category titles", accTitles.every(t => menuHtml.includes(">" + t + "</span>")), accTitles.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "4/4");
-const accRoutes = ["#/live", "#/patrol", "#/issues", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/users"];
-check("menu accordion links every route (15)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "15/15");
-const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "계정 · 직원 관리"];
-check("menu accordion link labels (15)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "15/15");
+const accRoutes = ["#/live", "#/patrol", "#/issues", "#/board", "#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/tbm", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
+check("menu accordion links every route (16)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "16/16");
+const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "TBM 일지", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
+check("menu accordion link labels (16)", accLabels.every(t => menuHtml.includes(">" + t + "</a>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</a>")).join(",") || "16/16");
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("menu-grid") && !menuHtml.includes("menu-item"));
 check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
-check("menu accordion shows admin link for admin", menuHtml.includes('href="#/admin/users"') && (menuHtml.match(/class="acc-link"/g) || []).length === 15);
+check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 16);
 check("appbar button on #/menu = ✕ (closes to previous screen)", menuBtn.innerHTML.includes("#i-x") && menuBtn.getAttribute("aria-label") === "메뉴 닫기" && menuBtn.getAttribute("aria-expanded") === "true" && vm.runInContext('menuToggleTarget()', sandbox) === "#/");
 // 아코디언 동작: 한 번에 하나만 열림 · 다시 누르면 닫힘 · 화면 이동 시 초기화
 vm.runInContext('state.openAcc = null', sandbox);
@@ -295,7 +295,7 @@ vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; lo
 check("accordion resets to closed after route change", !view.innerHTML.includes("acc-item open") && (view.innerHTML.match(/aria-expanded="false"/g) || []).length === 4);
 check("menu ✕ returns to the screen before menu", vm.runInContext('menuToggleTarget()', sandbox) === "#/live");
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
-check("menu accordion hides admin link for staff", !view.innerHTML.includes('href="#/admin/users"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
+check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/live"; render();', sandbox);
 check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");
 location.hash = "#/live"; sandbox.render();
@@ -311,9 +311,11 @@ location.hash = "#/me"; sandbox.render();
 check("me mail recipient form", view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes('id="mailToInput"') && view.innerHTML.includes('id="mailToBtn"') && view.innerHTML.includes('data-act="mailTest"'));
 check("me password change card", view.innerHTML.includes('id="pwChangeForm"') && view.innerHTML.includes('id="pwCur"') && view.innerHTML.includes('id="pwNew"') && view.innerHTML.includes('id="pwNew2"'));
 check("me admin users link (admin only)", view.innerHTML.includes('#/admin/users'));
+check("me admin overview link (admin only)", view.innerHTML.includes('#/admin/overview') && view.innerHTML.includes("운영 현황 · 활동 이력"));
 check("me mail recipient edit is admin-only (shown for admin)", view.innerHTML.includes('id="mailToForm"'));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/me"; render();', sandbox);
 check("me mail recipient edit hidden for staff", !view.innerHTML.includes('id="mailToForm"') && view.innerHTML.includes("관리자만 변경할 수 있습니다"));
+check("me admin links hidden for staff", !view.innerHTML.includes('#/admin/overview') && !view.innerHTML.includes('#/admin/users'));
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/me"; render();', sandbox);
 check("me theme control (system/light/dark)", view.innerHTML.includes('id="themeCard"') && (view.innerHTML.match(/class="theme-opt(?: on)?"/g) || []).length === 3 && view.innerHTML.includes('data-act="themeSet"') && view.innerHTML.includes("시스템") && view.innerHTML.includes("라이트") && view.innerHTML.includes("다크"));
 
@@ -337,7 +339,52 @@ const auCardSelf = vm.runInContext('adminUserCardHtml({id:1,loginId:"kim.dh",sab
 check("admin self/superadmin protections in UI", !auCardSelf.includes('data-act="adminActive"') && !auCardSelf.includes('data-act="adminRole"'));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/users"; render();', sandbox);
 check("non-admin blocked from admin users page", view.innerHTML.includes("관리자만 볼 수 있는 화면입니다"));
-vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
+check("admin users page has switch tab to overview", (() => { location.hash = "#/admin/users"; vm.runInContext('AUTH.user.role = "superadmin"; render();', sandbox); return view.innerHTML.includes('class="adm-tab" href="#/admin/overview"') && view.innerHTML.includes('class="adm-tab on" href="#/admin/users"'); })());
+
+// 관리자 운영 현황·활동 이력 (#/admin/overview)
+location.hash = "#/admin/overview"; sandbox.render();
+const ovPage = view.innerHTML;
+check("admin overview page renders shell", ["ovSummary", "ovStorage", "ovActivity", "ovTeams", "ovActForm", "ovActQ", "ovActFrom", "ovActTo", "ovActChips", "ovActList", "ovCsvLink"].every(id => ovPage.includes('id="' + id + '"')));
+check("admin overview has switch tabs (overview active, users link)", ovPage.includes('class="adm-tab on" href="#/admin/overview"') && ovPage.includes('class="adm-tab" href="#/admin/users"'));
+check("admin overview skeleton before data", ovPage.includes('class="sk sk-line') && !ovPage.includes("undefined"));
+const ovSample = {
+  generatedAt: "2026-12-19T00:00:00.000Z", ranges: {},
+  accounts: { total: 750, active: 742, inactive: 8, mustChange: 121, changed: 629, activeSessions: 37, activeSessionUsers: 33, logins24h: 88,
+    teams: [{ team: "기흥1팀", total: 300, active: 298, inactive: 2, mustChange: 50, changed: 250 }, { team: "", total: 5, active: 5, inactive: 0, mustChange: 0, changed: 5 }] },
+  storage: {
+    r2: { files: 120, bytes: 3221225472, quotaBytes: 10737418240, usedPct: 30, remainingBytes: 7516192768, overQuota: false, bytesLabel: "3 GB", quotaLabel: "10 GB", remainingLabel: "7 GB" },
+    attachments: { total: 450, bytes: 3221225472, bytesLabel: "3 GB" },
+    db: { kind: "pg", bytes: 104857600, quotaBytes: 536870912, usedPct: 19.5, remainingBytes: 432013312, overQuota: false, bytesLabel: "100 MB", quotaLabel: "512 MB", remainingLabel: "412 MB" }
+  },
+  activity: {
+    today: { patrolInspections: 3, issues: { total: 2, open: 1, doing: 1, done: 0 }, liveComments: 12, posts: 0, postReads: 20 },
+    week: { patrolInspections: 21, issues: { total: 9, open: 3, doing: 2, done: 4 }, liveComments: 64, posts: 2, postReads: 210 },
+    total: { patrolInspections: 120, issues: { total: 33, open: 5, doing: 4, done: 24 }, liveComments: 400, posts: 55, postReads: 3100 }
+  }
+};
+vm.runInContext('OV.data = ' + JSON.stringify(ovSample) + '; OV.loaded = true;', sandbox);
+const ovAccHtml = vm.runInContext('ovAccountsHtml(OV.data)', sandbox);
+check("overview accounts summary", ["750", "742", "121", "88", "37", "비밀번호 변경 완료", "83.9%", "width:83.9%"].every(t => ovAccHtml.includes(t)));
+const ovStoHtml = vm.runInContext('ovStorageHtml(OV.data)', sandbox);
+check("overview storage r2 10GB + db 0.5GB bars", ["Cloudflare R2", "3 GB", "7 GB", "10 GB", "30%", "width:30%", "PostgreSQL", "100 MB", "512 MB", "412 MB", "width:19.5%", "450건"].every(t => ovStoHtml.includes(t)));
+const ovActHtml = vm.runInContext('ovActivityHtml(OV.data)', sandbox);
+check("overview activity summary today/week/total", ["포털 활동 요약", "오늘", "최근 7일", "누적", "120", "3,100", "순회점검 기록", "미조치", "조치완료"].every(t => ovActHtml.includes(t)));
+const ovTeamHtml = vm.runInContext('ovTeamsHtml(OV.data)', sandbox);
+check("overview team table", ["팀별 참여 현황", "기흥1팀", "팀 미지정", "비밀번호 변경", "300", "250", "298"].every(t => ovTeamHtml.includes(t)));
+const ovLogHtml = vm.runInContext('activityLogHtml({id:1,user_id:2,login_id:"kim.dh",sabun:"TSS-2016-0301",user_name:"김도현",team:"관리",role:"superadmin",action:"live.comment.create",actionLabel:"실시간 톡 메시지",category:"live",categoryLabel:"실시간 톡",target:"12",targetLabel:"메시지 #12",detail:"x",detailText:"기기=모바일 · Android; 길이=18",timeLabel:"12/19 09:06"})', sandbox);
+check("activity log card", ["실시간 톡 메시지", "김도현", "관리 · 사번 TSS-2016-0301 · kim.dh", "대상", "메시지 #12", "상세", "기기=모바일 · Android; 길이=18", "12/19 09:06"].every(t => ovLogHtml.includes(t)));
+check("admin overview date fields labelled", ovPage.includes('<span>시작일</span>') && ovPage.includes('<span>종료일</span>') && ovPage.includes('id="ovActFrom" type="date"') && ovPage.includes('id="ovActTo" type="date"'));
+vm.runInContext('OV_ACT.q="김"; OV_ACT.cat="auth"; OV_ACT.from="2026-12-01"; OV_ACT.to="2026-12-19";', sandbox);
+const csvU = vm.runInContext('activityCsvUrl()', sandbox);
+check("activity CSV url carries filters", csvU.startsWith("/api/admin/activity.csv?") && csvU.includes("category=auth") && csvU.includes("from=2026-12-01") && csvU.includes("to=2026-12-19") && csvU.includes("q="));
+vm.runInContext('OV_ACT.q=""; OV_ACT.cat="all"; OV_ACT.from=""; OV_ACT.to="";', sandbox);
+const chips = vm.runInContext('ovCatChipsHtml()', sandbox);
+check("activity category chips (7) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 7 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"'));
+location.hash = "#/admin/overview"; sandbox.render();
+check("admin overview renders data when loaded", view.innerHTML.includes("750") && view.innerHTML.includes("Cloudflare R2") && view.innerHTML.includes("팀별 참여 현황"));
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/overview"; render();', sandbox);
+check("non-admin blocked from admin overview (notice + home redirect)", view.innerHTML.includes("관리자만 볼 수 있는 화면입니다") && view.innerHTML.includes("잠시 후 홈으로 이동합니다") && sandbox.document.querySelector("#toast").innerHTML.includes("홈으로 이동합니다"));
+vm.runInContext('AUTH.user.role = "superadmin"; OV.data = null; OV.loaded = false;', sandbox);
 check("mail toggle reflects changed recipient", vm.runInContext('MAIL.loaded = true; MAIL.to = "soft8111@naver.com"; MAIL.toSource = "db"; mailToggleHtml("issueMail")', sandbox).includes("받는 곳: soft8111@naver.com"));
 vm.runInContext('MAIL.loaded = false; MAIL.to = ""; MAIL.toSource = "";', sandbox);
 location.hash = "#/issues"; sandbox.render();

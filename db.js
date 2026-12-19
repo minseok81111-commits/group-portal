@@ -950,6 +950,171 @@ async function countAuditByAction(action) {
   return Number(r ? r.n : 0);
 }
 
+/* -------------------------------------------- administrator overview/activity */
+
+const num = v => Number(v || 0);
+const R2_QUOTA_BYTES = 10 * 1024 * 1024 * 1024;      // Cloudflare R2 무료 10GB
+const DB_QUOTA_BYTES = 512 * 1024 * 1024;             // DB 무료 기준 0.5GB
+function quotaView(bytes, quotaBytes) {
+  const used = Math.max(0, Number(bytes) || 0);
+  return {
+    bytes: used,
+    quotaBytes,
+    usedPct: Math.round(Math.min(100, used / quotaBytes * 100) * 10) / 10,
+    remainingBytes: Math.max(0, quotaBytes - used),
+    overQuota: used > quotaBytes
+  };
+}
+
+// 운영 현황 대시보드용 집계. 기간 경계(오늘 시작·최근 7일 시작·현재)는 KST 기준으로 server.js 가 계산해 넘긴다.
+async function adminOverview(opts = {}) {
+  const now = opts.nowIso || new Date().toISOString();
+  const todayStart = opts.todayStartIso || now;
+  const weekStart = opts.weekStartIso || now;
+  const dayAgo = new Date(new Date(now).getTime() - 86400000).toISOString();
+
+  // 1) 가입·로그인 현황
+  const acc = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN active = 1 AND status <> 'disabled' THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN active = 0 OR status = 'disabled' THEN 1 ELSE 0 END) AS inactive,
+      SUM(CASE WHEN must_change_password = 1 THEN 1 ELSE 0 END) AS must_change
+    FROM users`);
+  const total = num(acc && acc.total);
+  const active = num(acc && acc.active);
+  const inactive = num(acc && acc.inactive);
+  const mustChange = num(acc && acc.must_change);
+  const sess = await get(`SELECT COUNT(*) AS sessions, COUNT(DISTINCT s.user_id) AS users
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.expires_at > ? AND u.active = 1 AND u.status <> 'disabled'`, [now]);
+  const logins = await get("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'auth.login' AND created_at >= ?", [dayAgo]);
+  const teamRows = await all(`SELECT team, COUNT(*) AS total,
+      SUM(CASE WHEN active = 1 AND status <> 'disabled' THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN active = 0 OR status = 'disabled' THEN 1 ELSE 0 END) AS inactive,
+      SUM(CASE WHEN must_change_password = 1 THEN 1 ELSE 0 END) AS must_change
+    FROM users GROUP BY team ORDER BY CASE WHEN team = '' THEN 1 ELSE 0 END, team`);
+  const teams = teamRows.map(r => {
+    const t = num(r.total), mc = num(r.must_change);
+    return {
+      team: r.team || '', total: t, active: num(r.active), inactive: num(r.inactive),
+      mustChange: mc, changed: Math.max(0, t - mc)
+    };
+  });
+
+  // 2) 저장소·남은 용량 (R2 저장 파일 = stored_name 이 'r2:' 로 시작)
+  const r2row = await get("SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM attachments WHERE stored_name LIKE 'r2:%'");
+  const allAtt = await get('SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b FROM attachments');
+  let dbBytes = 0;
+  if (kind() === 'pg') {
+    const r = await get('SELECT pg_database_size(current_database()) AS b');
+    dbBytes = num(r && r.b);
+  } else {
+    const s = ensure();
+    if (s.file && s.file !== ':memory:') {
+      for (const f of [s.file, s.file + '-wal']) {
+        try { if (fs.existsSync(f)) dbBytes += fs.statSync(f).size; } catch (e) { /* 크기를 못 재는 파일은 건너뛴다 */ }
+      }
+    }
+  }
+
+  // 3) 포털 활동 요약 (오늘 / 최근 7일 / 누적)
+  const activitySql = `SELECT
+      (SELECT COUNT(*) FROM patrol_inspections WHERE created_at >= ?) AS patrol,
+      (SELECT COUNT(*) FROM issues WHERE created_at >= ?) AS issues,
+      (SELECT COUNT(*) FROM issues WHERE created_at >= ? AND status = 'open') AS issues_open,
+      (SELECT COUNT(*) FROM issues WHERE created_at >= ? AND status = 'doing') AS issues_doing,
+      (SELECT COUNT(*) FROM issues WHERE created_at >= ? AND status = 'done') AS issues_done,
+      (SELECT COUNT(*) FROM live_comments WHERE created_at >= ?) AS live,
+      (SELECT COUNT(*) FROM posts WHERE created_at >= ?) AS posts,
+      (SELECT COUNT(*) FROM post_reads WHERE read_at >= ?) AS reads`;
+  const actSince = async since => {
+    const r = await get(activitySql, Array(8).fill(since));
+    return {
+      patrolInspections: num(r && r.patrol),
+      issues: { total: num(r && r.issues), open: num(r && r.issues_open), doing: num(r && r.issues_doing), done: num(r && r.issues_done) },
+      liveComments: num(r && r.live),
+      posts: num(r && r.posts),
+      postReads: num(r && r.reads)
+    };
+  };
+  const [today, week, allTime] = await Promise.all([actSince(todayStart), actSince(weekStart), actSince('1970-01-01T00:00:00.000Z')]);
+
+  return {
+    generatedAt: now,
+    ranges: { todayStart, weekStart, dayAgo },
+    accounts: {
+      total, active, inactive,
+      mustChange, changed: Math.max(0, total - mustChange),
+      activeSessions: num(sess && sess.sessions),
+      activeSessionUsers: num(sess && sess.users),
+      logins24h: num(logins && logins.n),
+      teams
+    },
+    storage: {
+      r2: { files: num(r2row && r2row.n), ...quotaView(num(r2row && r2row.b), R2_QUOTA_BYTES) },
+      attachments: { total: num(allAtt && allAtt.n), bytes: num(allAtt && allAtt.b) },
+      db: { kind: kind(), ...quotaView(dbBytes, DB_QUOTA_BYTES) }
+    },
+    activity: { today, week, total: allTime }
+  };
+}
+
+/* 활동 이력(감사로그) — audit_logs + users 조인, 최신순. 유형 필터는 action 접두어로 나눈다. */
+const ACTIVITY_CATEGORY_SQL = {
+  auth: "a.action LIKE 'auth.%'",
+  patrol: "a.action LIKE 'patrol.%'",
+  issue: "a.action LIKE 'issue.%'",
+  live: "a.action LIKE 'live.%'",
+  post: "(a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%')",
+  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%')"
+};
+const ACTIVITY_SELECT = `SELECT a.id, a.user_id,
+    COALESCE(u.login_id, a.login_id) AS login_id, u.sabun, COALESCE(u.name, '') AS user_name,
+    COALESCE(u.team, '') AS team, COALESCE(u.role, '') AS role,
+    a.action, a.target, a.detail, a.ip, a.created_at
+  FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id`;
+
+function activityWhere(opts = {}) {
+  const where = [];
+  const params = [];
+  if (opts.q) {
+    const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
+    where.push(`(LOWER(COALESCE(u.name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.sabun, '')) LIKE ? ESCAPE '\\'
+      OR LOWER(COALESCE(u.login_id, a.login_id, '')) LIKE ? ESCAPE '\\'
+      OR LOWER(COALESCE(a.target, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(a.detail, '')) LIKE ? ESCAPE '\\')`);
+    params.push(like, like, like, like, like);
+  }
+  if (opts.category && opts.category !== 'all') {
+    const clause = ACTIVITY_CATEGORY_SQL[opts.category];
+    if (clause) where.push(clause);
+  }
+  if (opts.fromIso) { where.push('a.created_at >= ?'); params.push(opts.fromIso); }
+  if (opts.toIso) { where.push('a.created_at < ?'); params.push(opts.toIso); }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+function activityLogRow(r) {
+  return {
+    id: Number(r.id), user_id: r.user_id == null ? null : Number(r.user_id),
+    login_id: r.login_id || '', sabun: r.sabun || '', user_name: r.user_name || '',
+    team: r.team || '', role: r.role || '', action: r.action,
+    target: r.target == null ? '' : String(r.target),
+    detail: r.detail == null ? '' : String(r.detail),
+    ip: r.ip || '', created_at: r.created_at
+  };
+}
+async function adminActivity(opts = {}) {
+  const limit = Math.min(200, Math.max(1, Number(opts.limit) || 50));
+  const offset = Math.max(0, Math.floor(Number(opts.offset) || 0));
+  const w = activityWhere(opts);
+  const t = await get(`SELECT COUNT(*) AS n FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${w.sql}`, w.params);
+  const rows = await all(`${ACTIVITY_SELECT} ${w.sql} ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`, [...w.params, limit, offset]);
+  return { total: num(t && t.n), logs: rows.map(activityLogRow), limit, offset };
+}
+async function adminActivityExport(opts = {}, max = 10000) {
+  const w = activityWhere(opts);
+  const rows = await all(`${ACTIVITY_SELECT} ${w.sql} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, [...w.params, max]);
+  return rows.map(activityLogRow);
+}
+
 module.exports = {
   init, close, kind, isPostgres, reset, tx,
   all, get, run,
@@ -968,5 +1133,6 @@ module.exports = {
   listInspections, getInspection, insertInspection, deleteInspection,
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue,
   getSetting, setSetting,
-  insertAudit, listAudit, countAuditByAction
+  insertAudit, listAudit, countAuditByAction,
+  adminOverview, adminActivity, adminActivityExport, R2_QUOTA_BYTES, DB_QUOTA_BYTES
 };
