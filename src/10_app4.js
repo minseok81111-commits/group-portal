@@ -235,6 +235,28 @@ document.addEventListener("click", function (e) {
 
     case "print": window.print(); break;
 
+    case "repRange": {
+      const rk = el.dataset.range || "";
+      if (!REP_RANGES.some(x => x.key === rk) || REPORT.range === rk) break;
+      REPORT.range = rk; REPORT.loaded = false; REPORT.data = null; REPORT.err = ""; REPORT.loadedAt = 0;
+      $$(".rep-page .chip[data-act='repRange']").forEach(c => {
+        const on = c.dataset.range === rk;
+        c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml();
+      const note = $("#repRangeNote"); if (note) note.textContent = repRangeNote();
+      const link = $("#repCsvLink"); if (link) link.setAttribute("href", repCsvUrl());
+      loadReport();
+      break;
+    }
+    case "repRetry": {
+      REPORT.loaded = false; REPORT.err = ""; REPORT.data = null; REPORT.loadedAt = 0;
+      const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml();
+      loadReport();
+      break;
+    }
+
     case "cat": {
       const v = el.dataset.cat;
       LIST.pin = v === "__pin";
@@ -997,7 +1019,7 @@ function menuGroups() {
     { k: "safety", title: "안전 · 교육 자료", items: [
       { to: "#/safety", t: "안전자료실", soon: true },
       { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
-      { to: "#/reports", t: "보고서 · 통계", soon: true }
+      { to: "#/reports", t: "보고서 · 통계" }
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
       { to: "#/about", t: "HS2 사업팀 소개" },
@@ -1690,10 +1712,10 @@ function pageGates() {
   </div>`;
 }
 /* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
-// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서)는
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실)는
 // 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
-// 회사 소개(#/about)는 정식 오픈했고, 조직도(#/about/org)도 실제 동작 화면이다.
-const SOON_ROUTES = ["shift", "gates", "access", "safety", "reports", "about"];
+// 회사 소개(#/about)·조직도(#/about/org)·보고서·통계(#/reports)는 정식 오픈한 실제 동작 화면이다.
+const SOON_ROUTES = ["shift", "gates", "access", "safety", "about"];
 function soonInfo(segs) {
   const first = (segs && segs[0]) || "";
   const second = (segs && segs[1]) || "";
@@ -1706,7 +1728,6 @@ function soonInfo(segs) {
   if (first === "gates") return { key: "gates", label: "게이트 상태", group: "근무 · 출입 관리" };
   if (first === "access") return { key: "access", label: "출입 · 보안", group: "근무 · 출입 관리" };
   if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
-  if (first === "reports") return { key: "reports", label: "보고서 · 통계", group: "안전 · 교육 자료" };
   if (first === "about") {
     if (second === "org") return null;       // 조직도는 실제 동작 화면(준비중 아님)
     if (!second) return null;                 // 회사 소개(#/about) 정식 오픈
@@ -2032,6 +2053,229 @@ function orgCollapseAll() {
   if (!ORG.data) return;
   ORG.collapsed = orgCollapseStateAll(ORG.data.tree);
   paintOrg();
+}
+
+/* ---------- 보고서 · 통계 (#/reports) — 실제 DB 집계 ----------
+   기간(이번 주·이번 달·최근 30일)별로 순회점검·이슈·모바일 TBM·인수인계·공지 열람·팀별 활동을
+   서버(/api/reports/summary)에서 집계해 보여 준다. 외부 라이브러리 없이 CSS 막대만 쓴다. */
+const REP_RANGES = [
+  { key: "week", label: "이번 주" },
+  { key: "month", label: "이번 달" },
+  { key: "30d", label: "최근 30일" }
+];
+function repRangeLabel(key) { const r = REP_RANGES.find(x => x.key === key); return r ? r.label : ""; }
+function repCsvUrl() { return `/api/reports/summary.csv?range=${encodeURIComponent(REPORT.range)}`; }
+function repNum(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+function repRangeNote() {
+  const d = REPORT.data;
+  if (d && d.range && d.range.key === REPORT.range) {
+    const a = String(d.range.from).split("-"), b = String(d.range.to).split("-");
+    const toL = a[0] === b[0] ? `${b[1]}.${b[2]}` : `${b[0]}.${b[1]}.${b[2]}`;
+    const lbl = d.range.key === "custom" ? "" : " · " + d.range.label;
+    return `${a[0]}.${a[1]}.${a[2]} – ${toL}${lbl}`;
+  }
+  return repRangeLabel(REPORT.range);
+}
+function repEmptyHtml(msg) {
+  return `<div class="rep-empty">${icon("info", "sm")}<span>${esc(msg)}</span></div>`;
+}
+function repKpiHtml(k) {
+  return `<div class="rep-kpi t-${k.tone}">
+    <span class="rep-kpi-ic" aria-hidden="true">${icon(k.ic, "sm")}</span>
+    <b class="rep-kpi-v">${esc(String(k.v))}<em>${esc(k.unit)}</em></b>
+    <span class="rep-kpi-l">${esc(k.label)}</span>
+    <span class="rep-kpi-s">${esc(k.sub)}</span>
+  </div>`;
+}
+function repHBarHtml(label, pct, valueText, tone) {
+  const w = Math.max(0, Math.min(100, Number(pct) || 0));
+  return `<div class="rep-hbar">
+    <span class="rep-hbar-lb">${esc(label)}</span>
+    <span class="rep-hbar-track"><i class="rep-hbar-fill ${tone || ""}" style="width:${w}%"></i></span>
+    <span class="rep-hbar-v">${esc(valueText)}</span>
+  </div>`;
+}
+function repTrendHtml(p) {
+  const days = p.daily || [];
+  const max = days.reduce((m, d) => Math.max(m, d.count), 0);
+  const n = days.length;
+  const dense = n > 10;
+  const step = dense ? Math.ceil(n / 10) : 1;
+  const cols = days.map((d, i) => {
+    const hp = max ? Math.round(d.count / max * 100) : 0;
+    const fp = d.count ? Math.round(d.flagged / d.count * 100) : 0;
+    const mm = Number(d.date.slice(5, 7)), dd = Number(d.date.slice(8, 10));
+    const lb = dense ? String(dd) : `${mm}/${dd}`;
+    const show = !dense || i % step === 0 || i === n - 1;
+    const tip = `${d.date} · 점검 ${d.count}건 · 이상 ${d.flagged}건`;
+    return `<div class="rep-trend-col${d.count ? "" : " is-zero"}" title="${esc(tip)}">
+      <span class="rep-trend-val">${d.count ? d.count : ""}</span>
+      <span class="rep-trend-track">${d.count ? `<span class="rep-trend-fill" style="height:${hp}%">${fp ? `<i class="rep-trend-flag" style="height:${fp}%"></i>` : ""}</span>` : ""}</span>
+      <span class="rep-trend-lb">${show ? lb : ""}</span>
+    </div>`;
+  }).join("");
+  return `<div class="rep-trend" role="img" aria-label="일자별 순회점검 추이 — 총 ${p.total}건">
+      <div class="rep-trend-bars${dense ? " is-dense" : ""}">${cols}</div>
+    </div>
+    <div class="rep-legend"><span class="rep-legend-i"><i class="rep-swatch s-total"></i>전체 점검</span><span class="rep-legend-i"><i class="rep-swatch s-flag"></i>이상·조치 필요</span></div>`;
+}
+function reportBodyHtml() {
+  if (!REPORT.loaded) {
+    return `<div class="card rep-state">${icon("clock")}<b>보고서를 집계하는 중입니다</b><span>실제 기록에서 기간별 통계를 계산하고 있습니다. 잠시만 기다려 주세요.</span></div>`;
+  }
+  if (REPORT.err) {
+    return `<div class="card rep-state is-err">${icon("alert")}<b>보고서를 불러오지 못했습니다</b><span>${esc(REPORT.err)}</span><button class="btn ghost sm" type="button" data-act="repRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  }
+  const d = REPORT.data;
+  if (!d) return repEmptyHtml("표시할 보고서 데이터가 없습니다.");
+  const p = d.patrol || { total: 0, flagged: 0, resolved: 0, daily: [], byZone: [] };
+  const iss = d.issues || { total: 0, open: 0, doing: 0, done: 0, doneRate: 0, byStatus: [] };
+  const t = d.tbm || { sessions: 0, closed: 0, invites: 0, signed: 0, signRate: 0, guests: 0 };
+  const h = d.handovers || { total: 0, acked: 0, ackRate: 0 };
+  const nt = d.notices || { activeUsers: 0, recent: [], recentCount: 0, avgReadRate: 0 };
+  const teams = d.teams || [];
+  const kpis = [
+    { tone: "brand", ic: "walk", v: repNum(p.total), unit: "건", label: "순회점검", sub: `이상·조치 필요 ${repNum(p.flagged)}건 · 조치 후 사진 ${repNum(p.resolved)}건` },
+    { tone: "ok", ic: "alert", v: repNum(iss.doneRate), unit: "%", label: "이슈 처리율", sub: `조치완료 ${repNum(iss.done)} · 조치중 ${repNum(iss.doing)} · 미조치 ${repNum(iss.open)}` },
+    { tone: "cyan", ic: "hardhat", v: repNum(t.signRate), unit: "%", label: "TBM 서명률", sub: `개설 ${repNum(t.sessions)}회차 · 서명 ${repNum(t.signed)}/${repNum(t.invites)}명` },
+    { tone: "violet", ic: "megaphone", v: repNum(h.total), unit: "건", label: "공지·인수인계", sub: `최근 공지 평균 열람률 ${repNum(nt.avgReadRate)}%` }
+  ].map(repKpiHtml).join("");
+
+  const zoneMax = (p.byZone || []).reduce((m, z) => Math.max(m, z.count), 0);
+  const zones = (p.byZone || []).slice(0, 6);
+  const patrolCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("walk", "sm")}<h3>순회점검 추이</h3><span class="rep-card-meta">총 ${repNum(p.total)}건</span></div>
+    <div class="rep-card-b">
+      ${p.total ? repTrendHtml(p) : repEmptyHtml("기간 내 순회점검 기록이 없습니다.")}
+      <div class="rep-mini">
+        <div class="rep-mini-i"><b>${repNum(p.total)}</b><span>총 점검</span></div>
+        <div class="rep-mini-i is-warn"><b>${repNum(p.flagged)}</b><span>이상·조치 필요</span></div>
+        <div class="rep-mini-i is-ok"><b>${repNum(p.resolved)}</b><span>조치 후 사진</span></div>
+      </div>
+      <div class="rep-sub-h">${icon("pin", "sm")}구역별 점검${(p.byZone || []).length > 6 ? " (상위 6곳)" : ""}</div>
+      ${zones.length ? zones.map(z => repHBarHtml(z.zone, zoneMax ? Math.round(z.count / zoneMax * 100) : 0, `${repNum(z.count)}건`, "is-brand")).join("") : repEmptyHtml("구역별 기록이 없습니다.")}
+    </div>
+  </section>`;
+
+  const issueCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("alert", "sm")}<h3>이슈 현황</h3><span class="rep-card-meta">총 ${repNum(iss.total)}건</span></div>
+    <div class="rep-card-b">
+      <div class="rep-metric"><b>${repNum(iss.doneRate)}<em>%</em></b><span>처리율 · 조치완료 ${repNum(iss.done)}/${repNum(iss.total)}건</span></div>
+      ${iss.total ? `<div class="rep-hbars">${(iss.byStatus || []).map(s => repHBarHtml(s.label, s.pct, `${repNum(s.count)}건 · ${repNum(s.pct)}%`, s.key === "done" ? "is-ok" : s.key === "doing" ? "is-warn" : "is-bad")).join("")}</div>` : repEmptyHtml("기간 내 등록된 이슈가 없습니다.")}
+    </div>
+  </section>`;
+
+  const tbmCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("hardhat", "sm")}<h3>모바일 TBM</h3><span class="rep-card-meta">개설 ${repNum(t.sessions)}회차</span></div>
+    <div class="rep-card-b">
+      <div class="rep-metric"><b>${repNum(t.signRate)}<em>%</em></b><span>자필 서명률 · ${repNum(t.signed)}/${repNum(t.invites)}명</span></div>
+      <div class="rep-progress" role="img" aria-label="TBM 서명률 ${repNum(t.signRate)}%"><i style="width:${Math.max(0, Math.min(100, Number(t.signRate) || 0))}%"></i></div>
+      <div class="rep-mini">
+        <div class="rep-mini-i"><b>${repNum(t.sessions)}</b><span>개설 회차</span></div>
+        <div class="rep-mini-i"><b>${repNum(t.invites)}</b><span>초대 인원</span></div>
+        <div class="rep-mini-i is-ok"><b>${repNum(t.signed)}</b><span>서명 완료</span></div>
+      </div>
+      <div class="rep-kv">
+        <div><span>외부 게스트(QR) 서명</span><b>${repNum(t.guests)}건</b></div>
+        <div><span>마감된 회차</span><b>${repNum(t.closed)}/${repNum(t.sessions)}</b></div>
+      </div>
+    </div>
+  </section>`;
+
+  const noticeHtml = (nt.recent || []).length ? nt.recent.map(n => `<div class="rep-notice">
+      <div class="rep-notice-top"><b class="rep-notice-t">${esc(n.title)}</b><span class="rep-notice-pct">${repNum(n.pct)}%</span></div>
+      <div class="rep-progress"><i style="width:${Math.max(0, Math.min(100, Number(n.pct) || 0))}%"></i></div>
+      <div class="rep-notice-meta"><span class="mono">${esc(n.publishedAt || "")}</span><span>읽음 ${repNum(n.read)} / 활성 ${repNum(n.total)}명</span></div>
+    </div>`).join("") : repEmptyHtml("발행된 공지가 없습니다.");
+  const hoNoticeCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("megaphone", "sm")}<h3>교대 인수인계 · 공지 열람</h3><span class="rep-card-meta">최근 공지 ${repNum(nt.recentCount)}건 기준</span></div>
+    <div class="rep-card-b">
+      <div class="rep-mini">
+        <div class="rep-mini-i"><b>${repNum(h.total)}</b><span>기간 내 인수인계</span></div>
+        <div class="rep-mini-i is-ok"><b>${repNum(h.acked)}</b><span>인계 확인 (${repNum(h.ackRate)}%)</span></div>
+        <div class="rep-mini-i is-brand"><b>${repNum(nt.avgReadRate)}%</b><span>최근 공지 평균 열람률</span></div>
+      </div>
+      <div class="rep-sub-h">${icon("eye", "sm")}최근 공지 열람률 <small>활성 계정 ${repNum(nt.activeUsers)}명 기준</small></div>
+      ${noticeHtml}
+    </div>
+  </section>`;
+
+  const teamCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("users", "sm")}<h3>팀별 활동 요약</h3><span class="rep-card-meta">${repNum(teams.length)}개 팀</span></div>
+    <div class="rep-card-b">
+      ${teams.length ? `<div class="rep-table-wrap"><table class="rep-table">
+        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th></tr></thead>
+        <tbody>${teams.map(tm => `<tr>
+          <td class="rep-team">${esc(tm.team)}</td>
+          <td class="rep-num">${repNum(tm.members)}</td>
+          <td class="rep-num">${repNum(tm.patrols)}</td>
+          <td class="rep-num">${repNum(tm.issues)}</td>
+          <td class="rep-num">${repNum(tm.tbmSigned)}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>` : repEmptyHtml("집계할 팀 활동이 없습니다.")}
+    </div>
+  </section>`;
+
+  return `<div class="rep-print-only">
+      <div class="rep-print-title">휴먼TSS 시설·안전 포털 — 보고서 · 통계</div>
+      <div class="rep-print-meta">조회 기간: ${esc(repRangeNote())} · 생성: ${esc(d.generatedLabel || "")}</div>
+    </div>
+    <div class="rep-kpis">${kpis}</div>
+    ${patrolCard}
+    <div class="rep-cols">${issueCard}${tbmCard}</div>
+    ${hoNoticeCard}
+    ${teamCard}
+    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준 — 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. · 생성 ${esc(d.generatedLabel || "")}</span></p>`;
+}
+function pageReports() {
+  const chips = REP_RANGES.map(r => {
+    const on = REPORT.range === r.key;
+    return `<button type="button" class="chip${on ? " on" : ""}" data-act="repRange" data-range="${r.key}" aria-pressed="${on ? "true" : "false"}">${esc(r.label)}</button>`;
+  }).join("");
+  return `<div class="page rep-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("chart", "sm")}안전 · 교육 자료</div>
+        <h2 class="ptitle">보고서 · 통계</h2>
+        <p class="desc">순회점검 · 이슈 · 모바일 TBM · 공지와 인수인계 기록을 실제 DB에서 집계합니다.</p>
+      </div>
+      <div class="tools rep-tools">
+        <a class="btn ghost sm" id="repCsvLink" href="${repCsvUrl()}" download>${icon("download", "sm")}CSV 내보내기</a>
+        <button class="btn ghost sm" type="button" data-act="print">${icon("print", "sm")}인쇄 / PDF 저장</button>
+      </div>
+    </div>
+    <div class="card rep-toolbar">
+      <div class="chips rep-chips" role="group" aria-label="조회 기간">${chips}</div>
+      <span class="rep-range-note mono" id="repRangeNote">${esc(repRangeNote())}</span>
+    </div>
+    <div class="rep-body" id="repBody">${reportBodyHtml()}</div>
+  </div>`;
+}
+async function loadReport() {
+  const seq = ++REPORT.seq;
+  REPORT.loading = true; REPORT.err = "";
+  try {
+    const res = await api(`/api/reports/summary?range=${encodeURIComponent(REPORT.range)}`);
+    if (seq !== REPORT.seq) return;
+    REPORT.data = res; REPORT.loaded = true; REPORT.loadedAt = Date.now();
+  } catch (err) {
+    if (seq !== REPORT.seq) return;
+    REPORT.data = null; REPORT.loaded = true; REPORT.err = err.message || "보고서를 불러오지 못했습니다.";
+  } finally {
+    if (seq === REPORT.seq) {
+      REPORT.loading = false;
+      const { segs } = parseHash();
+      if ((segs[0] || "") === "reports" && !segs[1]) {
+        const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml();
+        const note = $("#repRangeNote"); if (note) note.textContent = repRangeNote();
+        const link = $("#repCsvLink"); if (link) link.setAttribute("href", repCsvUrl());
+      }
+    }
+  }
+}
+function hydrateReports() {
+  if (!REPORT.loading && (!REPORT.loaded || !REPORT.loadedAt || Date.now() - REPORT.loadedAt > 60000)) loadReport();
+  else { const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml(); }
 }
 
 /* ---------- 모바일 TBM (#/tbm) — 개설 · 초대 · 자필 서명 ---------- */
@@ -3964,6 +4208,13 @@ function titleFor(segs) {
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about" && segs[1] === "org") return "조직도 · 휴먼TSS 시설·안전 포털";
   if (first === "about" && !segs[1]) return "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털";
+  if (first === "reports") {
+    if (!segs[1]) return "보고서 · 통계 · 휴먼TSS 시설·안전 포털";
+    const rkd = KIND.report;
+    if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
+    if (segs[1] === "list") return rkd.label + " 목록";
+    return rkd.label + " · 시설보안 그룹 포털";
+  }
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
@@ -3981,6 +4232,7 @@ function hydrate(segs) {
   if (first === "patrol") hydratePatrol();
   if (first === "handover") loadHandovers(true);
   if (first === "about" && segs[1] === "org") loadOrg();
+  if (first === "reports" && !segs[1]) hydrateReports();
   if (first === "tbm") {
     if (segs[1] === "new") { if (isAdmin()) loadTbmCandidates(); }
     else if (segs[1] === "p" && segs[2]) loadTbmDetail(segs[2]);
@@ -3998,7 +4250,7 @@ function hydrate(segs) {
     if (s2[0] === "me") { const v = $("#view"); if (v) v.innerHTML = pageMe(); }
   }).catch(() => {});
 
-  const kind = first;
+  const kind = first === "reports" ? "report" : first;
   if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs)) hydrateList(kind);
   // 공지 상세를 열면 자동으로 읽음 기록(POST /api/notices/:id/read)
   if (kind === "notice" && segs[1] === "p" && segs[2]) markNoticeRead(segs[2]);

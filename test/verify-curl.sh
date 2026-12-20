@@ -1629,6 +1629,124 @@ PY
 )
 check "19-5" "200|1|ok|ok|200|1|ok" "$c_oi|$(jget "$WORK/org_imp1.json" "d.get('created')")|$(echo "$org5a" | cut -d'|' -f1)|$(echo "$org5b" | cut -d'|' -f1)|$c_oi2|$(jget "$WORK/org_imp2.json" "d.get('updated')")|$(echo "$org5b" | cut -d'|' -f1)" "CSV 일괄 등록: 부서 '>' 경로·직책·상태(휴직) → 화성3팀 인원 $(echo "$org5a" | cut -d'|' -f3)명 · 휴직 배지 · 재등록(상태=재직) 업데이트 1명 → 상태 배지 해제"
 
+echo "=== [20] 보고서 · 통계(GET /api/reports/summary · summary.csv) — 실제 DB 집계 ==="
+TODAY_KST=$(python3 -c "import datetime; print((datetime.datetime.utcnow()+datetime.timedelta(hours=9)).strftime('%Y-%m-%d'))")
+
+# 20-1 권한·기간·구조 — 비로그인 401(JSON·CSV) · 로그인한 일반 계정 200 (기존 현장 통계와 같은 requireAuth 정책)
+c_rep_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/reports/summary?range=week")
+c_rep_csv_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/reports/summary.csv?range=week")
+c_rep_b=$(curl -s -o "$WORK/rep_month.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?range=month")
+c_rep_week=$(curl -s -o "$WORK/rep_week.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?range=week")
+c_rep_30=$(curl -s -o "$WORK/rep_30.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?range=30d")
+rep_struct=$(python3 - "$WORK/rep_month.json" "$WORK/rep_week.json" "$WORK/rep_30.json" <<'PY'
+import json,sys,datetime,calendar
+m=json.load(open(sys.argv[1],encoding='utf-8')); w=json.load(open(sys.argv[2],encoding='utf-8')); d=json.load(open(sys.argv[3],encoding='utf-8'))
+def ok_month(x):
+    r=x.get('range',{}); y,mo=map(int,r['from'].split('-')[:2])
+    return x.get('ok') is True and r.get('key')=='month' and r.get('label')=='이번 달' and r.get('from').endswith('-01') and r.get('to').endswith('-%02d' % calendar.monthrange(y,mo)[1]) and r.get('days')==len(x.get('patrol',{}).get('daily',[]))==calendar.monthrange(y,mo)[1]
+def ok_week(x):
+    r=x.get('range',{}); f=datetime.date.fromisoformat(r['from']); t=datetime.date.fromisoformat(r['to'])
+    return x.get('ok') is True and r.get('key')=='week' and r.get('label')=='이번 주' and f.weekday()==0 and (t-f).days==6 and r.get('days')==len(x['patrol']['daily'])==7
+def ok_30(x):
+    r=x.get('range',{}); f=datetime.date.fromisoformat(r['from']); t=datetime.date.fromisoformat(r['to'])
+    return x.get('ok') is True and r.get('key')=='30d' and r.get('label')=='최근 30일' and (t-f).days==29 and r.get('days')==len(x['patrol']['daily'])==30
+p=m['patrol']; i=m['issues']; tb=m['tbm']; h=m['handovers']; n=m['notices']; teams=m['teams']
+struct=(all(k in p for k in ('total','flagged','needsAction','resolved','daily','byZone')) and all(k in i for k in ('total','open','doing','done','doneRate','byStatus'))
+  and all(k in tb for k in ('sessions','invites','signed','signRate','guests')) and all(k in h for k in ('total','acked','ackRate'))
+  and all(k in n for k in ('activeUsers','recent','avgReadRate')) and isinstance(teams,list) and isinstance(m.get('generatedLabel'),str)
+  and i['total']==i['open']+i['doing']+i['done'] and i['doneRate']==(round(i['done']/i['total']*100) if i['total'] else 0))
+print('|'.join(['ok' if ok_month(m) else 'bad', 'ok' if ok_week(w) else 'bad', 'ok' if ok_30(d) else 'bad', 'ok' if struct else 'bad']))
+PY
+)
+check "20-1" "401|401|200|200|200|ok|ok|ok|ok" "$c_rep_unauth|$c_rep_csv_unauth|$c_rep_b|$c_rep_week|$c_rep_30|$(echo "$rep_struct" | cut -d'|' -f1-4)" "보고서 API: 비로그인 401(JSON·CSV) · 일반 계정 200 · 이번 달/이번 주(월~일 7일)/최근 30일 일수·라벨·필드 구조 일치"
+
+# 20-2 잘못된 기간 → 400
+c_rep_bad=$(curl -s -o "$WORK/rep_bad.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?range=nope")
+c_rep_baddate=$(curl -s -o "$WORK/rep_baddate.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?start=2026-13-40&end=2026-12-31")
+c_rep_badrange=$(curl -s -o "$WORK/rep_badrange.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?start=2026-12-10&end=2026-12-01")
+c_rep_long=$(curl -s -o "$WORK/rep_long.json" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary?start=2024-01-01&end=2026-12-31")
+c_rep_csv_bad=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/reports/summary.csv?range=nope")
+check "20-2" "400|BAD_RANGE|400|BAD_DATE|400|BAD_RANGE|400|BAD_RANGE|400" "$c_rep_bad|$(jget "$WORK/rep_bad.json" "d.get('code','')")|$c_rep_baddate|$(jget "$WORK/rep_baddate.json" "d.get('code','')")|$c_rep_badrange|$(jget "$WORK/rep_badrange.json" "d.get('code','')")|$c_rep_long|$(jget "$WORK/rep_long.json" "d.get('code','')")|$c_rep_csv_bad" "기간 검증: 알 수 없는 range 400 BAD_RANGE · 잘못된 날짜 400 BAD_DATE · 시작>종료 400 BAD_RANGE · 366일 초과 400 BAD_RANGE · CSV 동일"
+
+# 20-3 오늘 하루(start=end=오늘 KST) 기준선 → 실제 기록 생성 → 집계 델타 확인
+curl -s -b "$B" "$BASE/api/reports/summary?start=$TODAY_KST&end=$TODAY_KST" -o "$WORK/rep_base.json"
+c_rinsp=$(curl -s -o "$WORK/rep_insp.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"zone\":\"G1 검색대\",\"content\":\"[검증] 보고서 집계용 순회점검\",\"beforeAttachmentId\":$P1,\"afterAttachmentId\":$P2,\"sendMail\":false}" "$BASE/api/patrol-inspections")
+c_riss=$(curl -s -o "$WORK/rep_iss.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"title":"[검증] 보고서 집계용 이슈","description":"집계 확인","location":"G2","sendMail":false}' "$BASE/api/issues")
+RISS=$(jget "$WORK/rep_iss.json" "d['issue']['id']")
+c_rho=$(curl -s -o "$WORK/rep_ho.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"zone":"정문","shift":"주간","content":"[검증] 보고서 집계용 인수인계"}' "$BASE/api/handovers")
+c_rtbm=$(curl -s -o "$WORK/rep_tbm.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d "{\"title\":\"[검증] 보고서 집계용 TBM\",\"tbmDate\":\"$TODAY_KST\",\"zone\":\"검색대\",\"workContent\":\"집계 확인\",\"hazards\":\"없음\",\"safetyMeasures\":\"기준 준수\",\"inviteUserIds\":[$BUID]}" "$BASE/api/tbm")
+RTBM=$(jget "$WORK/rep_tbm.json" "d['tbm']['id']")
+RCODE=$(jget "$WORK/rep_tbm.json" "d['tbm']['shareCode']")
+c_rsign=$(curl -s -o "$WORK/rep_sign.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/$RTBM/sign")
+c_rgs=$(curl -s -o "$WORK/rep_gs.json" -w "%{http_code}" -H "Content-Type: application/json" -d "{\"teamName\":\"협력사 B\",\"empNo\":\"C-2002\",\"name\":\"보고서현장\",\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/tbm/public/$RCODE/sign")
+curl -s -b "$B" "$BASE/api/reports/summary?start=$TODAY_KST&end=$TODAY_KST" -o "$WORK/rep_after.json"
+curl -s -b "$B" "$BASE/api/me" -o "$WORK/rep_me.json"
+rep_delta=$(python3 - "$WORK/rep_base.json" "$WORK/rep_after.json" "$WORK/rep_me.json" <<'PY'
+import json,sys
+b=json.load(open(sys.argv[1],encoding='utf-8')); a=json.load(open(sys.argv[2],encoding='utf-8')); me=json.load(open(sys.argv[3],encoding='utf-8'))
+team=me.get('user',{}).get('team','')
+bt=b['tbm']; at=a['tbm']
+tb_ok=(at['sessions']==bt['sessions']+1 and at['invites']==bt['invites']+1 and at['signed']==bt['signed']+1 and at['guests']==bt['guests']+1 and at['signRate']==(round(at['signed']/at['invites']*100) if at['invites'] else 0))
+p_ok=(a['patrol']['total']==b['patrol']['total']+1 and a['patrol']['flagged']==b['patrol']['flagged']+1 and a['patrol']['resolved']==b['patrol']['resolved']+1 and a['patrol']['needsAction']==b['patrol']['needsAction'])
+i_ok=(a['issues']['total']==b['issues']['total']+1 and a['issues']['open']==b['issues']['open']+1 and a['issues']['doneRate']==(round(a['issues']['done']/a['issues']['total']*100) if a['issues']['total'] else 0))
+h_ok=(a['handovers']['total']==b['handovers']['total']+1)
+def trow(x):
+    for t in x['teams']:
+        if t['team']==team: return t
+    return {}
+t0,t1=trow(b),trow(a)
+team_ok=(t1.get('team')==team and t1.get('patrols',0)==t0.get('patrols',0)+1 and t1.get('issues',0)==t0.get('issues',0)+1 and t1.get('tbmSigned',0)==t0.get('tbmSigned',0)+1 and t1.get('members',0)>=1)
+print('|'.join(['ok' if x else 'bad' for x in (p_ok,i_ok,tb_ok,h_ok,team_ok)])+'|'+team+'|'+str(a['patrol']['total'])+'|'+str(a['issues']['total']))
+PY
+)
+check "20-3" "201|201|201|201|201|201|ok|ok|ok|ok|ok" "$c_rinsp|$c_riss|$c_rho|$c_rtbm|$c_rsign|$c_rgs|$(echo "$rep_delta" | cut -d'|' -f1-5)" "기록 생성 후 집계 델타(오늘): 순회 +1(이상·조치 필요 +1 · 조치 후 사진 +1) · 이슈 +1(미조치 +1) · TBM 개설/초대/서명/현장 서명 각 +1 · 인수인계 +1 · 팀($(echo "$rep_delta" | cut -d'|' -f6)) 순회·이슈·TBM 참여 각 +1"
+
+# 20-4 이슈 상태 변경(미조치→조치중→조치완료)이 이슈 현황·처리율에 즉시 반영
+curl -s -o /dev/null -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"doing"}' "$BASE/api/issues/$RISS/status"
+curl -s -b "$B" "$BASE/api/reports/summary?start=$TODAY_KST&end=$TODAY_KST" -o "$WORK/rep_doing.json"
+curl -s -o /dev/null -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/issues/$RISS/status"
+curl -s -b "$B" "$BASE/api/reports/summary?start=$TODAY_KST&end=$TODAY_KST" -o "$WORK/rep_done.json"
+rep_flow=$(python3 - "$WORK/rep_base.json" "$WORK/rep_doing.json" "$WORK/rep_done.json" <<'PY'
+import json,sys
+b=json.load(open(sys.argv[1],encoding='utf-8'))['issues']; m=json.load(open(sys.argv[2],encoding='utf-8'))['issues']; d=json.load(open(sys.argv[3],encoding='utf-8'))['issues']
+ok1=(m['open']==b['open'] and m['doing']==b['doing']+1 and m['total']==b['total']+1 and m['doneRate']==(round(m['done']/m['total']*100) if m['total'] else 0))
+ok2=(d['done']==b['done']+1 and d['doing']==b['doing'] and d['open']==b['open'] and d['total']==b['total']+1 and d['doneRate']==(round(d['done']/d['total']*100) if d['total'] else 0))
+st=[s['key'] for s in d['byStatus']]
+print('|'.join(['ok' if ok1 else 'bad','ok' if ok2 else 'bad','ok' if st==['done','doing','open'] else 'bad','%d%%' % d['doneRate']]))
+PY
+)
+check "20-4" "ok|ok|ok" "$(echo "$rep_flow" | cut -d'|' -f1-3)" "이슈 상태 전이 → 조치중 +1(미조치 원복) · 조치완료 +1(조치중 원복) · 처리율 계산 일치(현재 $(echo "$rep_flow" | cut -d'|' -f4)) · 상태 순서 조치완료/조치중/미조치"
+
+# 20-5 CSV 내보내기 — 일반 계정 200 · UTF-8 BOM · attachment 파일명 · 섹션·값 포함
+c_rep_csv=$(curl -s -D "$WORK/repcsv.headers" -o "$WORK/rep.csv" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary.csv?start=$TODAY_KST&end=$TODAY_KST")
+repcsv_ct=$(grep -i '^content-type:' "$WORK/repcsv.headers" | tr -d '\r' | awk '{print $2}')
+repcsv_disp=$(grep -i '^content-disposition:' "$WORK/repcsv.headers" | tr -d '\r' | grep -c "attachment; filename=\"hs2-report-custom-${TODAY_KST}_${TODAY_KST}.csv\"")
+rep_csv_chk=$(python3 - "$WORK/rep.csv" "$TODAY_KST" "$(echo "$rep_delta" | cut -d'|' -f6)" <<'PY'
+import sys
+raw=open(sys.argv[1],'rb').read(); today=sys.argv[2]; team=sys.argv[3]
+bom=(raw[:3]==b'\xef\xbb\xbf')
+txt=raw[3:].decode('utf-8')
+lines=txt.split('\r\n')
+need=['휴먼TSS 시설·안전 포털 — 보고서 · 통계','[핵심 지표]','[순회점검 일자별 추이]','[순회점검 구역별]','[이슈 현황]','[모바일 TBM]','[교대 인수인계 · 공지 열람]','[팀별 활동 요약]',today,'조치완료','자필 서명 완료','서명률','팀 / 부서']
+ok=bom and all(n in txt for n in need) and ('\r\n' in txt) and len(lines)>25
+ok=ok and (team in txt if team else True)
+print(('ok' if ok else 'bad')+'|'+str(len(lines)))
+PY
+)
+check "20-5" "200|text/csv;|1|ok" "$c_rep_csv|$repcsv_ct|$repcsv_disp|$(echo "$rep_csv_chk" | cut -d'|' -f1)" "보고서 CSV(일반 계정 200): text/csv · attachment hs2-report-custom-*.csv · UTF-8 BOM · CRLF · 8개 섹션·기간·팀 값 포함 ($(echo "$rep_csv_chk" | cut -d'|' -f2)행)"
+
+# 20-6 내보내기 감사로그(report.export) — 관리자 활동 이력에 라벨·기간·시작/종료일 기록
+curl -s -b "$A" "$BASE/api/admin/activity?category=admin&limit=200" -o "$WORK/rep_act.json"
+rep_act=$(python3 - "$WORK/rep_act.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+xs=[x for x in d.get('logs',[]) if x.get('action')=='report.export']
+ok=len(xs)>=1 and xs[0].get('actionLabel')=='보고서 CSV 내보내기' and '기간=' in (xs[0].get('detailText') or '') and xs[0].get('target')
+print(('ok' if ok else 'bad')+'|'+str(len(xs))+'|'+(xs[0].get('actionLabel','') if xs else ''))
+PY
+)
+check "20-6" "ok" "$(echo "$rep_act" | cut -d'|' -f1)" "감사로그 report.export: 활동 이력에 $(echo "$rep_act" | cut -d'|' -f2)건 · 라벨 '$(echo "$rep_act" | cut -d'|' -f3)' · 기간/시작일/종료일 상세 기록"
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

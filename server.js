@@ -1161,6 +1161,7 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.create': '모바일 TBM 개설', 'tbm.sign': 'TBM 자필 서명',
   'tbm.status': 'TBM 마감 상태 변경', 'tbm.export': 'TBM 서명부 엑셀',
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
+  'report.export': '보고서 CSV 내보내기',
   'admin.backup': '전체 데이터 백업',
   'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',
@@ -1196,7 +1197,8 @@ const DETAIL_KEY_LABEL = {
   category: '분류', notices: '공지', patrol: '순회점검', issues: '이슈', live: '실시간 톡',
   handovers: '인수인계', feedbacks: '건의함', backups: '백업',
   tbm: 'TBM', date: '날짜', invites: '초대 인원', signed: '서명 완료', guests: '현장 서명',
-  allowGuestSign: '외부 서명 허용', name: '성명', empNo: '사번'
+  allowGuestSign: '외부 서명 허용', name: '성명', empNo: '사번',
+  period: '기간', start: '시작일', end: '종료일'
 };
 function detailToText(d) {
   if (d == null || d === '') return '';
@@ -1276,6 +1278,63 @@ function activityFilterFromQuery(query) {
   const fromIso = fromRaw ? new Date(fromRaw + 'T00:00:00+09:00').toISOString() : null;
   const toIso = toRaw ? new Date(new Date(toRaw + 'T00:00:00+09:00').getTime() + 86400000).toISOString() : null;
   return { q, category: categoryRaw, from: fromRaw, to: toRaw, fromIso, toIso };
+}
+
+/* ------------------------------------------- 보고서 · 통계 (#/reports) 기간 계산 */
+function validKstDateStr(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+function kstShiftDate(dateStr, addDays) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + addDays);
+  return d.toISOString().slice(0, 10);
+}
+// range=week(이번 주 월~일) | month(이번 달 1일~말일) | 30d(오늘 포함 최근 30일) 또는 start·end(YYYY-MM-DD, KST).
+function reportRangeFromQuery(query, now = new Date()) {
+  const raw = query || {};
+  const today = kstDate(now);
+  const rangeRaw = String(raw.range == null ? '' : raw.range).trim().toLowerCase();
+  const startRaw = raw.start == null ? '' : String(raw.start).trim();
+  const endRaw = raw.end == null ? '' : String(raw.end).trim();
+  const custom = !!(startRaw || endRaw);
+  let key, label, from, to;
+  if (custom) {
+    if (startRaw && !validKstDateStr(startRaw)) return { error: '시작일이 올바른 날짜가 아닙니다. YYYY-MM-DD 형식으로 입력해 주세요.', code: 'BAD_DATE' };
+    if (endRaw && !validKstDateStr(endRaw)) return { error: '종료일이 올바른 날짜가 아닙니다. YYYY-MM-DD 형식으로 입력해 주세요.', code: 'BAD_DATE' };
+    to = endRaw || today;
+    from = startRaw || kstShiftDate(to, -29);
+    if (from > to) return { error: '시작일이 종료일보다 늦을 수 없습니다.', code: 'BAD_RANGE' };
+    key = 'custom'; label = `${from} ~ ${to}`;
+  } else {
+    key = rangeRaw || 'month';
+    if (!['week', 'month', '30d'].includes(key)) return { error: '기간은 week(이번 주)·month(이번 달)·30d(최근 30일) 중 하나여야 합니다.', code: 'BAD_RANGE' };
+    if (key === 'week') {
+      const dow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=일요일
+      from = kstShiftDate(today, -((dow + 6) % 7));
+      to = kstShiftDate(from, 6);
+      label = '이번 주';
+    } else if (key === 'month') {
+      from = today.slice(0, 7) + '-01';
+      const d = new Date(from + 'T00:00:00Z');
+      d.setUTCMonth(d.getUTCMonth() + 1);
+      to = kstShiftDate(d.toISOString().slice(0, 10), -1);
+      label = '이번 달';
+    } else {
+      to = today; from = kstShiftDate(today, -29); label = '최근 30일';
+    }
+  }
+  const dayCount = Math.round((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 86400000) + 1;
+  if (dayCount < 1) return { error: '조회 기간이 올바르지 않습니다.', code: 'BAD_RANGE' };
+  if (dayCount > 366) return { error: '조회 기간은 최대 366일까지 지원합니다.', code: 'BAD_RANGE' };
+  const days = [];
+  for (let i = 0; i < dayCount; i++) days.push(kstShiftDate(from, i));
+  return {
+    key, label, from, to, days,
+    fromIso: new Date(from + 'T00:00:00+09:00').toISOString(),
+    toIso: new Date(new Date(to + 'T00:00:00+09:00').getTime() + 86400000).toISOString()
+  };
 }
 function formatBytesLabel(bytes) {
   const n = Math.max(0, Number(bytes) || 0);
@@ -1632,6 +1691,90 @@ app.post('/api/handovers/:id/ack', requireAuth, async (req, res) => {
   if (changed) await audit(req, 'handover.ack', id, { zone: existing.zone, shift: existing.shift, author: existing.authorName, by: req.user.login_id });
   const saved = await db.getHandover(id);
   res.json({ ok: true, handover: handoverView(saved, req.user), unchanged: !changed });
+});
+
+/* ---------------------------------------------- 보고서 · 통계 (#/reports) */
+// 로그인한 직원 모두가 현장 통계를 열람한다(기존 현장 기능과 같은 requireAuth 정책).
+// 집계는 실제 DB 테이블만 사용하며, 기간은 KST 날짜 기준 range=week|month|30d 또는 start·end 로 받는다.
+app.get('/api/reports/summary', requireAuth, async (req, res) => {
+  const r = reportRangeFromQuery(req.query);
+  if (r.error) return err(res, 400, r.error, r.code);
+  const data = await db.reportSummary({
+    from: r.from, to: r.to, fromIso: r.fromIso, toIso: r.toIso, days: r.days, nowIso: nowIso()
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    generatedLabel: kstFull(data.generatedAt),
+    range: { key: r.key, label: r.label, from: r.from, to: r.to, fromIso: r.fromIso, toIso: r.toIso, days: r.days.length },
+    ...data
+  });
+});
+
+// 보고서 CSV 내보내기 — 엑셀에서 바로 열리도록 UTF-8 BOM · CRLF. 로그인한 직원 모두 가능.
+function reportCsvBody(data, range, req) {
+  const lines = [];
+  const row = (...cells) => lines.push(cells.map(csvCell).join(','));
+  const blank = () => lines.push('');
+  row('휴먼TSS 시설·안전 포털 — 보고서 · 통계');
+  row('생성 일시', kstFull(data.generatedAt));
+  row('생성자', `${req.user.name || req.user.login_id} (${req.user.login_id})`);
+  row('조회 기간', `${range.label} (${range.from} ~ ${range.to})`);
+  blank();
+  row('[핵심 지표]');
+  row('지표', '값', '비고');
+  row('순회점검', data.patrol.total, `이상·조치 필요 ${data.patrol.flagged}건 · 조치 후 사진 ${data.patrol.resolved}건`);
+  row('이슈 처리율', `${data.issues.doneRate}%`, `조치완료 ${data.issues.done} · 조치중 ${data.issues.doing} · 미조치 ${data.issues.open} (총 ${data.issues.total}건)`);
+  row('TBM 서명률', `${data.tbm.signRate}%`, `개설 ${data.tbm.sessions}회차 · 서명 ${data.tbm.signed}/${data.tbm.invites}명 · 현장 서명 ${data.tbm.guests}건`);
+  row('공지·인수인계', `인수인계 ${data.handovers.total}건`, `인계 확인 ${data.handovers.acked}건 (${data.handovers.ackRate}%) · 최근 공지 평균 열람률 ${data.notices.avgReadRate}%`);
+  blank();
+  row('[순회점검 일자별 추이]');
+  row('일자', '점검 건수', '이상·조치 필요');
+  for (const d of data.patrol.daily) row(d.date, d.count, d.flagged);
+  blank();
+  row('[순회점검 구역별]');
+  row('구역', '점검 건수');
+  for (const z of data.patrol.byZone) row(z.zone, z.count);
+  blank();
+  row('[이슈 현황]');
+  row('상태', '건수', '비율');
+  for (const s of data.issues.byStatus) row(s.label, s.count, `${s.pct}%`);
+  row('합계', data.issues.total, data.issues.total ? '100%' : '0%');
+  blank();
+  row('[모바일 TBM]');
+  row('항목', '값');
+  row('개설 회차', data.tbm.sessions);
+  row('초대 인원', data.tbm.invites);
+  row('자필 서명 완료', data.tbm.signed);
+  row('서명률', `${data.tbm.signRate}%`);
+  row('외부 게스트 서명', data.tbm.guests);
+  blank();
+  row('[교대 인수인계 · 공지 열람]');
+  row('인수인계 건수', data.handovers.total);
+  row('인계 확인', data.handovers.acked);
+  row('최근 공지 평균 열람률', `${data.notices.avgReadRate}%`);
+  row('활성 계정 수', data.notices.activeUsers);
+  row('공지 제목', '게시일', '읽음', '전체', '열람률');
+  for (const n of data.notices.recent) row(n.title, n.publishedAt, n.read, n.total, `${n.pct}%`);
+  blank();
+  row('[팀별 활동 요약]');
+  row('팀 / 부서', '인원', '순회점검', '이슈', 'TBM 참여');
+  for (const t of data.teams) row(t.team, t.members, t.patrols, t.issues, t.tbmSigned);
+  return lines.join('\r\n') + '\r\n';
+}
+
+app.get('/api/reports/summary.csv', requireAuth, async (req, res) => {
+  const r = reportRangeFromQuery(req.query);
+  if (r.error) return err(res, 400, r.error, r.code);
+  const data = await db.reportSummary({
+    from: r.from, to: r.to, fromIso: r.fromIso, toIso: r.toIso, days: r.days, nowIso: nowIso()
+  });
+  const body = reportCsvBody(data, r, req);
+  await audit(req, 'report.export', `${r.from}~${r.to}`, { period: r.label, start: r.from, end: r.to, count: data.patrol.total + data.issues.total });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="hs2-report-${r.key}-${r.from}_${r.to}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + body);
 });
 
 /* ------------------------------------------------ 포털 오류·건의함 (feedbacks) */

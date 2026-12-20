@@ -1575,6 +1575,173 @@ async function adminActivityExport(opts = {}, max = 10000) {
   return rows.map(activityLogRow);
 }
 
+/* ---------------------------------------------- 보고서 · 통계 (#/reports) */
+// 기간(KST 날짜 from~to · ISO 경계 fromIso~toIso)의 순회점검·이슈·모바일 TBM·인수인계·공지 열람·팀별 활동을 집계한다.
+// 가짜 샘플 없이 실제 테이블(patrol_inspections, issues, tbm_sessions, tbm_invites, tbm_guest_signatures,
+// handovers, posts, notice_reads, users)만 읽어 JS 로 합산한다(SQLite·PostgreSQL 공통 SQL).
+const kstDayOf = iso => {
+  const t = new Date(iso);
+  if (isNaN(t.getTime())) return '';
+  return new Date(t.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+};
+const roundPct = (a, b) => (b > 0 ? Math.round(a / b * 100) : 0);
+
+async function reportSummary(opts = {}) {
+  const from = String(opts.from || '');
+  const to = String(opts.to || '');
+  const fromIso = opts.fromIso || new Date(from + 'T00:00:00+09:00').toISOString();
+  const toIso = opts.toIso || new Date(new Date(to + 'T00:00:00+09:00').getTime() + 86400000).toISOString();
+  const days = Array.isArray(opts.days) ? opts.days : [];
+  const nowIso = opts.nowIso || new Date().toISOString();
+
+  // 0) users — 작성자·초대자의 팀 매핑, 활성 인원(공지 열람률 분모)
+  const userRows = await all('SELECT id, team, active, status FROM users');
+  const teamOf = new Map();
+  const teamMembers = new Map();
+  let activeUsers = 0;
+  for (const u of userRows) {
+    const id = Number(u.id);
+    const tm = String(u.team || '').trim();
+    teamOf.set(id, tm);
+    if (Number(u.active) === 1 && u.status !== 'disabled') {
+      activeUsers++;
+      teamMembers.set(tm, (teamMembers.get(tm) || 0) + 1);
+    }
+  }
+
+  // 1) 순회점검 — 총 건수 · 이상/조치 필요(점검 전/후 사진 첨부) · 일자별 · 구역별 · 작성자 팀별
+  const patrolRows = await all(`SELECT created_at, before_attachment_id, after_attachment_id, author_id, zone
+    FROM patrol_inspections WHERE created_at >= ? AND created_at < ?`, [fromIso, toIso]);
+  const dayMap = new Map(days.map(d => [d, { date: d, count: 0, flagged: 0 }]));
+  const zoneMap = new Map();
+  const patrolByTeam = new Map();
+  let patrolTotal = 0, patrolFlagged = 0, patrolNeedsAction = 0, patrolResolved = 0;
+  for (const r of patrolRows) {
+    patrolTotal++;
+    const hasBefore = r.before_attachment_id != null;
+    const hasAfter = r.after_attachment_id != null;
+    const flagged = hasBefore || hasAfter;
+    if (flagged) patrolFlagged++;
+    if (hasBefore && !hasAfter) patrolNeedsAction++;
+    if (hasAfter) patrolResolved++;
+    const day = kstDayOf(r.created_at);
+    const dd = dayMap.get(day);
+    if (dd) { dd.count++; if (flagged) dd.flagged++; }
+    const zone = String(r.zone || '').trim() || '미지정';
+    zoneMap.set(zone, (zoneMap.get(zone) || 0) + 1);
+    const tm = teamOf.get(Number(r.author_id)) || '';
+    patrolByTeam.set(tm, (patrolByTeam.get(tm) || 0) + 1);
+  }
+  const daily = days.map(d => dayMap.get(d) || { date: d, count: 0, flagged: 0 });
+  const byZone = [...zoneMap.entries()].map(([zone, count]) => ({ zone, count }))
+    .sort((a, b) => b.count - a.count || a.zone.localeCompare(b.zone, 'ko'));
+  const patrol = {
+    total: patrolTotal, flagged: patrolFlagged, needsAction: patrolNeedsAction, resolved: patrolResolved,
+    daily, byZone
+  };
+
+  // 2) 이슈 — 기간 내 등록 건 · 상태별(조치완료/조치중/미조치) · 처리율 · 등록자 팀별
+  const issueRows = await all(`SELECT status, author_id FROM issues WHERE created_at >= ? AND created_at < ?`, [fromIso, toIso]);
+  let issOpen = 0, issDoing = 0, issDone = 0;
+  const issueByTeam = new Map();
+  for (const r of issueRows) {
+    if (r.status === 'done') issDone++;
+    else if (r.status === 'doing') issDoing++;
+    else issOpen++;
+    const tm = teamOf.get(Number(r.author_id)) || '';
+    issueByTeam.set(tm, (issueByTeam.get(tm) || 0) + 1);
+  }
+  const issTotal = issOpen + issDoing + issDone;
+  const issues = {
+    total: issTotal, open: issOpen, doing: issDoing, done: issDone, doneRate: roundPct(issDone, issTotal),
+    byStatus: [
+      { key: 'done', label: '조치완료', count: issDone, pct: roundPct(issDone, issTotal) },
+      { key: 'doing', label: '조치중', count: issDoing, pct: roundPct(issDoing, issTotal) },
+      { key: 'open', label: '미조치', count: issOpen, pct: roundPct(issOpen, issTotal) }
+    ]
+  };
+
+  // 3) 모바일 TBM — 실시일(tbm_date)이 기간 안인 회차 · 초대 대비 자필 서명 완료율 · 외부(QR) 게스트 서명
+  const tbmRows = await all('SELECT id, status FROM tbm_sessions WHERE tbm_date >= ? AND tbm_date <= ?', [from, to]);
+  const tbmInviteRows = await all(`SELECT i.user_id, i.signed_at, u.team
+    FROM tbm_invites i JOIN tbm_sessions t ON t.id = i.tbm_id
+    LEFT JOIN users u ON u.id = i.user_id
+    WHERE t.tbm_date >= ? AND t.tbm_date <= ?`, [from, to]);
+  const tbmByTeam = new Map();
+  let tbmInvites = 0, tbmSigned = 0;
+  for (const r of tbmInviteRows) {
+    tbmInvites++;
+    if (r.signed_at) {
+      tbmSigned++;
+      const tm = String(r.team || '').trim();
+      tbmByTeam.set(tm, (tbmByTeam.get(tm) || 0) + 1);
+    }
+  }
+  const guestRow = await get(`SELECT COUNT(*) AS n FROM tbm_guest_signatures g
+    JOIN tbm_sessions t ON t.id = g.tbm_id WHERE t.tbm_date >= ? AND t.tbm_date <= ?`, [from, to]);
+  const tbm = {
+    sessions: tbmRows.length,
+    closed: tbmRows.filter(r => r.status === 'closed').length,
+    invites: tbmInvites, signed: tbmSigned, unsigned: tbmInvites - tbmSigned,
+    signRate: roundPct(tbmSigned, tbmInvites),
+    guests: num(guestRow && guestRow.n)
+  };
+
+  // 4) 교대 인수인계 — 기간 내 작성 건 · 인계 확인(ack) 건
+  const hoRows = await all('SELECT ack_at FROM handovers WHERE created_at >= ? AND created_at < ?', [fromIso, toIso]);
+  const hoTotal = hoRows.length;
+  const hoAcked = hoRows.filter(r => r.ack_at != null).length;
+  const handovers = { total: hoTotal, acked: hoAcked, ackRate: roundPct(hoAcked, hoTotal) };
+
+  // 5) 공지 — 최근 발행 공지 5건의 평균 열람률(활성 계정 기준 · notice_reads)
+  const noticeRows = await all(`SELECT id, title, published_at FROM posts
+    WHERE kind = 'notice' AND publish_state = 'published'
+    ORDER BY published_at DESC, created_at DESC LIMIT 5`);
+  let recentNotices = [];
+  if (noticeRows.length) {
+    const ph = noticeRows.map(() => '?').join(',');
+    const readRows = await all(`SELECT nr.notice_id, COUNT(*) AS n FROM notice_reads nr
+      JOIN users u ON u.id = nr.user_id
+      WHERE u.active = 1 AND u.status <> 'disabled' AND nr.notice_id IN (${ph})
+      GROUP BY nr.notice_id`, noticeRows.map(r => r.id));
+    const readMap = new Map(readRows.map(r => [String(r.notice_id), num(r.n)]));
+    recentNotices = noticeRows.map(r => {
+      const read = readMap.get(String(r.id)) || 0;
+      return {
+        id: r.id, title: r.title, publishedAt: r.published_at || '',
+        read, total: activeUsers, pct: roundPct(read, activeUsers)
+      };
+    });
+  }
+  const avgReadRate = recentNotices.length
+    ? Math.round(recentNotices.reduce((s, x) => s + x.pct, 0) / recentNotices.length) : 0;
+  const notices = { activeUsers, recent: recentNotices, recentCount: recentNotices.length, avgReadRate };
+
+  // 6) 팀별 활동 요약 — 활성 인원 · 순회점검 · 이슈 · TBM 참여(자필 서명)
+  const teamsMap = new Map();
+  const ensureTeam = tm => {
+    if (!teamsMap.has(tm)) {
+      teamsMap.set(tm, {
+        team: tm || '미지정', members: teamMembers.get(tm) || 0,
+        patrols: 0, issues: 0, tbmSigned: 0, total: 0
+      });
+    }
+    return teamsMap.get(tm);
+  };
+  for (const [tm, n] of teamMembers) if (n > 0) ensureTeam(tm);
+  for (const [tm, n] of patrolByTeam) if (n > 0) ensureTeam(tm).patrols = n;
+  for (const [tm, n] of issueByTeam) if (n > 0) ensureTeam(tm).issues = n;
+  for (const [tm, n] of tbmByTeam) if (n > 0) ensureTeam(tm).tbmSigned = n;
+  const teams = [...teamsMap.values()]
+    .map(t => ({ ...t, total: t.patrols + t.issues + t.tbmSigned }))
+    .sort((a, b) => b.total - a.total || b.patrols - a.patrols || a.team.localeCompare(b.team, 'ko'));
+
+  return {
+    generatedAt: nowIso,
+    patrol, issues, tbm, handovers, notices, teams
+  };
+}
+
 module.exports = {
   init, close, kind, isPostgres, reset, tx,
   all, get, run,
@@ -1601,5 +1768,5 @@ module.exports = {
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue, listIssuesForExport,
   getSetting, setSetting,
   insertAudit, listAudit, countAuditByAction, lastAuthSeenAt,
-  adminOverview, adminActivity, adminActivityExport, R2_QUOTA_BYTES, DB_QUOTA_BYTES
+  adminOverview, adminActivity, adminActivityExport, reportSummary, R2_QUOTA_BYTES, DB_QUOTA_BYTES
 };

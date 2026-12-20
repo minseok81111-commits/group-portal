@@ -146,9 +146,9 @@ const routes = [
 let fail = 0;
 let routeOk = 0;
 // 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
-// 조직도(#/about/org)와 회사 소개(#/about)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳).
+// 조직도(#/about/org)·회사 소개(#/about)·보고서·통계(#/reports)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳→5곳).
 // 미구현 하위 경로(#/about/member/... 등)는 기존처럼 안전하게 준비중 화면으로 받는다.
-const SOON_ROUTE = /^#\/(shift|gates|access|safety|reports)(\/|$|\?)|^#\/about(\/|\?)/;
+const SOON_ROUTE = /^#\/(shift|gates|access|safety)(\/|$|\?)|^#\/about(\/|\?)/;
 const isSoonRoute = h => SOON_ROUTE.test(h) && !/^#\/about(\?|$)|^#\/about\/org(\/|\?|$)/.test(h);
 for (const h of routes) {
   location.hash = h;
@@ -314,7 +314,7 @@ const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#
 check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
 const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "모바일 TBM", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
 check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "17/17");
-check("menu accordion marks demo menus 준비중 (6) · 조직도·회사소개 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 6 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>') && !menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">'));
+check("menu accordion marks demo menus 준비중 (5) · 조직도·회사소개·보고서 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 5 && menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span></a>') && !menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span><span class="acc-soon">') && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>') && !menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">'));
 check("menu accordion TBM renamed 모바일 TBM (no TBM 일지)", menuHtml.includes(">모바일 TBM</span>") && !menuHtml.includes("TBM 일지") && menuHtml.includes('href="#/tbm"'));
 check("menu accordion real menus have no 준비중 badge", menuHtml.includes('href="#/live"><span class="acc-link-t">실시간 현장 톡</span></a>') && menuHtml.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>') && menuHtml.includes('href="#/me"><span class="acc-link-t">내 계정 · 설정</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
@@ -545,8 +545,8 @@ location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
 
-// ===== 시안·데모 메뉴 → 준비중 전환 (조직도·회사소개 제외 6개) =====
-for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports"]) {
+// ===== 시안·데모 메뉴 → 준비중 전환 (조직도·회사소개·보고서 제외 5개) =====
+for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety"]) {
   location.hash = h; sandbox.render();
   const out = view.innerHTML;
   check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
@@ -575,6 +575,52 @@ for (const h of ["#/", "#/live", "#/patrol", "#/issues", "#/handover", "#/board"
   location.hash = h; sandbox.render();
   check("real route kept " + h, !view.innerHTML.includes("soon-card"));
 }
+
+// ===== 보고서 · 통계 (#/reports) 정식 오픈 — 실제 DB 집계 대시보드 =====
+location.hash = "#/reports"; sandbox.render();
+const repShell = view.innerHTML;
+check("reports page shell: title/crumb/chips/export/print, not soon", sandbox.document.title === "보고서 · 통계 · 휴먼TSS 시설·안전 포털" && vm.runInContext('titleFor(["reports"])', sandbox) === "보고서 · 통계 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("보고서 · 통계") && repShell.includes("rep-page") && !repShell.includes("soon-card") && !repShell.includes("준비 중입니다") && repShell.includes("보고서를 집계하는 중입니다") && ["이번 주", "이번 달", "최근 30일"].every(t => repShell.includes(">" + t + "</button>")) && repShell.includes('data-act="repRange" data-range="week"') && repShell.includes('data-act="repRange" data-range="month"') && repShell.includes('data-act="repRange" data-range="30d"') && repShell.includes('class="chip on" data-act="repRange" data-range="month"') && repShell.includes('id="repCsvLink"') && repShell.includes('href="/api/reports/summary.csv?range=month"') && repShell.includes('data-act="print"') && repShell.includes("CSV 내보내기") && repShell.includes("인쇄 / PDF 저장"));
+check("reports route helpers/menu/soonInfo", vm.runInContext('soonInfo(["reports"]) === null && soonInfo(["reports","list"]) === null && typeof pageReports === "function" && typeof loadReport === "function" && typeof hydrateReports === "function" && typeof reportBodyHtml === "function" && typeof repTrendHtml === "function" && typeof repHBarHtml === "function" && typeof repRangeNote === "function" && REP_RANGES.length === 3 && REPORT.range === "month" && JSON.stringify(menuGroups().find(g => g.k === "safety").items.find(i => i.to === "#/reports")).indexOf("soon") < 0 && repCsvUrl() === "/api/reports/summary.csv?range=month"', sandbox));
+const repFixture = {
+  ok: true, generatedAt: "2026-12-20T05:00:00.000Z", generatedLabel: "2026-12-20 14:00:00",
+  range: { key: "month", label: "이번 달", from: "2026-12-01", to: "2026-12-31", days: 31 },
+  patrol: {
+    total: 12, flagged: 3, needsAction: 1, resolved: 2,
+    daily: Array.from({ length: 31 }, (_, i) => ({ date: "2026-12-" + String(i + 1).padStart(2, "0"), count: i === 1 ? 2 : i === 2 ? 5 : 0, flagged: i === 1 ? 1 : i === 2 ? 2 : 0 })),
+    byZone: [{ zone: "G1 검색대", count: 6 }, { zone: "정문", count: 4 }, { zone: "주차장", count: 2 }]
+  },
+  issues: { total: 5, open: 1, doing: 1, done: 3, doneRate: 60, byStatus: [
+    { key: "done", label: "조치완료", count: 3, pct: 60 }, { key: "doing", label: "조치중", count: 1, pct: 20 }, { key: "open", label: "미조치", count: 1, pct: 20 }
+  ] },
+  tbm: { sessions: 3, closed: 1, invites: 10, signed: 8, unsigned: 2, signRate: 80, guests: 2 },
+  handovers: { total: 4, acked: 3, ackRate: 75 },
+  notices: { activeUsers: 20, recentCount: 2, avgReadRate: 55, recent: [
+    { id: "n01", title: "연말연시 출입통제 안내", publishedAt: "2026-12-18", read: 14, total: 20, pct: 70 },
+    { id: "n02", title: "동절기 근무복 착용 안내", publishedAt: "2026-12-15", read: 8, total: 20, pct: 40 }
+  ] },
+  teams: [{ team: "주간조", members: 5, patrols: 6, issues: 2, tbmSigned: 3, total: 11 }, { team: "관리", members: 2, patrols: 1, issues: 1, tbmSigned: 1, total: 3 }]
+};
+vm.runInContext('REPORT.range = "month"; REPORT.loaded = true; REPORT.err = ""; REPORT.data = ' + JSON.stringify(repFixture) + ';', sandbox);
+const repHtml = vm.runInContext('reportBodyHtml()', sandbox);
+const repPage = vm.runInContext('pageReports()', sandbox);
+check("reports KPI 4 (순회점검·이슈 처리율·TBM 서명률·공지·인수인계)", (repHtml.match(/class="rep-kpi /g) || []).length === 4 && ["t-brand", "t-ok", "t-cyan", "t-violet", "순회점검", "이상·조치 필요 3건 · 조치 후 사진 2건", "이슈 처리율", "60<em>%</em>", "조치완료 3 · 조치중 1 · 미조치 1", "TBM 서명률", "80<em>%</em>", "개설 3회차 · 서명 8/10명", "공지·인수인계", "최근 공지 평균 열람률 55%"] .every(t => repHtml.includes(t)));
+check("reports 순회점검 일자별 추이 막대(31일) + 이상 표시 + 구역별 가로 막대", (repHtml.match(/class="rep-trend-col/g) || []).length === 31 && (repHtml.match(/class="rep-trend-fill"/g) || []).length === 2 && (repHtml.match(/class="rep-trend-flag"/g) || []).length === 2 && repHtml.includes("rep-trend-bars is-dense") && repHtml.includes("title=\"2026-12-03 · 점검 5건 · 이상 2건\"") && repHtml.includes('style="height:100%"') && (repHtml.match(/class="rep-hbar"/g) || []).length === 6 && repHtml.includes("G1 검색대") && repHtml.includes("6건") && repHtml.includes("전체 점검") && repHtml.includes("이상·조치 필요"));
+check("reports 이슈 현황(처리율·상태별 가로 막대)", repHtml.includes("처리율 · 조치완료 3/5건") && repHtml.includes("조치완료") && repHtml.includes("3건 · 60%") && repHtml.includes("조치중") && repHtml.includes("1건 · 20%") && repHtml.includes("미조치") && repHtml.includes('class="rep-hbar-fill is-ok"') && repHtml.includes('class="rep-hbar-fill is-warn"') && repHtml.includes('class="rep-hbar-fill is-bad"'));
+check("reports 모바일 TBM(서명률·게스트·마감)", repHtml.includes("자필 서명률 · 8/10명") && repHtml.includes('aria-label="TBM 서명률 80%"') && repHtml.includes("style=\"width:80%\"") && repHtml.includes("외부 게스트(QR) 서명") && repHtml.includes("2건") && repHtml.includes("마감된 회차") && repHtml.includes("1/3") && repHtml.includes("개설 3회차"));
+check("reports 인수인계·공지 열람률", repHtml.includes("기간 내 인수인계") && repHtml.includes("인계 확인 (75%)") && repHtml.includes("최근 공지 평균 열람률") && repHtml.includes("활성 계정 20명 기준") && repHtml.includes("연말연시 출입통제 안내") && repHtml.includes("70%") && repHtml.includes("읽음 14 / 활성 20명") && repHtml.includes("동절기 근무복 착용 안내") && repHtml.includes("40%"));
+check("reports 팀별 활동 요약 표", repHtml.includes('<table class="rep-table">') && ["팀 / 부서", "인원", "순회점검", "이슈", "TBM 참여", "주간조", "관리"].every(t => repHtml.includes(t)) && repHtml.includes(">5</td>") && repHtml.includes(">6</td>") && repHtml.includes(">3</td>") && repHtml.includes("2개 팀"));
+check("reports print header/footnote + period note", repHtml.includes("rep-print-only") && repHtml.includes("휴먼TSS 시설·안전 포털 — 보고서 · 통계") && repHtml.includes("조회 기간: 2026.12.01 – 12.31 · 이번 달") && repHtml.includes("집계 기준") && repHtml.includes("2026-12-20 14:00:00") && repPage.includes("repBody") && repPage.includes("2026.12.01 – 12.31 · 이번 달"));
+check("reports loading/error/retry states", vm.runInContext('REPORT.loaded = false; reportBodyHtml()', sandbox).includes("보고서를 집계하는 중입니다") && (function(){ const eh = vm.runInContext('REPORT.loaded = true; REPORT.err = "연결 실패"; reportBodyHtml()', sandbox); return eh.includes("보고서를 불러오지 못했습니다") && eh.includes("연결 실패") && eh.includes('data-act="repRetry"') && eh.includes("다시 불러오기"); })());
+// 기간 변경 시 CSV 링크·범위 문구가 함께 바뀐다
+vm.runInContext('REPORT.err = ""; REPORT.data = ' + JSON.stringify(repFixture) + '; REPORT.range = "week";', sandbox);
+check("reports range switch updates CSV url", vm.runInContext('repCsvUrl()', sandbox) === "/api/reports/summary.csv?range=week");
+vm.runInContext('REPORT.range = "month"; REPORT.loaded = true;', sandbox);
+// 하위 경로(#/reports/list · /p/:id)는 기존 보고서 문서 화면으로 동작
+location.hash = "#/reports/list"; sandbox.render();
+check("#/reports/list renders report post list (not dashboard/soon)", !view.innerHTML.includes("soon-card") && vm.runInContext('typeof LIST !== "undefined" && LIST.kind', sandbox) === "report" && vm.runInContext('filterPosts().length', sandbox) >= 1);
+location.hash = "#/reports/p/r01"; sandbox.render();
+check("#/reports/p/:id renders report post detail", view.innerHTML.includes("article") && sandbox.document.title.includes(vm.runInContext('byId("r01").title', sandbox)) && crumb.innerHTML.includes("보고서"));
+location.hash = "#/reports"; sandbox.render();
 
 // ===== 트리형 조직도 (#/about/org) — 부서 탭 · 이름 탭 · 검색 · 접기/펼치기 =====
 location.hash = "#/about/org"; sandbox.render();
@@ -848,6 +894,14 @@ for (const h of routes) {
   if (badSpan) { console.log("span imbalance:", h, badSpan); fail++; }
 }
 
+const repUsed = new Set();
+for (const chunk of [repHtml, repPage, vm.runInContext('REPORT.loaded = false; reportBodyHtml()', sandbox), vm.runInContext('REPORT.loaded = true; REPORT.err = "x"; reportBodyHtml()', sandbox)]) {
+  for (const m of String(chunk).matchAll(/class="([^"]*)"/g)) m[1].split(/\s+/).filter(Boolean).forEach(c => repUsed.add(c));
+}
+const repUnknown = [...repUsed].filter(c => !definedClasses.has(c) && c !== "on");
+console.log("report classes used:", repUsed.size, "| not in CSS:", repUnknown.length, repUnknown.join(", "));
+if (repUnknown.length) fail++;
+vm.runInContext('REPORT.err = ""; REPORT.loaded = true;', sandbox);
 const unknownClasses = [...usedClasses].filter(c => !definedClasses.has(c) && !c.startsWith("i-") && c !== "on");
 const unknownVars = [...usedVars].filter(v => !definedVars.has(v));
 const unknownActs = [...usedActs].filter(a => !handledActs.has(a));

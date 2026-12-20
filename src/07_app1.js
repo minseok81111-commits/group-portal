@@ -665,10 +665,17 @@ function render() {
   }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
-  // 회사 소개(#/about) · 조직도(#/about/org)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
+  // 회사 소개(#/about) · 조직도(#/about/org) · 보고서·통계(#/reports)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
   else if (first === "about" && segs[1] === "org") view.innerHTML = pageOrg();
   else if (first === "about" && !segs[1]) view.innerHTML = pageCompanyAbout();
-  // 시안·데모 성격 메뉴(근무/출입/안전자료/보고서/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
+  // 보고서 · 통계(#/reports) — 기간별 현장 통계 대시보드. 하위 경로(#/reports/list · /p/:id)는 기존 보고서 문서 화면.
+  else if (first === "reports" && !segs[1]) view.innerHTML = pageReports();
+  else if (first === "reports") {
+    if (segs[1] === "list") view.innerHTML = pageList("report");
+    else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("report", segs[2]);
+    else view.innerHTML = page404();
+  }
+  // 시안·데모 성격 메뉴(근무/출입/안전자료/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
     const kind = first;
@@ -760,6 +767,15 @@ function renderCrumb(segs) {
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about" && segs[1] === "org") parts.push({ t: "조직도" });
   else if (first === "about" && !segs[1]) parts.push({ t: "HS2 사업팀 소개" });
+  else if (first === "reports") {
+    if (!segs[1]) parts.push({ t: "보고서 · 통계" });
+    else {
+      const rkd = KIND.report;
+      parts.push({ t: rkd.label, to: "#/" + rkd.route });
+      if (segs[1] === "list") parts.push({ t: "목록" });
+      else if (segs[1] === "p") { const rp = byId(segs[2]); parts.push({ t: rp ? rp.title : "문서" }); }
+    }
+  }
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else {
     const kd = KIND[first];
