@@ -3180,5 +3180,144 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .tbm-print-nosign { color: #555; font-size: 9pt; }
   .tbm-print-foot { margin-top: 10px; font-size: 8.5pt; color: #444; text-align: right; }
 }
+
+/* ============================================================
+   회사 소개 (#/about) — 휴먼TSS 공식 홈페이지(humantss.com) 기준
+   Hero(브랜드 그라데이션 · 은은한 문양) · KPI 4 · 7대 핵심 사업분야 · 교육 · 오시는 길
+   ============================================================ */
+.abt-page { min-width: 0; gap: var(--sp-3); overflow: hidden; }
+
+/* Hero — 깊은 브랜드 블루 그라데이션 + 격자·방패 문양 (라이트·다크 공통 흰 글씨) */
+.abt-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 18px 16px 16px; border-radius: var(--r-l); color: #fff;
+  background:
+    radial-gradient(120% 130% at 100% 0%, rgba(105,201,232,.34) 0%, rgba(105,201,232,0) 48%),
+    linear-gradient(140deg, #0A3566 0%, var(--brand-lo) 38%, var(--brand) 74%, var(--brand-hi) 100%);
+  border: 1px solid color-mix(in srgb, var(--brand-2) 38%, transparent);
+  box-shadow: 0 20px 42px -26px rgba(7,40,82,.8), var(--sh-2);
+}
+.abt-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.065) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(120% 95% at 84% 0%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(120% 95% at 84% 0%, #000 0%, transparent 72%);
+}
+.abt-hero-mark { position: absolute; z-index: -1; right: -22px; top: -28px; width: 176px; height: 176px; opacity: .13; color: #fff; pointer-events: none; stroke-width: 1.05; }
+.abt-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.abt-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .09em; color: #CFE7FF; text-transform: uppercase; }
+.abt-kicker .ic { width: 14px; height: 14px; }
+.abt-hero-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: var(--r-full); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: #EAF4FF; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); }
+.abt-hero-title { font-size: 30px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; color: #fff; text-shadow: 0 6px 24px rgba(0,0,0,.28); }
+.abt-hero-lead { font-size: var(--fs-md); font-weight: 600; line-height: 1.5; color: #fff; word-break: keep-all; max-width: 36ch; }
+.abt-hero-sub { font-size: var(--fs-xs); line-height: 1.6; color: rgba(226,240,255,.84); word-break: keep-all; max-width: 54ch; }
+.abt-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.abt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 15px; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 700; letter-spacing: -.01em; transition: transform var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.abt-btn:active { transform: scale(.98); }
+.abt-btn .ic { width: 15px; height: 15px; }
+.abt-btn-solid { background: #fff; color: #0F5596; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 8px 20px -12px rgba(0,0,0,.5); }
+.abt-btn-solid:hover { background: #F2F8FF; }
+.abt-btn-line { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.28); }
+.abt-btn-line:hover { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.4); }
+
+/* KPI 4칸 — 모바일 2×2 · 데스크톱 4열 */
+.abt-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.abt-kpi { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 12px 11px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--sh-1); overflow: hidden; }
+.abt-kpi::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--brand-hi), var(--brand-2)); opacity: .85; }
+.abt-kpi-ic { width: 30px; height: 30px; margin-bottom: 4px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); }
+.abt-kpi-ic .ic { width: 17px; height: 17px; }
+.abt-kpi-v { font-size: 26px; font-weight: 800; letter-spacing: -.04em; line-height: 1.12; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.abt-kpi-v em { font-style: normal; font-size: 14px; font-weight: 700; letter-spacing: -.02em; color: var(--brand-ink); margin-left: 1px; }
+.abt-kpi-l { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); letter-spacing: -.01em; }
+.abt-kpi-s { font-size: 10.5px; line-height: 1.4; color: var(--ink-3); word-break: keep-all; }
+
+/* 섹션 머리 */
+.abt-sec { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; margin-top: 4px; }
+.abt-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; padding: 2px 2px 0; }
+.abt-sec-head .grow { min-width: 0; }
+.abt-sec-title { font-size: 18px; font-weight: 800; letter-spacing: var(--ls-tight); color: var(--ink); line-height: var(--lh-tight); margin-top: 3px; }
+.abt-sec-note { font-size: 10.5px; color: var(--ink-4); font-weight: 600; padding-bottom: 2px; }
+
+/* 7대 핵심 사업분야 — 1열 → 데스크톱 2열 (마지막 카드는 전체 폭) */
+.abt-biz-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.abt-biz { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 14px 13px 13px; border-radius: var(--r); min-width: 0; overflow: hidden; }
+.abt-biz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.abt-biz-ic { width: 38px; height: 38px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--brand-ink); background: linear-gradient(160deg, var(--brand-soft) 0%, color-mix(in srgb, var(--brand-soft) 45%, var(--surface)) 100%); border: 1px solid var(--brand-line); }
+.abt-biz-ic .ic { width: 20px; height: 20px; stroke-width: 1.7; }
+.abt-biz-no { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ink-4); opacity: .7; }
+.abt-biz-t { font-size: var(--fs-md); font-weight: 800; letter-spacing: var(--ls-snug); color: var(--ink); line-height: 1.3; word-break: keep-all; }
+.abt-biz-d { font-size: var(--fs-xs); line-height: 1.55; color: var(--ink-3); word-break: keep-all; overflow-wrap: anywhere; }
+.abt-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 1px; }
+.abt-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: 10.5px; font-weight: 600; letter-spacing: -.01em; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+
+/* 교육·인재 육성 */
+.abt-edu { padding: 0; overflow: hidden; border-radius: var(--r); }
+.abt-edu-head { padding: 15px 14px 13px; border-bottom: 1px solid var(--line); background: linear-gradient(160deg, color-mix(in srgb, var(--brand-soft) 60%, var(--surface)) 0%, var(--surface) 70%); }
+.abt-edu-quote { margin-top: 7px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.55; color: var(--ink-2); word-break: keep-all; }
+.abt-edu-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.abt-edu-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+.abt-edu-row:last-child { border-bottom: 0; }
+.abt-edu-ic { width: 32px; height: 32px; flex: none; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); }
+.abt-edu-ic .ic { width: 17px; height: 17px; }
+.abt-edu-b { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.abt-edu-b b { font-size: var(--fs-sm); font-weight: 700; letter-spacing: var(--ls-snug); color: var(--ink); line-height: 1.4; word-break: keep-all; }
+.abt-edu-b span { font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-3); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 오시는 길 · 연락처 */
+.abt-contact { padding: 0; overflow: hidden; border-radius: var(--r); }
+.abt-contact-b { display: flex; flex-direction: column; gap: var(--sp-3); padding: 15px 14px 14px; }
+.abt-contact-info { min-width: 0; }
+.abt-addr { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.55; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.abt-addr b { font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; color: var(--ink-3); letter-spacing: 0; }
+.abt-addr span { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+.abt-transit { display: flex; align-items: flex-start; gap: 6px; margin-top: 7px; padding: 8px 10px; border-radius: var(--r-s); background: var(--surface-2); border: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); line-height: 1.45; word-break: keep-all; }
+.abt-transit .ic { width: 15px; height: 15px; color: var(--brand-ink); margin-top: 1px; flex: none; }
+.abt-contact-acts { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.abt-crow { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 11px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); min-width: 0; }
+.abt-crow:hover { border-color: var(--brand-line); background: var(--brand-soft); }
+.abt-crow-ic { width: 32px; height: 32px; flex: none; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--surface); border: 1px solid var(--line); }
+.abt-crow-ic .ic { width: 16px; height: 16px; }
+.abt-crow-b { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.abt-crow-b small { font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
+.abt-crow-b b { font-family: var(--mono); font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.abt-crow > .ic { color: var(--ink-4); }
+.abt-site-btn { width: 100%; min-height: 46px; font-weight: 700; }
+.abt-site-btn .ic { width: 15px; height: 15px; }
+.abt-foot-note { display: flex; align-items: flex-start; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--surface-2); font-size: 10.5px; line-height: 1.5; color: var(--ink-3); word-break: keep-all; }
+.abt-foot-note .ic { width: 14px; height: 14px; margin-top: 1px; flex: none; color: var(--ink-4); }
+
+@media (min-width: 700px) {
+  .abt-page { gap: var(--sp-4); }
+  .abt-hero { padding: 26px 26px 24px; gap: 12px; }
+  .abt-hero-title { font-size: 38px; }
+  .abt-hero-lead { font-size: 16px; max-width: 42ch; }
+  .abt-hero-sub { font-size: var(--fs-sm); }
+  .abt-hero-mark { right: -8px; top: -32px; width: 236px; height: 236px; }
+  .abt-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+  .abt-kpi { padding: 15px 15px 14px; }
+  .abt-kpi-v { font-size: 30px; }
+  .abt-sec-title { font-size: 20px; }
+  .abt-biz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+  .abt-biz { padding: 17px 16px 15px; }
+  .abt-biz.wide { grid-column: 1 / -1; }
+  .abt-edu-head { padding: 18px 20px 15px; }
+  .abt-edu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .abt-edu-row { padding: 13px 20px; }
+  .abt-edu-row:nth-child(odd) { border-right: 1px solid var(--line); }
+  .abt-edu-row.wide { grid-column: 1 / -1; border-right: 0; }
+  .abt-contact-b { flex-direction: row; align-items: stretch; gap: 20px; padding: 18px 20px 16px; }
+  .abt-contact-info { flex: 1.15; }
+  .abt-contact-acts { flex: 1; }
+  .abt-foot-note { padding: 11px 20px 13px; }
+}
+@media (max-width: 359px) {
+  .abt-hero-title { font-size: 26px; }
+  .abt-kpi-v { font-size: 22px; }
+  .abt-tag { white-space: normal; }
+}
 </style>
 </head>

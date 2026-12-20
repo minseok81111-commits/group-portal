@@ -665,8 +665,9 @@ function render() {
   }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
-  // 조직도(#/about/org)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
+  // 회사 소개(#/about) · 조직도(#/about/org)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
   else if (first === "about" && segs[1] === "org") view.innerHTML = pageOrg();
+  else if (first === "about" && !segs[1]) view.innerHTML = pageCompanyAbout();
   // 시안·데모 성격 메뉴(근무/출입/안전자료/보고서/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
@@ -758,6 +759,7 @@ function renderCrumb(segs) {
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about" && segs[1] === "org") parts.push({ t: "조직도" });
+  else if (first === "about" && !segs[1]) parts.push({ t: "HS2 사업팀 소개" });
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else {
     const kd = KIND[first];

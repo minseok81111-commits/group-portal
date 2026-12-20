@@ -1000,7 +1000,7 @@ function menuGroups() {
       { to: "#/reports", t: "보고서 · 통계", soon: true }
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
-      { to: "#/about", t: "HS2 사업팀 소개", soon: true },
+      { to: "#/about", t: "HS2 사업팀 소개" },
       { to: "#/about/org", t: "조직도" },
       { to: "#/me", t: "내 계정 · 설정" },
       ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
@@ -1690,8 +1690,9 @@ function pageGates() {
   </div>`;
 }
 /* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
-// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서·소개)는
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서)는
 // 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
+// 회사 소개(#/about)는 정식 오픈했고, 조직도(#/about/org)도 실제 동작 화면이다.
 const SOON_ROUTES = ["shift", "gates", "access", "safety", "reports", "about"];
 function soonInfo(segs) {
   const first = (segs && segs[0]) || "";
@@ -1707,7 +1708,8 @@ function soonInfo(segs) {
   if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
   if (first === "reports") return { key: "reports", label: "보고서 · 통계", group: "안전 · 교육 자료" };
   if (first === "about") {
-    if (second === "org") return null;   // 조직도는 실제 동작 화면(준비중 아님)
+    if (second === "org") return null;       // 조직도는 실제 동작 화면(준비중 아님)
+    if (!second) return null;                 // 회사 소개(#/about) 정식 오픈
     if (second === "member") return { key: "about-member", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
     return { key: "about", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
   }
@@ -1726,6 +1728,114 @@ function pageSoon(segs) {
         <a class="btn ghost" href="#/menu" data-act="go" data-to="#/menu">${icon("list", "sm")}전체메뉴</a>
       </div>
     </div>
+  </div>`;
+}
+
+/* ---------- 회사 소개 (#/about) — 휴먼TSS 공식 홈페이지(humantss.com) 내용 기준 ----------
+   수치는 공식 홈페이지에 게시된 사실만 사용하고, 추측·과장 없이 짧게 정리한다. */
+const ABOUT_KPIS = [
+  { ic: "shieldc", v: "50", u: "년+", l: "보안 노하우", s: "한국안전시스템 · 에스원을 거쳐" },
+  { ic: "users", v: "2,500", u: "명", l: "임직원", s: "공정한 평가와 인사관리 체계" },
+  { ic: "building", v: "27", u: "개", l: "사업장", s: "수도권 · 충남 · 해외(베트남)" },
+  { ic: "chart", v: "1,800", u: "억+", l: "매출액", s: "지속적으로 성장" }
+];
+const ABOUT_BIZ = [
+  { ic: "scan", t: "출입인원 검색", d: "출입하는 모든 인원을 통제·검색해 물적·지적 자원의 외부 유출을 사전에 차단합니다.", tags: ["인원게이트", "금속 · X-ray", "안면인식", "스마트검색", "V2"] },
+  { ic: "shieldc", t: "고객자산 및 보안물품 검색", d: "반출·반입되는 모든 물품을 검수해 비인가 물품의 유입과 유출을 통제합니다.", tags: ["전산 반/출입", "VPS", "DPT"] },
+  { ic: "truck", t: "차량 및 적재물품 검색", d: "출입문을 통과하는 모든 차량과 적재물을 검색해 자산을 보호합니다.", tags: ["아마노 시스템", "볼라드", "반/출입 단말기"] },
+  { ic: "door", t: "방문객 출입서비스", d: "출입 1선에서 출입증 발급부터 위치 안내까지 방문객의 방문을 돕습니다.", tags: ["출입증 발급", "물품 봉인·보관", "위치안내"] },
+  { ic: "eye", t: "관제센터 운영 및 비상상황 대응", d: "CCTV와 감지시스템을 24시간 실시간으로 확인해 사업장을 관리합니다.", tags: ["24시간 CCTV", "적외선 · 광케이블 감지기"] },
+  { ic: "walk", t: "사내·외 구역 보안 입회", d: "출입관리 외에도 사업장 내·외부의 보안관리를 위한 입회를 지원합니다.", tags: ["사업장 내·외부", "보안 입회지원"] },
+  { ic: "sliders", t: "보안 컨설팅", d: "사업장 보안 현황을 분석하고 가이드라인과 적합한 보안 솔루션을 제시합니다.", tags: ["보안 현황 분석", "가이드라인", "보안 솔루션"] }
+];
+const ABOUT_EDU = [
+  { ic: "users", t: "신입 · 기존 사원 교육", d: "가치교육과 직무교육으로 현장 맞춤형 교육을 실시합니다." },
+  { ic: "scan", t: "보안장비 운용 · 판독", d: "M/D · S/G · X-Ray 운용과 판독, 감응기·감지기 실무" },
+  { ic: "chat", t: "인원검색 · 고객응대(CS)", d: "검색 방법과 응대 프로세스, 인사 · 용모복장 · 대화법" },
+  { ic: "hardhat", t: "산업안전 · 위험성평가", d: "산업안전보건법, 위험성평가, 안전지킴이 교육" },
+  { ic: "star", t: "온라인 수강 · 자격증 상점제", d: "온라인 수강 지원 및 업무 관련 자격증 취득 상점 제도" }
+];
+function pageCompanyAbout() {
+  const kpiHtml = ABOUT_KPIS.map(k => `<div class="abt-kpi">
+      <span class="abt-kpi-ic" aria-hidden="true">${icon(k.ic, "sm")}</span>
+      <b class="abt-kpi-v">${esc(k.v)}<em>${esc(k.u)}</em></b>
+      <span class="abt-kpi-l">${esc(k.l)}</span>
+      <span class="abt-kpi-s">${esc(k.s)}</span>
+    </div>`).join("");
+  const bizHtml = ABOUT_BIZ.map((b, i) => `<article class="card abt-biz${i === ABOUT_BIZ.length - 1 ? " wide" : ""}">
+      <div class="abt-biz-top">
+        <span class="abt-biz-ic" aria-hidden="true">${icon(b.ic, "sm")}</span>
+        <span class="abt-biz-no" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
+      </div>
+      <h4 class="abt-biz-t">${esc(b.t)}</h4>
+      <p class="abt-biz-d">${esc(b.d)}</p>
+      <div class="abt-tags">${b.tags.map(t => `<span class="abt-tag">${esc(t)}</span>`).join("")}</div>
+    </article>`).join("");
+  const eduHtml = ABOUT_EDU.map((e, i) => `<div class="abt-edu-row${i === ABOUT_EDU.length - 1 ? " wide" : ""}">
+      <span class="abt-edu-ic" aria-hidden="true">${icon(e.ic, "sm")}</span>
+      <div class="abt-edu-b"><b>${esc(e.t)}</b><span>${esc(e.d)}</span></div>
+    </div>`).join("");
+  return `<div class="page abt-page">
+    <section class="abt-hero" aria-labelledby="abtHeroTitle">
+      <svg class="ic abt-hero-mark" aria-hidden="true"><use href="#i-shieldc"/></svg>
+      <div class="abt-hero-top">
+        <span class="abt-kicker">${icon("shieldc", "sm")}HUMAN TSS · 공식 회사 소개</span>
+        <span class="abt-hero-badge">HS2 사업팀</span>
+      </div>
+      <h2 class="abt-hero-title" id="abtHeroTitle">휴먼TSS</h2>
+      <p class="abt-hero-lead">1970년대 한국안전시스템과 에스원을 거쳐 50년 이상 축적한 노하우를 보유한 보안 서비스 전문 기업</p>
+      <p class="abt-hero-sub">삼성그룹 인원뿐 아니라 관계사·협력사 관련 업무 종사자 모두가 고객이라는 자부심으로 보안서비스를 제공합니다.</p>
+      <div class="abt-hero-actions">
+        <a class="abt-btn abt-btn-solid" href="https://humantss.com/" target="_blank" rel="noopener noreferrer">${icon("up-r", "sm")}공식 홈페이지</a>
+        <a class="abt-btn abt-btn-line" href="tel:031-299-0299">${icon("phone", "sm")}본사 031-299-0299</a>
+      </div>
+    </section>
+
+    <section class="abt-kpis" aria-label="휴먼TSS 핵심 지표">${kpiHtml}</section>
+
+    <section class="abt-sec" aria-labelledby="abtBizTitle">
+      <div class="abt-sec-head">
+        <div class="grow">
+          <div class="eyebrow">${icon("grid", "sm")}핵심 사업분야</div>
+          <h3 class="abt-sec-title" id="abtBizTitle">7대 핵심 사업분야</h3>
+        </div>
+        <span class="abt-sec-note">휴먼TSS 공식 홈페이지 기준</span>
+      </div>
+      <div class="abt-biz-grid">${bizHtml}</div>
+    </section>
+
+    <section class="card abt-edu" aria-labelledby="abtEduTitle">
+      <div class="abt-edu-head">
+        <div class="eyebrow">${icon("book", "sm")}교육 · 인재 육성</div>
+        <h3 class="abt-sec-title" id="abtEduTitle">교육·인재 육성 체계</h3>
+        <p class="abt-edu-quote">인재를 육성하고 사람이 성장하는 것이 곧 휴먼TSS가 성장하는 것입니다.</p>
+      </div>
+      <div class="abt-edu-grid">${eduHtml}</div>
+    </section>
+
+    <section class="card abt-contact" aria-labelledby="abtLocTitle">
+      <div class="abt-contact-b">
+        <div class="abt-contact-info">
+          <div class="eyebrow">${icon("pin", "sm")}오시는 길 · 연락처</div>
+          <h3 class="abt-sec-title" id="abtLocTitle">휴먼TSS 본사</h3>
+          <p class="abt-addr"><b>(우 16571)</b>경기도 수원시 권선구 권광로 141, 8층<span>서울보증보험 빌딩</span></p>
+          <p class="abt-transit">${icon("walk", "sm")}분당선 수원시청역 3번 출구 도보 3분</p>
+        </div>
+        <div class="abt-contact-acts">
+          <a class="abt-crow" href="tel:031-299-0299">
+            <span class="abt-crow-ic" aria-hidden="true">${icon("phone", "sm")}</span>
+            <span class="abt-crow-b"><small>대표전화</small><b>031-299-0299</b></span>
+            ${icon("chev", "sm")}
+          </a>
+          <div class="abt-crow">
+            <span class="abt-crow-ic" aria-hidden="true">${icon("print", "sm")}</span>
+            <span class="abt-crow-b"><small>팩스</small><b>031-299-0290</b></span>
+          </div>
+          <a class="btn solid abt-site-btn" href="https://humantss.com/" target="_blank" rel="noopener noreferrer">${icon("up-r", "sm")}공식 홈페이지 바로가기</a>
+        </div>
+      </div>
+      <div class="abt-foot-note">${icon("info", "sm")}본 내용은 휴먼TSS 공식 홈페이지(humantss.com)의 회사 소개를 기준으로 정리했습니다.</div>
+    </section>
   </div>`;
 }
 
@@ -3853,6 +3963,7 @@ function titleFor(segs) {
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about" && segs[1] === "org") return "조직도 · 휴먼TSS 시설·안전 포털";
+  if (first === "about" && !segs[1]) return "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털";
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;

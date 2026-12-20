@@ -3625,6 +3625,145 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .tbm-print-nosign { color: #555; font-size: 9pt; }
   .tbm-print-foot { margin-top: 10px; font-size: 8.5pt; color: #444; text-align: right; }
 }
+
+/* ============================================================
+   회사 소개 (#/about) — 휴먼TSS 공식 홈페이지(humantss.com) 기준
+   Hero(브랜드 그라데이션 · 은은한 문양) · KPI 4 · 7대 핵심 사업분야 · 교육 · 오시는 길
+   ============================================================ */
+.abt-page { min-width: 0; gap: var(--sp-3); overflow: hidden; }
+
+/* Hero — 깊은 브랜드 블루 그라데이션 + 격자·방패 문양 (라이트·다크 공통 흰 글씨) */
+.abt-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 18px 16px 16px; border-radius: var(--r-l); color: #fff;
+  background:
+    radial-gradient(120% 130% at 100% 0%, rgba(105,201,232,.34) 0%, rgba(105,201,232,0) 48%),
+    linear-gradient(140deg, #0A3566 0%, var(--brand-lo) 38%, var(--brand) 74%, var(--brand-hi) 100%);
+  border: 1px solid color-mix(in srgb, var(--brand-2) 38%, transparent);
+  box-shadow: 0 20px 42px -26px rgba(7,40,82,.8), var(--sh-2);
+}
+.abt-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.065) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(120% 95% at 84% 0%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(120% 95% at 84% 0%, #000 0%, transparent 72%);
+}
+.abt-hero-mark { position: absolute; z-index: -1; right: -22px; top: -28px; width: 176px; height: 176px; opacity: .13; color: #fff; pointer-events: none; stroke-width: 1.05; }
+.abt-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.abt-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .09em; color: #CFE7FF; text-transform: uppercase; }
+.abt-kicker .ic { width: 14px; height: 14px; }
+.abt-hero-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: var(--r-full); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: #EAF4FF; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); }
+.abt-hero-title { font-size: 30px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; color: #fff; text-shadow: 0 6px 24px rgba(0,0,0,.28); }
+.abt-hero-lead { font-size: var(--fs-md); font-weight: 600; line-height: 1.5; color: #fff; word-break: keep-all; max-width: 36ch; }
+.abt-hero-sub { font-size: var(--fs-xs); line-height: 1.6; color: rgba(226,240,255,.84); word-break: keep-all; max-width: 54ch; }
+.abt-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.abt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 15px; border-radius: var(--r-md); font-size: var(--fs-sm); font-weight: 700; letter-spacing: -.01em; transition: transform var(--dur) var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.abt-btn:active { transform: scale(.98); }
+.abt-btn .ic { width: 15px; height: 15px; }
+.abt-btn-solid { background: #fff; color: #0F5596; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 8px 20px -12px rgba(0,0,0,.5); }
+.abt-btn-solid:hover { background: #F2F8FF; }
+.abt-btn-line { background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.28); }
+.abt-btn-line:hover { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.4); }
+
+/* KPI 4칸 — 모바일 2×2 · 데스크톱 4열 */
+.abt-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.abt-kpi { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 12px 11px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--sh-1); overflow: hidden; }
+.abt-kpi::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--brand-hi), var(--brand-2)); opacity: .85; }
+.abt-kpi-ic { width: 30px; height: 30px; margin-bottom: 4px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); }
+.abt-kpi-ic .ic { width: 17px; height: 17px; }
+.abt-kpi-v { font-size: 26px; font-weight: 800; letter-spacing: -.04em; line-height: 1.12; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.abt-kpi-v em { font-style: normal; font-size: 14px; font-weight: 700; letter-spacing: -.02em; color: var(--brand-ink); margin-left: 1px; }
+.abt-kpi-l { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); letter-spacing: -.01em; }
+.abt-kpi-s { font-size: 10.5px; line-height: 1.4; color: var(--ink-3); word-break: keep-all; }
+
+/* 섹션 머리 */
+.abt-sec { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; margin-top: 4px; }
+.abt-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; padding: 2px 2px 0; }
+.abt-sec-head .grow { min-width: 0; }
+.abt-sec-title { font-size: 18px; font-weight: 800; letter-spacing: var(--ls-tight); color: var(--ink); line-height: var(--lh-tight); margin-top: 3px; }
+.abt-sec-note { font-size: 10.5px; color: var(--ink-4); font-weight: 600; padding-bottom: 2px; }
+
+/* 7대 핵심 사업분야 — 1열 → 데스크톱 2열 (마지막 카드는 전체 폭) */
+.abt-biz-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.abt-biz { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 14px 13px 13px; border-radius: var(--r); min-width: 0; overflow: hidden; }
+.abt-biz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.abt-biz-ic { width: 38px; height: 38px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--brand-ink); background: linear-gradient(160deg, var(--brand-soft) 0%, color-mix(in srgb, var(--brand-soft) 45%, var(--surface)) 100%); border: 1px solid var(--brand-line); }
+.abt-biz-ic .ic { width: 20px; height: 20px; stroke-width: 1.7; }
+.abt-biz-no { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--ink-4); opacity: .7; }
+.abt-biz-t { font-size: var(--fs-md); font-weight: 800; letter-spacing: var(--ls-snug); color: var(--ink); line-height: 1.3; word-break: keep-all; }
+.abt-biz-d { font-size: var(--fs-xs); line-height: 1.55; color: var(--ink-3); word-break: keep-all; overflow-wrap: anywhere; }
+.abt-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 1px; }
+.abt-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--r-full); font-size: 10.5px; font-weight: 600; letter-spacing: -.01em; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+
+/* 교육·인재 육성 */
+.abt-edu { padding: 0; overflow: hidden; border-radius: var(--r); }
+.abt-edu-head { padding: 15px 14px 13px; border-bottom: 1px solid var(--line); background: linear-gradient(160deg, color-mix(in srgb, var(--brand-soft) 60%, var(--surface)) 0%, var(--surface) 70%); }
+.abt-edu-quote { margin-top: 7px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.55; color: var(--ink-2); word-break: keep-all; }
+.abt-edu-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.abt-edu-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+.abt-edu-row:last-child { border-bottom: 0; }
+.abt-edu-ic { width: 32px; height: 32px; flex: none; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); }
+.abt-edu-ic .ic { width: 17px; height: 17px; }
+.abt-edu-b { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.abt-edu-b b { font-size: var(--fs-sm); font-weight: 700; letter-spacing: var(--ls-snug); color: var(--ink); line-height: 1.4; word-break: keep-all; }
+.abt-edu-b span { font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-3); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 오시는 길 · 연락처 */
+.abt-contact { padding: 0; overflow: hidden; border-radius: var(--r); }
+.abt-contact-b { display: flex; flex-direction: column; gap: var(--sp-3); padding: 15px 14px 14px; }
+.abt-contact-info { min-width: 0; }
+.abt-addr { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.55; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.abt-addr b { font-family: var(--mono); font-size: var(--fs-2xs); font-weight: 700; color: var(--ink-3); letter-spacing: 0; }
+.abt-addr span { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+.abt-transit { display: flex; align-items: flex-start; gap: 6px; margin-top: 7px; padding: 8px 10px; border-radius: var(--r-s); background: var(--surface-2); border: 1px solid var(--line); font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); line-height: 1.45; word-break: keep-all; }
+.abt-transit .ic { width: 15px; height: 15px; color: var(--brand-ink); margin-top: 1px; flex: none; }
+.abt-contact-acts { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.abt-crow { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 11px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); min-width: 0; }
+.abt-crow:hover { border-color: var(--brand-line); background: var(--brand-soft); }
+.abt-crow-ic { width: 32px; height: 32px; flex: none; border-radius: var(--r-s); display: grid; place-items: center; color: var(--brand-ink); background: var(--surface); border: 1px solid var(--line); }
+.abt-crow-ic .ic { width: 16px; height: 16px; }
+.abt-crow-b { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.abt-crow-b small { font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
+.abt-crow-b b { font-family: var(--mono); font-size: var(--fs-md); font-weight: 700; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.abt-crow > .ic { color: var(--ink-4); }
+.abt-site-btn { width: 100%; min-height: 46px; font-weight: 700; }
+.abt-site-btn .ic { width: 15px; height: 15px; }
+.abt-foot-note { display: flex; align-items: flex-start; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); background: var(--surface-2); font-size: 10.5px; line-height: 1.5; color: var(--ink-3); word-break: keep-all; }
+.abt-foot-note .ic { width: 14px; height: 14px; margin-top: 1px; flex: none; color: var(--ink-4); }
+
+@media (min-width: 700px) {
+  .abt-page { gap: var(--sp-4); }
+  .abt-hero { padding: 26px 26px 24px; gap: 12px; }
+  .abt-hero-title { font-size: 38px; }
+  .abt-hero-lead { font-size: 16px; max-width: 42ch; }
+  .abt-hero-sub { font-size: var(--fs-sm); }
+  .abt-hero-mark { right: -8px; top: -32px; width: 236px; height: 236px; }
+  .abt-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+  .abt-kpi { padding: 15px 15px 14px; }
+  .abt-kpi-v { font-size: 30px; }
+  .abt-sec-title { font-size: 20px; }
+  .abt-biz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+  .abt-biz { padding: 17px 16px 15px; }
+  .abt-biz.wide { grid-column: 1 / -1; }
+  .abt-edu-head { padding: 18px 20px 15px; }
+  .abt-edu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .abt-edu-row { padding: 13px 20px; }
+  .abt-edu-row:nth-child(odd) { border-right: 1px solid var(--line); }
+  .abt-edu-row.wide { grid-column: 1 / -1; border-right: 0; }
+  .abt-contact-b { flex-direction: row; align-items: stretch; gap: 20px; padding: 18px 20px 16px; }
+  .abt-contact-info { flex: 1.15; }
+  .abt-contact-acts { flex: 1; }
+  .abt-foot-note { padding: 11px 20px 13px; }
+}
+@media (max-width: 359px) {
+  .abt-hero-title { font-size: 26px; }
+  .abt-kpi-v { font-size: 22px; }
+  .abt-tag { white-space: normal; }
+}
 </style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -4626,8 +4765,9 @@ function render() {
   }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
-  // 조직도(#/about/org)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
+  // 회사 소개(#/about) · 조직도(#/about/org)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
   else if (first === "about" && segs[1] === "org") view.innerHTML = pageOrg();
+  else if (first === "about" && !segs[1]) view.innerHTML = pageCompanyAbout();
   // 시안·데모 성격 메뉴(근무/출입/안전자료/보고서/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
@@ -4719,6 +4859,7 @@ function renderCrumb(segs) {
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about" && segs[1] === "org") parts.push({ t: "조직도" });
+  else if (first === "about" && !segs[1]) parts.push({ t: "HS2 사업팀 소개" });
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else {
     const kd = KIND[first];
@@ -7076,7 +7217,7 @@ function menuGroups() {
       { to: "#/reports", t: "보고서 · 통계", soon: true }
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
-      { to: "#/about", t: "HS2 사업팀 소개", soon: true },
+      { to: "#/about", t: "HS2 사업팀 소개" },
       { to: "#/about/org", t: "조직도" },
       { to: "#/me", t: "내 계정 · 설정" },
       ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
@@ -7766,8 +7907,9 @@ function pageGates() {
   </div>`;
 }
 /* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
-// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서·소개)는
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실·보고서)는
 // 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
+// 회사 소개(#/about)는 정식 오픈했고, 조직도(#/about/org)도 실제 동작 화면이다.
 const SOON_ROUTES = ["shift", "gates", "access", "safety", "reports", "about"];
 function soonInfo(segs) {
   const first = (segs && segs[0]) || "";
@@ -7783,7 +7925,8 @@ function soonInfo(segs) {
   if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
   if (first === "reports") return { key: "reports", label: "보고서 · 통계", group: "안전 · 교육 자료" };
   if (first === "about") {
-    if (second === "org") return null;   // 조직도는 실제 동작 화면(준비중 아님)
+    if (second === "org") return null;       // 조직도는 실제 동작 화면(준비중 아님)
+    if (!second) return null;                 // 회사 소개(#/about) 정식 오픈
     if (second === "member") return { key: "about-member", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
     return { key: "about", label: "HS2 사업팀 소개", group: "사업팀 · 계정 관리" };
   }
@@ -7802,6 +7945,114 @@ function pageSoon(segs) {
         <a class="btn ghost" href="#/menu" data-act="go" data-to="#/menu">${icon("list", "sm")}전체메뉴</a>
       </div>
     </div>
+  </div>`;
+}
+
+/* ---------- 회사 소개 (#/about) — 휴먼TSS 공식 홈페이지(humantss.com) 내용 기준 ----------
+   수치는 공식 홈페이지에 게시된 사실만 사용하고, 추측·과장 없이 짧게 정리한다. */
+const ABOUT_KPIS = [
+  { ic: "shieldc", v: "50", u: "년+", l: "보안 노하우", s: "한국안전시스템 · 에스원을 거쳐" },
+  { ic: "users", v: "2,500", u: "명", l: "임직원", s: "공정한 평가와 인사관리 체계" },
+  { ic: "building", v: "27", u: "개", l: "사업장", s: "수도권 · 충남 · 해외(베트남)" },
+  { ic: "chart", v: "1,800", u: "억+", l: "매출액", s: "지속적으로 성장" }
+];
+const ABOUT_BIZ = [
+  { ic: "scan", t: "출입인원 검색", d: "출입하는 모든 인원을 통제·검색해 물적·지적 자원의 외부 유출을 사전에 차단합니다.", tags: ["인원게이트", "금속 · X-ray", "안면인식", "스마트검색", "V2"] },
+  { ic: "shieldc", t: "고객자산 및 보안물품 검색", d: "반출·반입되는 모든 물품을 검수해 비인가 물품의 유입과 유출을 통제합니다.", tags: ["전산 반/출입", "VPS", "DPT"] },
+  { ic: "truck", t: "차량 및 적재물품 검색", d: "출입문을 통과하는 모든 차량과 적재물을 검색해 자산을 보호합니다.", tags: ["아마노 시스템", "볼라드", "반/출입 단말기"] },
+  { ic: "door", t: "방문객 출입서비스", d: "출입 1선에서 출입증 발급부터 위치 안내까지 방문객의 방문을 돕습니다.", tags: ["출입증 발급", "물품 봉인·보관", "위치안내"] },
+  { ic: "eye", t: "관제센터 운영 및 비상상황 대응", d: "CCTV와 감지시스템을 24시간 실시간으로 확인해 사업장을 관리합니다.", tags: ["24시간 CCTV", "적외선 · 광케이블 감지기"] },
+  { ic: "walk", t: "사내·외 구역 보안 입회", d: "출입관리 외에도 사업장 내·외부의 보안관리를 위한 입회를 지원합니다.", tags: ["사업장 내·외부", "보안 입회지원"] },
+  { ic: "sliders", t: "보안 컨설팅", d: "사업장 보안 현황을 분석하고 가이드라인과 적합한 보안 솔루션을 제시합니다.", tags: ["보안 현황 분석", "가이드라인", "보안 솔루션"] }
+];
+const ABOUT_EDU = [
+  { ic: "users", t: "신입 · 기존 사원 교육", d: "가치교육과 직무교육으로 현장 맞춤형 교육을 실시합니다." },
+  { ic: "scan", t: "보안장비 운용 · 판독", d: "M/D · S/G · X-Ray 운용과 판독, 감응기·감지기 실무" },
+  { ic: "chat", t: "인원검색 · 고객응대(CS)", d: "검색 방법과 응대 프로세스, 인사 · 용모복장 · 대화법" },
+  { ic: "hardhat", t: "산업안전 · 위험성평가", d: "산업안전보건법, 위험성평가, 안전지킴이 교육" },
+  { ic: "star", t: "온라인 수강 · 자격증 상점제", d: "온라인 수강 지원 및 업무 관련 자격증 취득 상점 제도" }
+];
+function pageCompanyAbout() {
+  const kpiHtml = ABOUT_KPIS.map(k => `<div class="abt-kpi">
+      <span class="abt-kpi-ic" aria-hidden="true">${icon(k.ic, "sm")}</span>
+      <b class="abt-kpi-v">${esc(k.v)}<em>${esc(k.u)}</em></b>
+      <span class="abt-kpi-l">${esc(k.l)}</span>
+      <span class="abt-kpi-s">${esc(k.s)}</span>
+    </div>`).join("");
+  const bizHtml = ABOUT_BIZ.map((b, i) => `<article class="card abt-biz${i === ABOUT_BIZ.length - 1 ? " wide" : ""}">
+      <div class="abt-biz-top">
+        <span class="abt-biz-ic" aria-hidden="true">${icon(b.ic, "sm")}</span>
+        <span class="abt-biz-no" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
+      </div>
+      <h4 class="abt-biz-t">${esc(b.t)}</h4>
+      <p class="abt-biz-d">${esc(b.d)}</p>
+      <div class="abt-tags">${b.tags.map(t => `<span class="abt-tag">${esc(t)}</span>`).join("")}</div>
+    </article>`).join("");
+  const eduHtml = ABOUT_EDU.map((e, i) => `<div class="abt-edu-row${i === ABOUT_EDU.length - 1 ? " wide" : ""}">
+      <span class="abt-edu-ic" aria-hidden="true">${icon(e.ic, "sm")}</span>
+      <div class="abt-edu-b"><b>${esc(e.t)}</b><span>${esc(e.d)}</span></div>
+    </div>`).join("");
+  return `<div class="page abt-page">
+    <section class="abt-hero" aria-labelledby="abtHeroTitle">
+      <svg class="ic abt-hero-mark" aria-hidden="true"><use href="#i-shieldc"/></svg>
+      <div class="abt-hero-top">
+        <span class="abt-kicker">${icon("shieldc", "sm")}HUMAN TSS · 공식 회사 소개</span>
+        <span class="abt-hero-badge">HS2 사업팀</span>
+      </div>
+      <h2 class="abt-hero-title" id="abtHeroTitle">휴먼TSS</h2>
+      <p class="abt-hero-lead">1970년대 한국안전시스템과 에스원을 거쳐 50년 이상 축적한 노하우를 보유한 보안 서비스 전문 기업</p>
+      <p class="abt-hero-sub">삼성그룹 인원뿐 아니라 관계사·협력사 관련 업무 종사자 모두가 고객이라는 자부심으로 보안서비스를 제공합니다.</p>
+      <div class="abt-hero-actions">
+        <a class="abt-btn abt-btn-solid" href="https://humantss.com/" target="_blank" rel="noopener noreferrer">${icon("up-r", "sm")}공식 홈페이지</a>
+        <a class="abt-btn abt-btn-line" href="tel:031-299-0299">${icon("phone", "sm")}본사 031-299-0299</a>
+      </div>
+    </section>
+
+    <section class="abt-kpis" aria-label="휴먼TSS 핵심 지표">${kpiHtml}</section>
+
+    <section class="abt-sec" aria-labelledby="abtBizTitle">
+      <div class="abt-sec-head">
+        <div class="grow">
+          <div class="eyebrow">${icon("grid", "sm")}핵심 사업분야</div>
+          <h3 class="abt-sec-title" id="abtBizTitle">7대 핵심 사업분야</h3>
+        </div>
+        <span class="abt-sec-note">휴먼TSS 공식 홈페이지 기준</span>
+      </div>
+      <div class="abt-biz-grid">${bizHtml}</div>
+    </section>
+
+    <section class="card abt-edu" aria-labelledby="abtEduTitle">
+      <div class="abt-edu-head">
+        <div class="eyebrow">${icon("book", "sm")}교육 · 인재 육성</div>
+        <h3 class="abt-sec-title" id="abtEduTitle">교육·인재 육성 체계</h3>
+        <p class="abt-edu-quote">인재를 육성하고 사람이 성장하는 것이 곧 휴먼TSS가 성장하는 것입니다.</p>
+      </div>
+      <div class="abt-edu-grid">${eduHtml}</div>
+    </section>
+
+    <section class="card abt-contact" aria-labelledby="abtLocTitle">
+      <div class="abt-contact-b">
+        <div class="abt-contact-info">
+          <div class="eyebrow">${icon("pin", "sm")}오시는 길 · 연락처</div>
+          <h3 class="abt-sec-title" id="abtLocTitle">휴먼TSS 본사</h3>
+          <p class="abt-addr"><b>(우 16571)</b>경기도 수원시 권선구 권광로 141, 8층<span>서울보증보험 빌딩</span></p>
+          <p class="abt-transit">${icon("walk", "sm")}분당선 수원시청역 3번 출구 도보 3분</p>
+        </div>
+        <div class="abt-contact-acts">
+          <a class="abt-crow" href="tel:031-299-0299">
+            <span class="abt-crow-ic" aria-hidden="true">${icon("phone", "sm")}</span>
+            <span class="abt-crow-b"><small>대표전화</small><b>031-299-0299</b></span>
+            ${icon("chev", "sm")}
+          </a>
+          <div class="abt-crow">
+            <span class="abt-crow-ic" aria-hidden="true">${icon("print", "sm")}</span>
+            <span class="abt-crow-b"><small>팩스</small><b>031-299-0290</b></span>
+          </div>
+          <a class="btn solid abt-site-btn" href="https://humantss.com/" target="_blank" rel="noopener noreferrer">${icon("up-r", "sm")}공식 홈페이지 바로가기</a>
+        </div>
+      </div>
+      <div class="abt-foot-note">${icon("info", "sm")}본 내용은 휴먼TSS 공식 홈페이지(humantss.com)의 회사 소개를 기준으로 정리했습니다.</div>
+    </section>
   </div>`;
 }
 
@@ -9929,6 +10180,7 @@ function titleFor(segs) {
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
   if (first === "about" && segs[1] === "org") return "조직도 · 휴먼TSS 시설·안전 포털";
+  if (first === "about" && !segs[1]) return "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털";
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;

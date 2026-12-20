@@ -146,9 +146,10 @@ const routes = [
 let fail = 0;
 let routeOk = 0;
 // 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
-// 조직도(#/about/org)는 준비중 8곳→7곳으로 줄고 실제 동작 화면이 되었다.
-const SOON_ROUTE = /^#\/(shift|gates|access|safety|reports|about)(\/|$|\?)/;
-const isSoonRoute = h => SOON_ROUTE.test(h) && !/^#\/about\/org(\/|\?|$)/.test(h);
+// 조직도(#/about/org)와 회사 소개(#/about)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳).
+// 미구현 하위 경로(#/about/member/... 등)는 기존처럼 안전하게 준비중 화면으로 받는다.
+const SOON_ROUTE = /^#\/(shift|gates|access|safety|reports)(\/|$|\?)|^#\/about(\/|\?)/;
+const isSoonRoute = h => SOON_ROUTE.test(h) && !/^#\/about(\?|$)|^#\/about\/org(\/|\?|$)/.test(h);
 for (const h of routes) {
   location.hash = h;
   try {
@@ -313,7 +314,7 @@ const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#
 check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
 const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "모바일 TBM", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
 check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "17/17");
-check("menu accordion marks demo menus 준비중 (7) · 조직도 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 7 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">준비중</span></a>'));
+check("menu accordion marks demo menus 준비중 (6) · 조직도·회사소개 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 6 && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>') && !menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">'));
 check("menu accordion TBM renamed 모바일 TBM (no TBM 일지)", menuHtml.includes(">모바일 TBM</span>") && !menuHtml.includes("TBM 일지") && menuHtml.includes('href="#/tbm"'));
 check("menu accordion real menus have no 준비중 badge", menuHtml.includes('href="#/live"><span class="acc-link-t">실시간 현장 톡</span></a>') && menuHtml.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>') && menuHtml.includes('href="#/me"><span class="acc-link-t">내 계정 · 설정</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
@@ -544,8 +545,8 @@ location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
 
-// ===== 시안·데모 메뉴 → 준비중 전환 (조직도 제외 7개) =====
-for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports", "#/about"]) {
+// ===== 시안·데모 메뉴 → 준비중 전환 (조직도·회사소개 제외 6개) =====
+for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety", "#/reports"]) {
   location.hash = h; sandbox.render();
   const out = view.innerHTML;
   check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
@@ -554,6 +555,22 @@ location.hash = "#/shift/table"; sandbox.render();
 check("soon screen names the menu + title/crumb", view.innerHTML.includes("주간 근무표") && sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("준비 중") && vm.runInContext('titleFor(["shift","table"])', sandbox).includes("주간 근무표"));
 location.hash = "#/about/org"; sandbox.render();
 check("조직도(#/about/org) is not soon screen", !view.innerHTML.includes("soon-card") && !view.innerHTML.includes("준비 중입니다") && sandbox.document.title.includes("조직도") && !sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("조직도") && vm.runInContext('soonInfo(["about","org"])', sandbox) === null);
+
+// ===== 회사 소개 (#/about) 정식 오픈 — 휴먼TSS 공식 홈페이지(humantss.com) 기준 =====
+location.hash = "#/about"; sandbox.render();
+const aboutHtml = view.innerHTML;
+check("#/about is not soon screen (정식 오픈)", !aboutHtml.includes("soon-card") && !aboutHtml.includes("준비 중입니다") && aboutHtml.includes("abt-hero") && vm.runInContext('soonInfo(["about"])', sandbox) === null);
+check("about page title/crumb", sandbox.document.title === "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("HS2 사업팀 소개") && vm.runInContext('titleFor(["about"])', sandbox) === "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털");
+check("about hero: company intro + customer philosophy", aboutHtml.includes('id="abtHeroTitle"') && aboutHtml.includes("휴먼TSS") && aboutHtml.includes("한국안전시스템") && aboutHtml.includes("에스원") && aboutHtml.includes("50년 이상") && aboutHtml.includes("관계사·협력사") && aboutHtml.includes("모두가 고객"));
+check("about KPI 4: 50년+ · 2,500명 · 27개 · 1,800억+", (aboutHtml.match(/class="abt-kpi"/g) || []).length === 4 && ["50<em>년+</em>", "2,500<em>명</em>", "27<em>개</em>", "1,800<em>억+</em>", "보안 노하우", "임직원", "사업장", "매출액", "해외(베트남)"].every(t => aboutHtml.includes(t)));
+check("about official homepage link (new tab, noopener)", aboutHtml.includes('href="https://humantss.com/" target="_blank" rel="noopener noreferrer"'));
+check("about 7 business areas: cards + titles + tags", (aboutHtml.match(/class="card abt-biz/g) || []).length === 7 && ["7대 핵심 사업분야", "출입인원 검색", "고객자산 및 보안물품 검색", "차량 및 적재물품 검색", "방문객 출입서비스", "관제센터 운영 및 비상상황 대응", "사내·외 구역 보안 입회", "보안 컨설팅", "인원게이트", "금속 · X-ray", "안면인식", "스마트검색", "V2", "전산 반/출입", "VPS", "DPT", "아마노 시스템", "볼라드", "반/출입 단말기", "출입증 발급", "물품 봉인·보관", "위치안내", "24시간 CCTV", "적외선 · 광케이블 감지기", "사업장 내·외부", "보안 입회지원", "보안 현황 분석", "가이드라인", "보안 솔루션"].every(t => aboutHtml.includes(t)));
+check("about education: training system items", ["교육·인재 육성 체계", "신입 · 기존 사원 교육", "보안장비 운용 · 판독", "M/D · S/G · X-Ray", "인원검색 · 고객응대(CS)", "산업안전 · 위험성평가", "위험성평가", "온라인 수강", "자격증 취득 상점"].every(t => aboutHtml.includes(t)) && (aboutHtml.match(/class="abt-edu-row/g) || []).length === 5);
+check("about contact: address · transit · tel/fax · site button", aboutHtml.includes("(우 16571)") && aboutHtml.includes("경기도 수원시 권선구 권광로 141, 8층") && aboutHtml.includes("서울보증보험 빌딩") && aboutHtml.includes("수원시청역 3번 출구") && aboutHtml.includes('href="tel:031-299-0299"') && aboutHtml.includes("031-299-0299") && aboutHtml.includes("031-299-0290") && aboutHtml.includes("공식 홈페이지 바로가기") && aboutHtml.includes('rel="noopener noreferrer"'));
+check("about page functions exist", vm.runInContext('typeof pageCompanyAbout === "function" && typeof ABOUT_KPIS === "object" && ABOUT_KPIS.length === 4 && ABOUT_BIZ.length === 7 && ABOUT_EDU.length === 5', sandbox));
+location.hash = "#/about/member/m1"; sandbox.render();
+check("#/about/member/... stays safe soon screen", view.innerHTML.includes("soon-card") && view.innerHTML.includes("준비 중입니다") && sandbox.document.title.includes("준비 중") && vm.runInContext('JSON.stringify(soonInfo(["about","member","m1"]))', sandbox).includes("about-member"));
+location.hash = "#/about"; sandbox.render();
 for (const h of ["#/", "#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#/tbm", "#/me", "#/admin/overview", "#/admin/users"]) {
   location.hash = h; sandbox.render();
   check("real route kept " + h, !view.innerHTML.includes("soon-card"));
