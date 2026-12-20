@@ -135,7 +135,7 @@ const routes = [
   "#/notice/p/n01", "#/notice/p/n02", "#/notice/p/n14",
   "#/shift", "#/shift/list", "#/shift/p/s01", "#/shift/table",
   "#/access", "#/access/list?cat=순찰", "#/access/p/a01", "#/access/p/a10",
-  "#/safety", "#/safety/list", "#/safety/p/f01",
+  "#/safety", "#/safety/list", "#/safety/p/f01", "#/safety/p/f18",
   "#/reports", "#/reports/list", "#/reports/p/r01", "#/reports/p/r08",
   "#/about", "#/about/member/m1", "#/about/member/m8", "#/about/org",
   "#/write?kind=notice", "#/write?edit=n01",
@@ -631,7 +631,7 @@ const sfCatLabels = ["전체", "보안장비·검색", "SOP·매뉴얼", "비상
 check("safety category filter chips (5) with 전체 selected", (sfShell.match(/data-act="safetyCat"/g) || []).length === 5 && sfCatLabels.every(t => sfShell.includes(">" + t + ' <span class="n">')) && sfShell.includes('class="chip on" data-act="safetyCat" data-cat="" aria-pressed="true"') && sfShell.includes('data-act="safetyCat" data-cat="보안장비·검색"') && sfShell.includes('data-act="safetyCat" data-cat="SOP·매뉴얼"') && sfShell.includes('data-act="safetyCat" data-cat="비상·안전수칙"') && sfShell.includes('data-act="safetyCat" data-cat="교육·체크리스트"'));
 const sfData = JSON.parse(vm.runInContext('JSON.stringify((function(){ const s = POSTS.filter(p => p.kind === "safety"); const cats = {}; s.forEach(p => cats[p.cat] = (cats[p.cat]||0)+1); return { total: s.length, cats: cats, ids: s.map(p=>p.id).sort(), pinned: s.filter(p=>p.pinned).map(p=>p.id).sort(), legacy: s.filter(p=>["매뉴얼","서식","교육","법령"].includes(p.cat)).length, withFiles: s.filter(p=>(p.files||[]).length>0).map(p=>p.id).sort() }; })())', sandbox));
 const sfCatsExpected = ["보안장비·검색", "SOP·매뉴얼", "비상·안전수칙", "교육·체크리스트"].sort().join("|");
-check("safety seed: 실무 4분류로 정리 + 기본 자료 f13~f17 + 필독 핀 + 실제 첨부", sfData.total >= 17 && Object.keys(sfData.cats).sort().join("|") === sfCatsExpected && Object.values(sfData.cats).every(n => n >= 1) && ["f13", "f14", "f15", "f16", "f17"].every(id => sfData.ids.includes(id)) && sfData.legacy === 0 && sfData.pinned.includes("f13") && sfData.pinned.includes("f01") && sfData.withFiles.includes("f13") && sfData.withFiles.includes("f16"), JSON.stringify(sfData));
+check("safety seed: 실무 4분류로 정리 + 기본 자료 f13~f17 + KOSHA f18~f20 + 필독 핀 + 실제 첨부", sfData.total >= 20 && Object.keys(sfData.cats).sort().join("|") === sfCatsExpected && Object.values(sfData.cats).every(n => n >= 1) && ["f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20"].every(id => sfData.ids.includes(id)) && sfData.legacy === 0 && sfData.pinned.includes("f13") && sfData.pinned.includes("f01") && sfData.withFiles.includes("f13") && sfData.withFiles.includes("f16"), JSON.stringify(sfData));
 const sfCards = (sfShell.match(/class="card hoverable sf-card/g) || []).length;
 check("safety cards = all safety posts, pinned first with 필독 badge", sfCards === sfData.total && sfShell.includes("sf-card is-pin") && sfShell.includes('class="sf-pin"') && sfShell.includes(">필독</span>") && sfShell.indexOf("M/D · S/G · X-Ray 보안장비 기본 점검") < sfShell.indexOf("야간 순찰 표준 절차서") && sfShell.includes("박세윤") && sfShell.includes("2026.12.20") && sfShell.includes("출근 직후와 교대 인계 때 3분 안에") && sfShell.includes("첨부 2개") && sfShell.includes("첨부 1개") && sfShell.includes("첨부 0개"), sfCards + "/" + sfData.total);
 check("safety cards have category badge + author + date + file count + views", (sfShell.match(/class="sf-cat t-/g) || []).length === sfData.total && sfShell.includes('class="sf-cat t-brand"') && sfShell.includes('class="sf-cat t-cyan"') && sfShell.includes('class="sf-cat t-warn"') && sfShell.includes('class="sf-cat t-ok"') && sfShell.includes('class="sf-foot"') && sfShell.includes("sf-files is-has") && sfShell.includes('class="sf-views"'));
@@ -643,7 +643,7 @@ check("safety category filter → only that category cards", (sfFiltered.match(/
 // 실시간 키워드 검색
 vm.runInContext('SAFETY.cat = ""; SAFETY.q = "한랭질환"; paintSafetyList();', sandbox);
 const sfSearch = sandbox.document.querySelector("#safetyList").innerHTML;
-check("safety realtime keyword search (한랭질환)", sfSearch.includes("비상상황 대응 및 한랭질환 예방 수칙") && !sfSearch.includes("X-Ray 화상 판독 기본") && sandbox.document.querySelector("#safetyCount").innerHTML.includes("'한랭질환' 검색"));
+check("safety realtime keyword search (한랭질환 — f15·f19 2건)", sfSearch.includes("비상상황 대응 및 한랭질환 예방 수칙") && sfSearch.includes("[KOSHA] 겨울철 한파·한랭질환 예방 가이드") && !sfSearch.includes("X-Ray 화상 판독 기본") && sandbox.document.querySelector("#safetyCount").innerHTML.includes("'한랭질환' 검색") && sandbox.document.querySelector("#safetyCount").innerHTML.includes("총 <b>2</b>건 / 전체 " + sfData.total + "건"));
 vm.runInContext('SAFETY.q = "X-Ray"; SAFETY.cat = "보안장비·검색"; paintSafetyList();', sandbox);
 const sfBoth = sandbox.document.querySelector("#safetyList").innerHTML;
 check("safety search + category combined (X-Ray · 보안장비·검색)", sfBoth.includes("M/D · S/G · X-Ray 보안장비 기본 점검") && sfBoth.includes("X-Ray 화상 판독 기본") && !sfBoth.includes("TBM · 위험성평가 체크리스트") && !sfBoth.includes('data-cat="비상·안전수칙"'));
@@ -666,6 +666,31 @@ const sfPhoto = vm.runInContext(`(function(){
   try { return pageDetail("safety", "fphoto"); } finally { POSTS.pop(); }
 })()`, sandbox);
 check("safety detail: 사진 미리보기 + 파일 다운로드 버튼", sfPhoto.includes('<img src="/api/attachments/9101/view"') && sfPhoto.includes('data-act="file" data-n="점검표.pdf"') && sfPhoto.includes('data-real="1"') && (sfPhoto.match(/data-act="file"/g) || []).length === 2);
+// v28 KOSHA 공식 자료 3건 — 분류·제목·작성자(m3 박세윤)·게시일(2026-12-20)·본문 내 공식 출처 URL 링크
+const sfKosha = JSON.parse(vm.runInContext(`JSON.stringify((function(){
+  const out = {};
+  for (const id of ["f18","f19","f20"]) {
+    const p = POSTS.find(x => x.id === id) || {};
+    const html = pageDetail("safety", id);
+    const prose = (html.match(/<div class="prose">[\\s\\S]*?<\\/div>/) || [""])[0];
+    out[id] = {
+      cat: p.cat || "", title: p.title || "", author: p.author || "", date: p.date || "", summary: p.summary || "",
+      anchors: (prose.match(/<a class="prose-link" href="https?:[^"]+" target="_blank" rel="noopener noreferrer">https?:[^<]+<\\/a>/g) || []).length,
+      rawKosha: prose.includes("https://www.kosha.or.kr") || prose.includes("https://oshri.kosha.or.kr"),
+      sourceHeading: html.includes("공식 출처")
+    };
+  }
+  const m = mem("m3") || {};
+  return { out: out, m3: m.name || "", inline: {
+    amp: inline("https://www.kosha.or.kr/x?a=1&b=2"),
+    xss: inline("<script>alert(1)<\\/script> javascript:alert(1)"),
+    bold: inline("**https://a.example/path**"),
+    trail: inline("자료: https://a.example/x. 다음")
+  } };
+})())`, sandbox));
+check("safety KOSHA v28: f18~f20 분류·제목·작성자 m3(박세윤)·게시일 2026-12-20", sfKosha.out.f18.cat === "SOP·매뉴얼" && sfKosha.out.f18.title === "[KOSHA] 업무직 직종별 안전작업 절차 — 경비원 편" && sfKosha.out.f19.cat === "비상·안전수칙" && sfKosha.out.f19.title === "[KOSHA] 겨울철 한파·한랭질환 예방 가이드 & 자율점검표" && sfKosha.out.f20.cat === "교육·체크리스트" && sfKosha.out.f20.title === "[KOSHA] 안전보건 실무길잡이 — 건물등의 종합관리사업" && ["f18", "f19", "f20"].every(id => sfKosha.out[id].author === "m3" && sfKosha.out[id].date === "2026-12-20" && sfKosha.out[id].summary && sfKosha.out[id].sourceHeading) && sfKosha.m3 === "박세윤", JSON.stringify(sfKosha.out));
+check("safety KOSHA v28: 상세 본문 URL이 새 탭 클릭 가능 링크(target=_blank rel=noopener noreferrer)로 렌더링 — f18 2개·f19 2개·f20 1개", sfKosha.out.f18.anchors === 2 && sfKosha.out.f19.anchors === 2 && sfKosha.out.f20.anchors === 1 && sfKosha.out.f18.rawKosha && sfKosha.out.f19.rawKosha && sfKosha.out.f20.rawKosha, JSON.stringify({ f18: sfKosha.out.f18.anchors, f19: sfKosha.out.f19.anchors, f20: sfKosha.out.f20.anchors }));
+check("inline URL 링크: & 이스케이프 유지 · XSS/javascript: 링크 안 됨 · **굵게**와 함께 동작 · 문장 끝 마침표는 링크 밖", sfKosha.inline.amp.includes('href="https://www.kosha.or.kr/x?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"') && sfKosha.inline.xss.includes("&lt;script&gt;") && !sfKosha.inline.xss.includes("<script") && !sfKosha.inline.xss.includes("<a ") && sfKosha.inline.bold === '<strong><a class="prose-link" href="https://a.example/path" target="_blank" rel="noopener noreferrer">https://a.example/path</a></strong>' && sfKosha.inline.trail === '자료: <a class="prose-link" href="https://a.example/x" target="_blank" rel="noopener noreferrer">https://a.example/x</a>. 다음', JSON.stringify(sfKosha.inline));
 // 하위 목록 경로(#/safety/list)도 같은 안전자료실 화면
 location.hash = "#/safety/list"; sandbox.render();
 check("#/safety/list renders the same 안전자료실 page", view.innerHTML.includes("sf-page") && view.innerHTML.includes('id="safetyList"') && !view.innerHTML.includes("soon-card") && !view.innerHTML.includes('id="listBody"'));

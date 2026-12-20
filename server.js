@@ -25,7 +25,7 @@ const { parseImportFile } = require('./user-import');
 const org = require('./org');
 const qr = require('./qr');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
-const { SAFETY_CATEGORIES, SAFETY_SEED_KEY, LEGACY_CAT_FALLBACK, LEGACY_POST_CAT, SAFETY_DEFAULTS } = require('./safety-seed');
+const { SAFETY_CATEGORIES, SAFETY_SEED_KEY, SAFETY_KOSHA_KEY, LEGACY_CAT_FALLBACK, LEGACY_POST_CAT, SAFETY_DEFAULTS, SAFETY_KOSHA_DEFAULTS } = require('./safety-seed');
 
 /* ------------------------------------------------------------------ .env */
 (function loadDotEnv() {
@@ -94,6 +94,9 @@ const ready = (async () => {
   // 안전자료실(#/safety) 정식 오픈 — 기존 시드 자료 분류 정리 + 실무 기본 자료 1회 보충 (운영 Neon 포함 무중단).
   try { await ensureSafetyLibrary(); }
   catch (e) { console.error('[server] ensureSafetyLibrary 실패:', e && e.message ? e.message : e); }
+  // v28 — 안전보건공단(KOSHA) 공식 자료 3건(f18~f20)을 별도 플래그(safety_library_kosha_v1)로 1회 보충.
+  try { await ensureSafetyLibraryKosha(); }
+  catch (e) { console.error('[server] ensureSafetyLibraryKosha 실패:', e && e.message ? e.message : e); }
 })();
 
 // 없는 테스트 계정만 INSERT ... ON CONFLICT DO NOTHING 으로 채운다(기존 데이터 보존).
@@ -191,6 +194,49 @@ async function ensureSafetyLibrary() {
   });
   if (result.inserted.length || result.recategorized.length) {
     console.log(`[server] 안전자료실 기본 준비: 기본 자료 ${result.inserted.length}건 보충(${result.inserted.join(', ') || '-'}) · 분류 정리 ${result.recategorized.length}건`);
+  }
+  return result;
+}
+/* ---------------------------------------------- 안전자료실(#/safety) KOSHA 공식 자료 v28 */
+// v27 과 별개 플래그(app_settings key=safety_library_kosha_v1)로 1회만 실행한다.
+// KOSHA 공식 자료 3건(f18~f20)을 추가하며, 이미 같은 ID의 자료가 있으면 건너뛴다.
+async function ensureSafetyLibraryKosha() {
+  if (process.env.ENSURE_SAFETY_SEED === 'false') return { skipped: true };
+  const mark = await db.getSetting(SAFETY_KOSHA_KEY);
+  if (mark && String(mark.value || '') === '1') return { skipped: true };
+  const now = nowIso();
+  const result = await db.tx(async () => {
+    const posts = (await db.listPosts({ kind: 'safety', includeDrafts: true })).items;
+    const existing = new Set(posts.map(p => String(p.id)));
+    const members = await db.listMembers();
+    const authorId = members.some(m => m.id === 'm3') ? 'm3' : ((members[0] && members[0].id) || 'm3');
+    const koshaIds = new Set(SAFETY_KOSHA_DEFAULTS.map(d => d.id));
+    const inserted = [];
+    for (const d of SAFETY_KOSHA_DEFAULTS) {
+      if (existing.has(d.id)) continue;
+      const related = Array.isArray(d.related)
+        ? d.related.filter(id => existing.has(id) || koshaIds.has(id)) : [];
+      await db.insertPost({
+        id: d.id, kind: 'safety', cat: d.cat, title: d.title, summary: d.summary || '', body: d.body,
+        author_id: authorId, publish_state: 'published', pinned: d.pinned ? 1 : 0,
+        work_status: null, tone: null, place: null, occurred_at: null, period: null,
+        tags_json: JSON.stringify(d.tags || []), table_json: null, gantt_json: null,
+        related_json: JSON.stringify(related), views: 0, published_at: d.date,
+        created_at: now, updated_at: now, created_by: null, updated_by: null
+      });
+      inserted.push(d.id);
+    }
+    await db.setSetting(SAFETY_KOSHA_KEY, '1', now);
+    if (inserted.length) {
+      await db.insertAudit({
+        user_id: null, login_id: null, action: 'safety.kosha', target: inserted.join(','),
+        detail: { inserted, source: 'ensureSafetyLibraryKosha' }, ip: null, created_at: now
+      });
+    }
+    return { inserted };
+  });
+  if (result.inserted.length) {
+    console.log(`[server] 안전자료실 KOSHA 공식 자료 ${result.inserted.length}건 보충(${result.inserted.join(', ')})`);
   }
   return result;
 }
@@ -1255,6 +1301,7 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
   'report.export': '보고서 CSV 내보내기',
   'safety.seed': '안전자료실 기본 자료 준비',
+  'safety.kosha': '안전자료실 KOSHA 공식 자료 보충',
   'admin.backup': '전체 데이터 백업',
   'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',

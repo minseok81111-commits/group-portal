@@ -289,15 +289,33 @@ function proseHtml(src) {
     closeTable();
     if (line.startsWith("> ")) { closeList(); out += `<div class="note">${inline(line.slice(2))}</div>`; continue; }
     if (line.startsWith("- ")) { if (list !== "ul") { closeList(); out += "<ul>"; list = "ul"; } out += `<li>${inline(line.slice(2))}</li>`; continue; }
-    if (/^\d+\.\s/.test(line)) { if (list !== "ol") { closeList(); out += '<ol style="padding-left:2px;margin:0 0 14px">'; list = "ol"; } out += `<li style="margin-left:16px;margin-bottom:6px">${inline(line.replace(/^\d+\.\s/, ""))}</li>`; continue; }
+    if (/^\d+\.\s/.test(line)) { if (list !== "ol") { closeList(); out += "<ol>"; list = "ol"; } out += `<li>${inline(line.replace(/^\d+\.\s/, ""))}</li>`; continue; }
     closeList();
     out += `<p>${inline(line)}</p>`;
   }
   closeList(); closeTable();
   return out;
 }
+function linkify(escaped) {
+  return escaped.replace(/https?:\/\/[A-Za-z0-9\-._~:\/?#@!$&()*+,;=%\[\]]+/g, (raw) => {
+    let url = raw, trail = "";
+    // 문장 끝에 붙은 마침표·쉼표 등은 링크 밖으로 (HTML 엔티티의 세미콜론은 보호)
+    while (/[.,;:!?]$/.test(url) && !/&[a-zA-Z]+;$/.test(url)) {
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
+    }
+    // 짝 없는 닫는 괄호는 링크 밖으로
+    while (url.endsWith(")") && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) {
+      trail = ")" + trail;
+      url = url.slice(0, -1);
+    }
+    if (!/^https?:\/\/[^/\s]+/i.test(url)) return raw;
+    return `<a class="prose-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trail}`;
+  });
+}
 function inline(s) {
-  return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const bolded = esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return linkify(bolded);
 }
 
 /* 첨부 파일 배열 [파일명, 확장자, 크기표시, 첨부id, 실제파일여부] 중

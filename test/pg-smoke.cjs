@@ -346,6 +346,10 @@ function startServer(env, logFile) {
   const putMailJ = await putMail.json().catch(() => ({}));
   if (putMail.status === 200 && putMailJ.to === 'pg-report@example.com' && putMailJ.toSource === 'db') ok('4-0', `PostgreSQL app_settings 에 수신 주소 저장 → ${putMailJ.to}`);
   else bad('4-0', `수신 주소 저장 실패 status=${putMail.status} ${JSON.stringify(putMailJ)}`);
+  // v28 검증: v27 까지만 적용된 운영 Neon DB 상태로 되돌린다(f18~f20 없음 · safety_library_kosha_v1 없음 · v27 플래그는 유지).
+  await db.query("DELETE FROM posts WHERE id IN ('f18','f19','f20')");
+  await db.query("DELETE FROM app_settings WHERE key = 'safety_library_kosha_v1'");
+  const preV28 = await db.query("select count(*) n from posts where kind = 'safety'");
   server.kill('SIGTERM');
   await sleep(1200);
   server = startServer(baseEnv, logFile);
@@ -364,6 +368,13 @@ function startServer(env, logFile) {
     const stAfterRestart = await (await fetch(BASE + '/api/mail/status', { headers: { Cookie: c2 } })).json();
     if (stAfterRestart.to === 'pg-report@example.com' && stAfterRestart.toSource === 'db') ok('4-3', '재시작 후에도 저장된 수신 주소 유지(toSource=db)');
     else bad('4-3', `재시작 후 수신 주소 다름: to=${stAfterRestart.to} source=${stAfterRestart.toSource}`);
+    const sfRestart = await (await fetch(BASE + '/api/posts?kind=safety&per=100', { headers: { Cookie: c2 } })).json().catch(() => ({}));
+    const sfIdsR = (sfRestart.items || []).map(p => p.id);
+    const flagsR = await db.query("select key, value from app_settings where key in ('safety_library_v27','safety_library_kosha_v1')");
+    const flagMap = Object.fromEntries(flagsR.rows.map(r => [r.key, r.value]));
+    if (Number(preV28.rows[0].n) === 17 && (sfRestart.items || []).length === 20 && ['f18', 'f19', 'f20'].every(id => sfIdsR.includes(id)) && flagMap.safety_library_v27 === '1' && flagMap.safety_library_kosha_v1 === '1')
+      ok('4-4', `v27 적용 DB(안전자료 ${preV28.rows[0].n}건)에서 재시작 시 KOSHA 3건(f18~f20) 자동 보충 → ${(sfRestart.items || []).length}건 · safety_library_kosha_v1=1 (v27 플래그 유지)`);
+    else bad('4-4', `v28 자동 보충 실패: before=${preV28.rows[0].n} items=${(sfRestart.items || []).length} ids=${sfIdsR.filter(x => /^f/.test(x)).sort().join(',')} flags=${JSON.stringify(flagMap)}`);
   }
   server.kill('SIGTERM');
   await sleep(800);

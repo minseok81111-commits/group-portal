@@ -1749,7 +1749,7 @@ check "20-6" "ok" "$(echo "$rep_act" | cut -d'|' -f1)" "감사로그 report.expo
 
 echo "=== [21] 안전자료실(GET /api/posts?kind=safety · 기본 시드 · 첨부 · 권한) — 실제 DB posts(kind=safety) ==="
 
-# 21-1 안전자료실 기본 준비 — 실무 4분류 · 기존 데모 자료 분류 정리 · 기본 자료 f13~f17 · 필독 핀 · 실제 첨부(CSV)
+# 21-1 안전자료실 기본 준비 — 실무 4분류 · 기존 데모 자료 분류 정리 · 기본 자료 f13~f17 · KOSHA f18~f20 · 필독 핀 · 실제 첨부(CSV)
 curl -s -b "$B" "$BASE/api/posts?kind=safety&per=100" -o "$WORK/sf_all.json"
 sf_seed=$(python3 - "$WORK/sf_all.json" <<'PY'
 import json,sys
@@ -1770,20 +1770,35 @@ legacy=[p['id'] for p in items if p.get('cat') in ('매뉴얼','서식','교육'
 pinned=sorted(p['id'] for p in items if p.get('pinned'))
 real_files=sorted(p['id'] for p in items if p['id'] in defaults and any(len(f)>4 and f[4]==1 for f in (p.get('files') or [])))
 files_all=all(isinstance(p.get('files'),list) for p in items)
-ok=(d.get('total')==len(items) and len(items)>=17 and not dup and cats==want and all(cnt[c]>=1 for c in want)
-    and defs and titles_ok and not legacy and 'f13' in pinned and 'f01' in pinned and real_files==['f13','f16'] and files_all)
-print(('ok' if ok else 'bad')+'|'+str(len(items))+'|'+' · '.join(c+' '+str(cnt[c]) for c in ['보안장비·검색','SOP·매뉴얼','비상·안전수칙','교육·체크리스트'])+'|'+','.join(pinned)+'|'+','.join(real_files))
+kosha=['f18','f19','f20']
+kosha_defs=all(i in byid for i in kosha)
+kosha_ok=(kosha_defs
+    and byid['f18'].get('cat')=='SOP·매뉴얼' and '업무직 직종별 안전작업 절차' in byid['f18'].get('title','')
+    and byid['f19'].get('cat')=='비상·안전수칙' and '한파·한랭질환 예방 가이드' in byid['f19'].get('title','')
+    and byid['f20'].get('cat')=='교육·체크리스트' and '안전보건 실무길잡이' in byid['f20'].get('title','')
+    and all(byid[i].get('author')=='m3' for i in kosha)
+    and all(byid[i].get('date')=='2026-12-20' for i in kosha)
+    and 'office_detail.jsp' in byid['f18'].get('body','') and 'download.jsp' in byid['f18'].get('body','')
+    and byid['f19'].get('body','').count('oshri.kosha.or.kr')>=2
+    and 'practice_detail.jsp' in byid['f20'].get('body',''))
+cat_exact=(cnt=={'보안장비·검색':3,'SOP·매뉴얼':7,'비상·안전수칙':5,'교육·체크리스트':5})
+ok=(d.get('total')==len(items) and len(items)==20 and not dup and cats==want and all(cnt[c]>=1 for c in want)
+    and cat_exact and defs and titles_ok and not legacy and 'f13' in pinned and 'f01' in pinned
+    and real_files==['f13','f16'] and files_all and kosha_ok)
+print(('ok' if ok else 'bad')+'|'+str(len(items))+'|'+' · '.join(c+' '+str(cnt[c]) for c in ['보안장비·검색','SOP·매뉴얼','비상·안전수칙','교육·체크리스트'])+'|'+','.join(pinned)+'|'+','.join(real_files)+'|'+('kosha ok' if kosha_ok else 'kosha bad'))
 PY
 )
-check "21-1" "ok" "$(echo "$sf_seed" | cut -d'|' -f1)" "안전자료실 기본 준비: 총 $(echo "$sf_seed" | cut -d'|' -f2)건 · $(echo "$sf_seed" | cut -d'|' -f3) · 필독 $(echo "$sf_seed" | cut -d'|' -f4) · 실제 첨부 $(echo "$sf_seed" | cut -d'|' -f5) · 기존 데모 분류 정리·중복 없음"
+check "21-1" "ok" "$(echo "$sf_seed" | cut -d'|' -f1)" "안전자료실 기본 준비: 총 $(echo "$sf_seed" | cut -d'|' -f2)건 · $(echo "$sf_seed" | cut -d'|' -f3) · 필독 $(echo "$sf_seed" | cut -d'|' -f4) · 실제 첨부 $(echo "$sf_seed" | cut -d'|' -f5) · $(echo "$sf_seed" | cut -d'|' -f6) · 중복 없음"
 
-# 21-2 1회 시드 표시(app_settings.safety_library_v27) + 감사로그(safety.seed) — SQLite 임시 DB 가 있을 때
+# 21-2 1회 시드 표시(app_settings.safety_library_v27 · safety_library_kosha_v1) + 감사로그(safety.seed · safety.kosha) — SQLite 임시 DB 가 있을 때
 if [ -n "${AUDIT_DB:-}" ] && [ -f "$AUDIT_DB" ]; then
   sf_db=$(${NODE_BIN:-node} -e "const D=require('$HERE/../node_modules/better-sqlite3'); const db=new D(process.argv[1],{readonly:true});
 const s=db.prepare(\"select value from app_settings where key='safety_library_v27'\").get();
 const a=db.prepare(\"select count(*) n from audit_logs where action='safety.seed'\").get();
-console.log((s && s.value==='1' ? 'set' : 'missing')+'|'+a.n)" "$AUDIT_DB" 2>/dev/null || echo "|0")
-  check "21-2" "set|1" "$sf_db" "app_settings.safety_library_v27=1 (1회 시드 표시 유지) · audit_logs safety.seed $(echo "$sf_db" | cut -d'|' -f2)건"
+const k=db.prepare(\"select value from app_settings where key='safety_library_kosha_v1'\").get();
+const ka=db.prepare(\"select count(*) n from audit_logs where action='safety.kosha'\").get();
+console.log((s && s.value==='1' ? 'set' : 'missing')+'|'+a.n+'|'+(k && k.value==='1' ? 'set' : 'missing')+'|'+ka.n)" "$AUDIT_DB" 2>/dev/null || echo "|0||0")
+  check "21-2" "set|1|set|1" "$sf_db" "app_settings.safety_library_v27=1 · audit_logs safety.seed $(echo "$sf_db" | cut -d'|' -f2)건 · safety_library_kosha_v1=1 (별도 플래그) · audit_logs safety.kosha $(echo "$sf_db" | cut -d'|' -f4)건"
 else
   echo "SKIP | 21-2 | SQLite 임시 DB 없음 — PostgreSQL 모드는 중복 없음(21-1)으로 확인"
 fi
