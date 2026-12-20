@@ -44,6 +44,9 @@ let ORG = {            // 조직도 (#/about/org) — 부서 트리 · 이름 �
 let REPORT = {         // 보고서 · 통계 (#/reports) — 기간별 실제 DB 집계 (week | month | 30d)
   range: "month", data: null, loaded: false, loading: false, err: "", seq: 0, loadedAt: 0
 };
+let SAFETY = {         // 안전자료실 (#/safety) — 분류 필터 · 실시간 키워드 검색 (자료는 /api/bootstrap posts kind=safety)
+  cat: "", q: ""
+};
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };

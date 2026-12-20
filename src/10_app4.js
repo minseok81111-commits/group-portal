@@ -257,6 +257,25 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "safetyCat": {
+      const v = el.dataset.cat || "";
+      if (SAFETY.cat === v) break;
+      SAFETY.cat = v;
+      $$(".sf-chips .chip[data-act='safetyCat']").forEach(c => {
+        const on = (c.dataset.cat || "") === v;
+        c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      paintSafetyList();
+      break;
+    }
+    case "safetyQClear": {
+      SAFETY.q = "";
+      const qi = $("#safetyQ"); if (qi) { qi.value = ""; qi.focus(); }
+      paintSafetyList();
+      break;
+    }
+
     case "cat": {
       const v = el.dataset.cat;
       LIST.pin = v === "__pin";
@@ -996,7 +1015,8 @@ function startWeather() {
   state.timers.push(WEATHER.timer);
 }
 
-function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
+// 안전자료실의 교육·체크리스트 분류 자료(필요 시 TBM 화면에서 참고 목록으로 쓰기 위한 도우미).
+function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육·체크리스트"); }
 
 /* 홈 · 전체메뉴 공용 미니멀 아코디언 — 대분류 4개, 한 번에 하나만 열린다.
    시안·데모 성격 메뉴는 soon:true → '준비중' 배지, 모바일 TBM 은 미서명 있을 때 '서명 대기 N건' 배지. */
@@ -1017,7 +1037,7 @@ function menuGroups() {
       { to: "#/access", t: "출입 · 보안", soon: true }
     ] },
     { k: "safety", title: "안전 · 교육 자료", items: [
-      { to: "#/safety", t: "안전자료실", soon: true },
+      { to: "#/safety", t: "안전자료실" },
       { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
       { to: "#/reports", t: "보고서 · 통계" }
     ] },
@@ -1712,10 +1732,10 @@ function pageGates() {
   </div>`;
 }
 /* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
-// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실)는
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입)는
 // 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
-// 회사 소개(#/about)·조직도(#/about/org)·보고서·통계(#/reports)는 정식 오픈한 실제 동작 화면이다.
-const SOON_ROUTES = ["shift", "gates", "access", "safety", "about"];
+// 안전자료실(#/safety)·회사 소개(#/about)·조직도(#/about/org)·보고서·통계(#/reports)는 정식 오픈한 실제 동작 화면이다.
+const SOON_ROUTES = ["shift", "gates", "access", "about"];
 function soonInfo(segs) {
   const first = (segs && segs[0]) || "";
   const second = (segs && segs[1]) || "";
@@ -1727,7 +1747,6 @@ function soonInfo(segs) {
   }
   if (first === "gates") return { key: "gates", label: "게이트 상태", group: "근무 · 출입 관리" };
   if (first === "access") return { key: "access", label: "출입 · 보안", group: "근무 · 출입 관리" };
-  if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
   if (first === "about") {
     if (second === "org") return null;       // 조직도는 실제 동작 화면(준비중 아님)
     if (!second) return null;                 // 회사 소개(#/about) 정식 오픈
@@ -2276,6 +2295,128 @@ async function loadReport() {
 function hydrateReports() {
   if (!REPORT.loading && (!REPORT.loaded || !REPORT.loadedAt || Date.now() - REPORT.loadedAt > 60000)) loadReport();
   else { const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml(); }
+}
+
+/* ---------- 안전자료실 (#/safety) — 실제 DB(posts kind=safety) 기반 자료실 ----------
+   분류(보안장비·검색 / SOP·매뉴얼 / 비상·안전수칙 / 교육·체크리스트) 칩 필터와
+   실시간 키워드 검색으로 자료 카드를 보고, 누르면 #/safety/p/:id 상세로 들어간다.
+   자료·첨부는 /api/bootstrap 의 posts(kind=safety) + attachments 를 그대로 쓴다. */
+const SAFETY_CATS = [
+  { key: "", label: "전체", ic: "grid", tone: "t-brand" },
+  { key: "보안장비·검색", label: "보안장비·검색", ic: "scan", tone: "t-brand" },
+  { key: "SOP·매뉴얼", label: "SOP·매뉴얼", ic: "book", tone: "t-cyan" },
+  { key: "비상·안전수칙", label: "비상·안전수칙", ic: "alert", tone: "t-warn" },
+  { key: "교육·체크리스트", label: "교육·체크리스트", ic: "checkc", tone: "t-ok" }
+];
+function safetyCatMeta(cat) {
+  return SAFETY_CATS.find(c => c.key && c.key === cat) || { key: cat, label: cat || "일반", ic: "folder", tone: "t-brand" };
+}
+function safetyAllPosts() { return POSTS.filter(p => p.kind === "safety"); }
+function safetyPosts() {
+  return safetyAllPosts().slice().sort((a, b) =>
+    (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+    String(b.date || "").localeCompare(String(a.date || "")) ||
+    String(b.createdAt || "").localeCompare(String(a.createdAt || "")) ||
+    String(a.id).localeCompare(String(b.id)));
+}
+function safetyHaystack(p) {
+  const a = mem(p.author);
+  return [p.title, p.summary, p.body, (p.tags || []).join(" "), p.cat, a ? a.name : ""].join(" ").toLowerCase();
+}
+function safetyFiltered() {
+  const q = String(SAFETY.q || "").trim().toLowerCase();
+  let arr = safetyPosts();
+  if (SAFETY.cat) arr = arr.filter(p => p.cat === SAFETY.cat);
+  if (q) arr = arr.filter(p => safetyHaystack(p).includes(q));
+  return arr;
+}
+function safetyCounts() {
+  const all = safetyAllPosts();
+  const byCat = {};
+  for (const p of all) byCat[p.cat] = (byCat[p.cat] || 0) + 1;
+  return { total: all.length, pinned: all.filter(p => p.pinned).length, byCat };
+}
+function safetyCountText() {
+  const rows = safetyFiltered();
+  const all = safetyAllPosts().length;
+  const cond = [];
+  if (SAFETY.cat) cond.push(esc(SAFETY.cat));
+  if (SAFETY.q) cond.push(`'${esc(SAFETY.q)}' 검색`);
+  if (!cond.length) return `전체 <b>${all}</b>건`;
+  return `${cond.join(" · ")} · 총 <b>${rows.length}</b>건 / 전체 ${all}건`;
+}
+function safetyCardHtml(p) {
+  const a = mem(p.author);
+  const m = safetyCatMeta(p.cat);
+  const nf = (p.files || []).length;
+  return `<a class="card hoverable sf-card${p.pinned ? " is-pin" : ""}" href="#/safety/p/${esc(p.id)}" data-cat="${esc(p.cat)}">
+    <div class="sf-card-top">
+      <span class="sf-cat ${m.tone}">${icon(m.ic, "sm")}${esc(p.cat || "일반")}</span>
+      ${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}
+      <span class="sf-arrow" aria-hidden="true">${icon("chev", "sm")}</span>
+    </div>
+    <h3 class="sf-title">${esc(p.title)}</h3>
+    <p class="sf-sum">${esc(p.summary || "")}</p>
+    <div class="sf-foot">
+      <span class="sf-meta-i">${icon("user", "sm")}${esc(a ? a.name : "운영")}</span>
+      <span class="sf-meta-i">${icon("cal", "sm")}${dateFull(p.date)}</span>
+      <span class="sf-meta-i sf-files${nf ? " is-has" : ""}">${icon("paperclip", "sm")}첨부 ${nf}개</span>
+      <span class="sf-views">${icon("eye", "sm")}${Number(p.views || 0).toLocaleString("ko-KR")}</span>
+    </div>
+  </a>`;
+}
+function safetyListHtml() {
+  const rows = safetyFiltered();
+  if (!rows.length) return `<div class="card sf-empty"><div class="empty">${icon("search")}<b>조건에 맞는 안전자료가 없습니다</b><span>검색어를 줄이거나 다른 분류를 선택해 보세요.</span></div></div>`;
+  return `<div class="sf-grid">${rows.map(safetyCardHtml).join("")}</div>`;
+}
+function pageSafety() {
+  const cnt = safetyCounts();
+  const chips = SAFETY_CATS.map(c => {
+    const on = SAFETY.cat === c.key;
+    const n = c.key ? (cnt.byCat[c.key] || 0) : cnt.total;
+    return `<button type="button" class="chip${on ? " on" : ""}" data-act="safetyCat" data-cat="${esc(c.key)}" aria-pressed="${on ? "true" : "false"}">${esc(c.label)} <span class="n">${n}</span></button>`;
+  }).join("");
+  return `<div class="page sf-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("book", "sm")}안전 · 교육 자료</div>
+        <h2 class="ptitle">안전자료실</h2>
+        <p class="desc">현장에서 바로 쓰는 보안장비 점검, 출입 검색·CS 응대 표준, 비상 대응 수칙, TBM·위험성평가 체크리스트를 모았습니다.</p>
+      </div>
+      <div class="tools sf-tools">
+        ${isAdmin() ? `<a class="btn solid" id="safetyNewBtn" href="#/write?kind=safety">${icon("plus", "sm")}새 자료 등록</a>` : ""}
+      </div>
+    </div>
+    <div class="card sf-toolbar">
+      <div class="sf-searchrow">
+        <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
+        <span class="sf-count" id="safetyCount">${safetyCountText()}</span>
+      </div>
+      <div class="chips sf-chips" role="group" aria-label="안전자료 분류">${chips}</div>
+    </div>
+    <div class="sf-list" id="safetyList">${safetyListHtml()}</div>
+    <p class="sf-note">${icon("info", "sm")}<span>로그인한 전 직원이 열람·검색·첨부 다운로드를 할 수 있고, 새 자료 등록·수정·삭제는 관리자만 할 수 있습니다. · 총 ${cnt.total}건 · 필독 ${cnt.pinned}건</span></p>
+  </div>`;
+}
+function paintSafetyList() {
+  const list = $("#safetyList"); if (!list) return;
+  list.innerHTML = safetyListHtml();
+  const c = $("#safetyCount"); if (c) c.innerHTML = safetyCountText();
+  const cb = $(".sf-qclear"); if (cb) cb.hidden = !SAFETY.q;
+}
+// 안전자료 상세를 열면 조회수를 1 올린다(기존 GET /api/posts/:id 가 views +1 후 최신값을 돌려줌).
+async function bumpSafetyView(id) {
+  const p = byId(id);
+  if (!p || p.kind !== "safety") return;
+  try {
+    const res = await api(`/api/posts/${encodeURIComponent(id)}`);
+    const n = res && res.post ? Number(res.post.views) : NaN;
+    if (!isFinite(n)) return;
+    p.views = n;
+    const a = $("#dtViews"); if (a) a.textContent = `조회 ${n}`;
+    const b = $("#dtViewsKv"); if (b) b.textContent = String(n);
+  } catch (e) { /* 조회수 기록은 실패해도 화면을 막지 않는다 */ }
 }
 
 /* ---------- 모바일 TBM (#/tbm) — 개설 · 초대 · 자필 서명 ---------- */
@@ -4215,6 +4356,10 @@ function titleFor(segs) {
     if (segs[1] === "list") return rkd.label + " 목록";
     return rkd.label + " · 시설보안 그룹 포털";
   }
+  if (first === "safety") {
+    if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title + " · 안전자료실 · 휴먼TSS 시설·안전 포털";
+    return "안전자료실 · 휴먼TSS 시설·안전 포털";
+  }
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
@@ -4233,6 +4378,19 @@ function hydrate(segs) {
   if (first === "handover") loadHandovers(true);
   if (first === "about" && segs[1] === "org") loadOrg();
   if (first === "reports" && !segs[1]) hydrateReports();
+  if (first === "safety" && (!segs[1] || segs[1] === "list")) {
+    const qi = $("#safetyQ");
+    if (qi) {
+      qi.value = SAFETY.q;
+      let qt = null;
+      qi.addEventListener("input", () => {
+        clearTimeout(qt);
+        qt = setTimeout(() => { SAFETY.q = qi.value.trim(); paintSafetyList(); }, 140);
+      });
+    }
+    const qc = $(".sf-qclear"); if (qc) qc.hidden = !SAFETY.q;
+  }
+  if (first === "safety" && segs[1] === "p" && segs[2]) bumpSafetyView(segs[2]);
   if (first === "tbm") {
     if (segs[1] === "new") { if (isAdmin()) loadTbmCandidates(); }
     else if (segs[1] === "p" && segs[2]) loadTbmDetail(segs[2]);
@@ -4251,7 +4409,7 @@ function hydrate(segs) {
   }).catch(() => {});
 
   const kind = first === "reports" ? "report" : first;
-  if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs)) hydrateList(kind);
+  if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs) && first !== "safety") hydrateList(kind);
   // 공지 상세를 열면 자동으로 읽음 기록(POST /api/notices/:id/read)
   if (kind === "notice" && segs[1] === "p" && segs[2]) markNoticeRead(segs[2]);
 

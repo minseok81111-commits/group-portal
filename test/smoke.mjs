@@ -146,9 +146,9 @@ const routes = [
 let fail = 0;
 let routeOk = 0;
 // 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
-// 조직도(#/about/org)·회사 소개(#/about)·보고서·통계(#/reports)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳→5곳).
+// 안전자료실(#/safety)·조직도(#/about/org)·회사 소개(#/about)·보고서·통계(#/reports)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳→5곳→4곳).
 // 미구현 하위 경로(#/about/member/... 등)는 기존처럼 안전하게 준비중 화면으로 받는다.
-const SOON_ROUTE = /^#\/(shift|gates|access|safety)(\/|$|\?)|^#\/about(\/|\?)/;
+const SOON_ROUTE = /^#\/(shift|gates|access)(\/|$|\?)|^#\/about(\/|\?)/;
 const isSoonRoute = h => SOON_ROUTE.test(h) && !/^#\/about(\?|$)|^#\/about\/org(\/|\?|$)/.test(h);
 for (const h of routes) {
   location.hash = h;
@@ -314,7 +314,7 @@ const accRoutes = ["#/live", "#/patrol", "#/issues", "#/handover", "#/board", "#
 check("menu accordion links every route (17)", accRoutes.every(r => menuHtml.includes('href="' + r + '"')), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "17/17");
 const accLabels = ["실시간 현장 톡", "순회점검 · 사진", "이슈 · 조치", "구역별 교대 인수인계", "공지 · 인수인계", "주간 근무표", "근무 현황", "게이트 상태", "출입 · 보안", "안전자료실", "모바일 TBM", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
 check("menu accordion link labels (17)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "17/17");
-check("menu accordion marks demo menus 준비중 (5) · 조직도·회사소개·보고서 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 5 && menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span></a>') && !menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span><span class="acc-soon">') && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>') && !menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">'));
+check("menu accordion marks demo menus 준비중 (4) · 안전자료실·조직도·회사소개·보고서 제외", (menuHtml.match(/class="acc-soon"/g) || []).length === 4 && menuHtml.includes('href="#/safety"><span class="acc-link-t">안전자료실</span></a>') && !menuHtml.includes('href="#/safety"><span class="acc-link-t">안전자료실</span><span class="acc-soon">') && menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span></a>') && !menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span><span class="acc-soon">') && menuHtml.includes('href="#/shift/table"><span class="acc-link-t">주간 근무표</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && !menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span><span class="acc-soon">') && menuHtml.includes('href="#/gates"><span class="acc-link-t">게이트 상태</span><span class="acc-soon">준비중</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>') && !menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span><span class="acc-soon">'));
 check("menu accordion TBM renamed 모바일 TBM (no TBM 일지)", menuHtml.includes(">모바일 TBM</span>") && !menuHtml.includes("TBM 일지") && menuHtml.includes('href="#/tbm"'));
 check("menu accordion real menus have no 준비중 badge", menuHtml.includes('href="#/live"><span class="acc-link-t">실시간 현장 톡</span></a>') && menuHtml.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span></a>') && menuHtml.includes('href="#/me"><span class="acc-link-t">내 계정 · 설정</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
@@ -545,8 +545,8 @@ location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
 
-// ===== 시안·데모 메뉴 → 준비중 전환 (조직도·회사소개·보고서 제외 5개) =====
-for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access", "#/safety"]) {
+// ===== 시안·데모 메뉴 → 준비중 전환 (안전자료실·조직도·회사소개·보고서 제외 4개) =====
+for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access"]) {
   location.hash = h; sandbox.render();
   const out = view.innerHTML;
   check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
@@ -621,6 +621,57 @@ check("#/reports/list renders report post list (not dashboard/soon)", !view.inne
 location.hash = "#/reports/p/r01"; sandbox.render();
 check("#/reports/p/:id renders report post detail", view.innerHTML.includes("article") && sandbox.document.title.includes(vm.runInContext('byId("r01").title', sandbox)) && crumb.innerHTML.includes("보고서"));
 location.hash = "#/reports"; sandbox.render();
+
+// ===== 안전자료실 (#/safety) 정식 오픈 — 실제 DB(posts kind=safety) 기반 자료실 =====
+location.hash = "#/safety"; sandbox.render();
+const sfShell = view.innerHTML;
+check("safety page shell: title/crumb/heading/search/chips/new, not soon", sandbox.document.title === "안전자료실 · 휴먼TSS 시설·안전 포털" && vm.runInContext('titleFor(["safety"])', sandbox) === "안전자료실 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("안전자료실") && sfShell.includes("sf-page") && !sfShell.includes("soon-card") && !sfShell.includes("준비 중입니다") && sfShell.includes('<h2 class="ptitle">안전자료실</h2>') && sfShell.includes('id="safetyQ"') && sfShell.includes('id="safetyList"') && sfShell.includes('id="safetyCount"') && sfShell.includes('id="safetyNewBtn"') && sfShell.includes('href="#/write?kind=safety"') && sfShell.includes("새 자료 등록"));
+check("safety route helpers/menu/soonInfo", vm.runInContext('soonInfo(["safety"]) === null && soonInfo(["safety","list"]) === null && soonInfo(["safety","p","f01"]) === null && typeof pageSafety === "function" && typeof paintSafetyList === "function" && typeof safetyListHtml === "function" && typeof safetyCatMeta === "function" && typeof bumpSafetyView === "function" && SAFETY_CATS.length === 5 && JSON.stringify(menuGroups().find(g => g.k === "safety").items.find(i => i.to === "#/safety")).indexOf("soon") < 0', sandbox));
+const sfCatLabels = ["전체", "보안장비·검색", "SOP·매뉴얼", "비상·안전수칙", "교육·체크리스트"];
+check("safety category filter chips (5) with 전체 selected", (sfShell.match(/data-act="safetyCat"/g) || []).length === 5 && sfCatLabels.every(t => sfShell.includes(">" + t + ' <span class="n">')) && sfShell.includes('class="chip on" data-act="safetyCat" data-cat="" aria-pressed="true"') && sfShell.includes('data-act="safetyCat" data-cat="보안장비·검색"') && sfShell.includes('data-act="safetyCat" data-cat="SOP·매뉴얼"') && sfShell.includes('data-act="safetyCat" data-cat="비상·안전수칙"') && sfShell.includes('data-act="safetyCat" data-cat="교육·체크리스트"'));
+const sfData = JSON.parse(vm.runInContext('JSON.stringify((function(){ const s = POSTS.filter(p => p.kind === "safety"); const cats = {}; s.forEach(p => cats[p.cat] = (cats[p.cat]||0)+1); return { total: s.length, cats: cats, ids: s.map(p=>p.id).sort(), pinned: s.filter(p=>p.pinned).map(p=>p.id).sort(), legacy: s.filter(p=>["매뉴얼","서식","교육","법령"].includes(p.cat)).length, withFiles: s.filter(p=>(p.files||[]).length>0).map(p=>p.id).sort() }; })())', sandbox));
+const sfCatsExpected = ["보안장비·검색", "SOP·매뉴얼", "비상·안전수칙", "교육·체크리스트"].sort().join("|");
+check("safety seed: 실무 4분류로 정리 + 기본 자료 f13~f17 + 필독 핀 + 실제 첨부", sfData.total >= 17 && Object.keys(sfData.cats).sort().join("|") === sfCatsExpected && Object.values(sfData.cats).every(n => n >= 1) && ["f13", "f14", "f15", "f16", "f17"].every(id => sfData.ids.includes(id)) && sfData.legacy === 0 && sfData.pinned.includes("f13") && sfData.pinned.includes("f01") && sfData.withFiles.includes("f13") && sfData.withFiles.includes("f16"), JSON.stringify(sfData));
+const sfCards = (sfShell.match(/class="card hoverable sf-card/g) || []).length;
+check("safety cards = all safety posts, pinned first with 필독 badge", sfCards === sfData.total && sfShell.includes("sf-card is-pin") && sfShell.includes('class="sf-pin"') && sfShell.includes(">필독</span>") && sfShell.indexOf("M/D · S/G · X-Ray 보안장비 기본 점검") < sfShell.indexOf("야간 순찰 표준 절차서") && sfShell.includes("박세윤") && sfShell.includes("2026.12.20") && sfShell.includes("출근 직후와 교대 인계 때 3분 안에") && sfShell.includes("첨부 2개") && sfShell.includes("첨부 1개") && sfShell.includes("첨부 0개"), sfCards + "/" + sfData.total);
+check("safety cards have category badge + author + date + file count + views", (sfShell.match(/class="sf-cat t-/g) || []).length === sfData.total && sfShell.includes('class="sf-cat t-brand"') && sfShell.includes('class="sf-cat t-cyan"') && sfShell.includes('class="sf-cat t-warn"') && sfShell.includes('class="sf-cat t-ok"') && sfShell.includes('class="sf-foot"') && sfShell.includes("sf-files is-has") && sfShell.includes('class="sf-views"'));
+// 분류 칩 필터
+vm.runInContext('SAFETY.cat = "보안장비·검색"; SAFETY.q = ""; paintSafetyList();', sandbox);
+const sfFiltered = sandbox.document.querySelector("#safetyList").innerHTML;
+const sfCnt1 = sandbox.document.querySelector("#safetyCount").innerHTML;
+check("safety category filter → only that category cards", (sfFiltered.match(/class="card hoverable sf-card/g) || []).length === sfData.cats["보안장비·검색"] && sfFiltered.includes('data-cat="보안장비·검색"') && !sfFiltered.includes('data-cat="비상·안전수칙"') && sfCnt1.includes("보안장비·검색") && sfCnt1.includes("총 <b>" + sfData.cats["보안장비·검색"] + "</b>건"));
+// 실시간 키워드 검색
+vm.runInContext('SAFETY.cat = ""; SAFETY.q = "한랭질환"; paintSafetyList();', sandbox);
+const sfSearch = sandbox.document.querySelector("#safetyList").innerHTML;
+check("safety realtime keyword search (한랭질환)", sfSearch.includes("비상상황 대응 및 한랭질환 예방 수칙") && !sfSearch.includes("X-Ray 화상 판독 기본") && sandbox.document.querySelector("#safetyCount").innerHTML.includes("'한랭질환' 검색"));
+vm.runInContext('SAFETY.q = "X-Ray"; SAFETY.cat = "보안장비·검색"; paintSafetyList();', sandbox);
+const sfBoth = sandbox.document.querySelector("#safetyList").innerHTML;
+check("safety search + category combined (X-Ray · 보안장비·검색)", sfBoth.includes("M/D · S/G · X-Ray 보안장비 기본 점검") && sfBoth.includes("X-Ray 화상 판독 기본") && !sfBoth.includes("TBM · 위험성평가 체크리스트") && !sfBoth.includes('data-cat="비상·안전수칙"'));
+vm.runInContext('SAFETY.q = "없는검색어zzz"; SAFETY.cat = ""; paintSafetyList();', sandbox);
+check("safety search empty state", sandbox.document.querySelector("#safetyList").innerHTML.includes("조건에 맞는 안전자료가 없습니다") && sandbox.document.querySelector("#safetyCount").innerHTML.includes("총 <b>0</b>건"));
+vm.runInContext('SAFETY.q = ""; SAFETY.cat = ""; paintSafetyList();', sandbox);
+// 관리자에게만 보이는 새 자료 등록 버튼
+vm.runInContext('AUTH.user.role = "user"; location.hash = "#/safety"; render();', sandbox);
+check("safety 새 자료 등록 button is admin-only (hidden for staff)", !view.innerHTML.includes("safetyNewBtn") && !view.innerHTML.includes("#/write?kind=safety") && view.innerHTML.includes("sf-page") && view.innerHTML.includes('id="safetyList"'));
+vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/safety"; render();', sandbox);
+// 상세 (#/safety/p/:id) — 본문 · 첨부 다운로드 · 필독 · 목록으로 돌아가기
+location.hash = "#/safety/p/f13"; sandbox.render();
+const sfDetail = view.innerHTML;
+check("safety detail: title/crumb + 본문 + 필독 + 첨부 다운로드 + 목록으로 돌아가기", sandbox.document.title === "M/D · S/G · X-Ray 보안장비 기본 점검 · 안전자료실 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("안전자료실") && crumb.innerHTML.includes("M/D · S/G · X-Ray 보안장비 기본 점검") && sfDetail.includes("article") && sfDetail.includes("prose") && sfDetail.includes("M/D (금속탐지기 · 핸드헬드)") && sfDetail.includes('class="sf-cat t-brand"') && sfDetail.includes('class="sf-pin"') && sfDetail.includes(">필독</span>") && sfDetail.includes("목록으로 돌아가기") && sfDetail.includes('href="#/safety"') && sfDetail.includes('data-act="file"') && sfDetail.includes('data-real="1"') && sfDetail.includes("MDSG_XRay_일일점검표.csv") && sfDetail.includes("#/write?edit=f13") && sfDetail.includes('data-act="del"') && sfDetail.includes('id="dtViews"') && sfDetail.includes('id="dtViewsKv"'));
+// 상세: 사진 미리보기 + 파일 다운로드 버튼 (실제 첨부가 있는 자료)
+const sfPhoto = vm.runInContext(`(function(){
+  const p = { id:"fphoto", kind:"safety", cat:"교육·체크리스트", title:"사진 첨부 안전자료", summary:"사진 확인", body:"본문입니다.", author:"m3", date:"2026-12-20", views:0,
+    files:[["현장 사진.png","png","120 KB",9101,1],["점검표.pdf","pdf","50 KB",9102,1]] };
+  POSTS.push(p);
+  try { return pageDetail("safety", "fphoto"); } finally { POSTS.pop(); }
+})()`, sandbox);
+check("safety detail: 사진 미리보기 + 파일 다운로드 버튼", sfPhoto.includes('<img src="/api/attachments/9101/view"') && sfPhoto.includes('data-act="file" data-n="점검표.pdf"') && sfPhoto.includes('data-real="1"') && (sfPhoto.match(/data-act="file"/g) || []).length === 2);
+// 하위 목록 경로(#/safety/list)도 같은 안전자료실 화면
+location.hash = "#/safety/list"; sandbox.render();
+check("#/safety/list renders the same 안전자료실 page", view.innerHTML.includes("sf-page") && view.innerHTML.includes('id="safetyList"') && !view.innerHTML.includes("soon-card") && !view.innerHTML.includes('id="listBody"'));
+location.hash = "#/safety/unknown"; sandbox.render();
+check("unknown #/safety/... subpath → 404 page", view.innerHTML.includes("페이지를 찾을 수 없습니다"));
+location.hash = "#/safety"; sandbox.render();
 
 // ===== 트리형 조직도 (#/about/org) — 부서 탭 · 이름 탭 · 검색 · 접기/펼치기 =====
 location.hash = "#/about/org"; sandbox.render();

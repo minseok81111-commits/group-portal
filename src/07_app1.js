@@ -102,8 +102,8 @@ const KIND = {
             desc: "조별 편성표와 교대 인수인계 기준, 휴무·대체근무 절차를 확인합니다." },
   access: { label: "출입·순찰", icon: "walk", sub: "순찰 기록·출입 조치", route: "access",
             desc: "출입 이상, 순찰 중 발견 사항, 시설 점검 결과를 기록합니다." },
-  safety: { label: "안전자료실", icon: "book", sub: "매뉴얼·서식·법령", route: "safety",
-            desc: "현장 매뉴얼, 표준 서식, 안전보건 교육자료와 법령 요약을 모았습니다." },
+  safety: { label: "안전자료실", icon: "book", sub: "보안장비·검색 · SOP·매뉴얼 · 비상·안전수칙 · 교육·체크리스트", route: "safety",
+            desc: "현장에서 바로 쓰는 보안장비 점검, 출입 검색·CS 응대 표준, 비상 대응 수칙, TBM·위험성평가 체크리스트를 모았습니다." },
   report: { label: "보고서", icon: "chart", sub: "주간·월간·분기 보고", route: "reports",
             desc: "주간·월간·분기 실적 보고와 점검 결과를 열람합니다." }
 };
@@ -675,7 +675,11 @@ function render() {
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("report", segs[2]);
     else view.innerHTML = page404();
   }
-  // 시안·데모 성격 메뉴(근무/출입/안전자료/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
+  // 안전자료실(#/safety) — 실제 DB(posts kind=safety) 기반 자료실. 하위 목록(#/safety/list)도 같은 화면, 상세는 #/safety/p/:id.
+  else if (first === "safety" && segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("safety", segs[2]);
+  else if (first === "safety" && (!segs[1] || segs[1] === "list")) view.innerHTML = pageSafety();
+  else if (first === "safety") view.innerHTML = page404();
+  // 시안·데모 성격 메뉴(근무/출입/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
     const kind = first;
@@ -775,6 +779,14 @@ function renderCrumb(segs) {
       if (segs[1] === "list") parts.push({ t: "목록" });
       else if (segs[1] === "p") { const rp = byId(segs[2]); parts.push({ t: rp ? rp.title : "문서" }); }
     }
+  }
+  else if (first === "safety") {
+    if (segs[1] === "p" && segs[2]) {
+      parts.push({ t: "안전자료실", to: "#/safety" });
+      const sp = byId(segs[2]); parts.push({ t: sp ? sp.title : "자료" });
+    } else if (segs[1] === "list") {
+      parts.push({ t: "안전자료실", to: "#/safety" }); parts.push({ t: "목록" });
+    } else parts.push({ t: "안전자료실" });
   }
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else {

@@ -3939,6 +3939,64 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .rep-print-title { font-size: 16pt; font-weight: 800; letter-spacing: -.02em; color: #000; }
   .rep-print-meta { margin-top: 2px; font-size: 9pt; color: #333; }
 }
+
+/* ============================================================
+   안전자료실 (#/safety) — 실제 DB(posts kind=safety) 기반 자료실
+   분류 칩 필터 · 실시간 키워드 검색 · 자료 카드(분류 배지 · 필독 · 요약 · 메타)
+   ============================================================ */
+.sf-page { min-width: 0; gap: var(--sp-3); overflow: hidden; }
+.sf-tools { gap: var(--sp-2); }
+.sf-toolbar { display: flex; flex-direction: column; gap: var(--sp-2); padding: 12px; border-radius: var(--r); }
+.sf-searchrow { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
+.sf-search { position: relative; flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
+.sf-search > .ic { color: var(--ink-4); }
+.sf-search input { width: 100%; height: 40px; padding: 0 36px 0 34px; font-size: var(--fs-md); }
+.sf-search input::-webkit-search-cancel-button { display: none; }
+.sf-qclear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--ink-3); }
+.sf-qclear:hover { color: var(--ink); background: var(--surface-3); }
+.sf-qclear .ic { position: static; left: auto; width: 15px; height: 15px; color: currentColor; pointer-events: none; }
+.sf-qclear[hidden] { display: none; }
+.sf-count { font-size: var(--fs-2xs); color: var(--ink-3); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sf-count b { color: var(--ink-2); font-weight: 700; }
+.sf-chips .chip { min-height: 34px; padding: 0 12px; font-size: var(--fs-xs); }
+.sf-list { min-width: 0; }
+.sf-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; }
+.sf-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border-radius: var(--r); text-decoration: none; color: inherit; position: relative; overflow: hidden; }
+.sf-card.is-pin { border-color: var(--brand-line); background: linear-gradient(180deg, var(--brand-soft) 0%, var(--surface) 46%); }
+.sf-card.is-pin::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--brand-hi), var(--brand-2)); }
+.sf-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.sf-cat { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 9px; border-radius: var(--r-full); font-size: var(--fs-2xs); font-weight: var(--fw-bold); line-height: 1.35; color: var(--tone-ink, var(--brand-ink)); background: var(--tone-soft, var(--brand-soft)); border: 1px solid var(--tone-line, var(--brand-line)); white-space: nowrap; }
+.sf-cat .ic { width: 13px; height: 13px; color: currentColor; }
+.sf-cat.t-brand { --tone-ink: var(--brand-ink); --tone-soft: var(--brand-soft); --tone-line: var(--brand-line); }
+.sf-cat.t-cyan { --tone-ink: var(--cyan); --tone-soft: var(--cyan-soft); --tone-line: var(--cyan-line); }
+.sf-cat.t-warn { --tone-ink: var(--warn); --tone-soft: var(--warn-soft); --tone-line: var(--warn-line); }
+.sf-cat.t-ok { --tone-ink: var(--ok); --tone-soft: var(--ok-soft); --tone-line: var(--ok-line); }
+.sf-pin { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: var(--r-full); font-size: var(--fs-2xs); font-weight: var(--fw-heavy); line-height: 1.35; color: var(--bad); background: var(--bad-soft); border: 1px solid var(--bad-line); white-space: nowrap; }
+.sf-pin .ic { width: 13px; height: 13px; color: currentColor; }
+.sf-arrow { margin-left: auto; display: inline-flex; color: var(--ink-4); flex: none; }
+.sf-title { font-size: var(--fs-md); font-weight: 750; letter-spacing: var(--ls-snug); line-height: 1.4; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.sf-sum { font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-3); word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sf-foot { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-top: auto; padding-top: 9px; border-top: 1px dashed var(--line); font-size: var(--fs-2xs); font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.sf-meta-i { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.sf-meta-i .ic, .sf-views .ic { width: 13px; height: 13px; color: var(--ink-4); }
+.sf-files { color: var(--ink-4); }
+.sf-files.is-has { color: var(--brand-ink); }
+.sf-files.is-has .ic { color: currentColor; }
+.sf-views { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); color: var(--ink-3); white-space: nowrap; }
+.sf-empty .empty { padding: 40px 18px; }
+.sf-note { display: flex; align-items: flex-start; gap: 6px; padding: 2px 2px 0; font-size: var(--fs-2xs); line-height: 1.55; color: var(--ink-3); word-break: keep-all; }
+.sf-note .ic { width: 14px; height: 14px; margin-top: 1px; flex: none; color: var(--ink-4); }
+@media (min-width: 700px) {
+  .sf-page { gap: var(--sp-4); }
+  .sf-toolbar { padding: 14px 16px; }
+  .sf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+  .sf-card { padding: 16px 17px 15px; gap: 7px; }
+  .sf-title { font-size: var(--fs-lg); }
+}
+@media (max-width: 359px) {
+  .sf-count { white-space: normal; }
+  .sf-views { margin-left: 0; }
+}
 </style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -4234,6 +4292,9 @@ let ORG = {            // 조직도 (#/about/org) — 부서 트리 · 이름 �
 let REPORT = {         // 보고서 · 통계 (#/reports) — 기간별 실제 DB 집계 (week | month | 30d)
   range: "month", data: null, loaded: false, loading: false, err: "", seq: 0, loadedAt: 0
 };
+let SAFETY = {         // 안전자료실 (#/safety) — 분류 필터 · 실시간 키워드 검색 (자료는 /api/bootstrap posts kind=safety)
+  cat: "", q: ""
+};
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
@@ -4380,8 +4441,8 @@ const KIND = {
             desc: "조별 편성표와 교대 인수인계 기준, 휴무·대체근무 절차를 확인합니다." },
   access: { label: "출입·순찰", icon: "walk", sub: "순찰 기록·출입 조치", route: "access",
             desc: "출입 이상, 순찰 중 발견 사항, 시설 점검 결과를 기록합니다." },
-  safety: { label: "안전자료실", icon: "book", sub: "매뉴얼·서식·법령", route: "safety",
-            desc: "현장 매뉴얼, 표준 서식, 안전보건 교육자료와 법령 요약을 모았습니다." },
+  safety: { label: "안전자료실", icon: "book", sub: "보안장비·검색 · SOP·매뉴얼 · 비상·안전수칙 · 교육·체크리스트", route: "safety",
+            desc: "현장에서 바로 쓰는 보안장비 점검, 출입 검색·CS 응대 표준, 비상 대응 수칙, TBM·위험성평가 체크리스트를 모았습니다." },
   report: { label: "보고서", icon: "chart", sub: "주간·월간·분기 보고", route: "reports",
             desc: "주간·월간·분기 실적 보고와 점검 결과를 열람합니다." }
 };
@@ -4953,7 +5014,11 @@ function render() {
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("report", segs[2]);
     else view.innerHTML = page404();
   }
-  // 시안·데모 성격 메뉴(근무/출입/안전자료/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
+  // 안전자료실(#/safety) — 실제 DB(posts kind=safety) 기반 자료실. 하위 목록(#/safety/list)도 같은 화면, 상세는 #/safety/p/:id.
+  else if (first === "safety" && segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("safety", segs[2]);
+  else if (first === "safety" && (!segs[1] || segs[1] === "list")) view.innerHTML = pageSafety();
+  else if (first === "safety") view.innerHTML = page404();
+  // 시안·데모 성격 메뉴(근무/출입/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
     const kind = first;
@@ -5053,6 +5118,14 @@ function renderCrumb(segs) {
       if (segs[1] === "list") parts.push({ t: "목록" });
       else if (segs[1] === "p") { const rp = byId(segs[2]); parts.push({ t: rp ? rp.title : "문서" }); }
     }
+  }
+  else if (first === "safety") {
+    if (segs[1] === "p" && segs[2]) {
+      parts.push({ t: "안전자료실", to: "#/safety" });
+      const sp = byId(segs[2]); parts.push({ t: sp ? sp.title : "자료" });
+    } else if (segs[1] === "list") {
+      parts.push({ t: "안전자료실", to: "#/safety" }); parts.push({ t: "목록" });
+    } else parts.push({ t: "안전자료실" });
   }
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else {
@@ -5712,7 +5785,7 @@ function pageDetail(kind, id) {
     ["작성자", a ? `<a href="#/about/member/${a.id}" style="color:var(--amber)">${esc(a.name)}</a>` : "운영"],
     [kind === "report" ? "보고 기간" : "게시일", kind === "report" ? esc(p.period || "") : `${dateFull(p.date)}`],
     ["분류", esc(p.cat)],
-    ["조회", `<span class="mono">${p.views}</span>`],
+    ["조회", `<span class="mono" id="dtViewsKv">${p.views}</span>`],
     ...(kind === "notice" ? [["읽음", `<span class="mono" id="noticeReadKv">${nStat.read} / ${nStat.total}명</span>`]] : []),
     ["첨부", p.files ? `${p.files.length}개` : "없음"],
     kind === "access" ? ["발생", `<span class="mono">${esc(p.at || "")}</span>`] : ["상태", p.status ? badge(p.status, statusTone(p)) : badge("게시", "neutral", true)],
@@ -5720,14 +5793,16 @@ function pageDetail(kind, id) {
   ];
 
   return `<div class="page">
-    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kd.label)} 목록</button>
+    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kind === "safety" ? "안전자료실" : kd.label + " 목록")}</button>
     <div class="detail-grid">
       <div>
         <article class="card article">
           <div class="a-head">
             <div class="row" style="gap:6px">
               ${badge(kd.label, "neutral", true)}
-              ${p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true)}
+              ${kind === "safety"
+                ? `<span class="sf-cat ${safetyCatMeta(p.cat).tone}">${icon(safetyCatMeta(p.cat).ic, "sm")}${esc(p.cat || "일반")}</span>${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}`
+                : (p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true))}
               ${p.state ? badge(p.status || "", statusTone(p)) : ""}
               <span style="margin-left:auto;font-size:11px;color:var(--ink-4)" class="mono">${esc(p.id.toUpperCase())}</span>
             </div>
@@ -5735,7 +5810,7 @@ function pageDetail(kind, id) {
             <div class="a-meta">
               <a class="au" href="#/about/member/${p.author}"><span class="av">${esc((a ? a.name : "운").slice(0, 1))}</span>${esc(a ? a.name : "운영")} <span style="color:var(--ink-4);font-weight:500">· ${esc(a ? a.role : "")}</span></a>
               <span>${dateFull(p.date)} (${weekday(p.date)})</span>
-              <span>조회 ${p.views}</span>
+              <span id="dtViews">조회 ${p.views}</span>
               ${kind === "notice" ? `<span class="nr-stat" id="noticeReadStat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}
               ${p.files ? `<span style="display:inline-flex;align-items:center;gap:4px">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}
             </div>
@@ -5792,7 +5867,7 @@ function pageDetail(kind, id) {
             ${kind === "notice" && isAdmin() ? `<button class="btn ghost" type="button" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button>` : ""}
             ${isAdmin() ? `<a class="btn ghost" href="#/write?edit=${p.id}">${icon("file", "sm")}수정</a>
               <button class="btn ghost" data-act="del" data-id="${p.id}" data-title="${esc(p.title)}" data-route="${route}" style="color:var(--bad)">${icon("x", "sm")}삭제</button>` : ""}
-            <a class="btn ghost" href="#/${route}/list">${icon("list", "sm")}목록으로</a>
+            <a class="btn ghost" href="${kind === "safety" ? "#/safety" : `#/${route}/list`}">${icon("list", "sm")}${kind === "safety" ? "목록으로 돌아가기" : "목록으로"}</a>
             <button class="btn ghost" data-act="copy" data-to="#/${route}/p/${p.id}">${icon("paperclip", "sm")}링크 복사</button>
             <button class="btn ghost" data-act="print">${icon("print", "sm")}인쇄</button>
           </div>
@@ -6668,6 +6743,25 @@ document.addEventListener("click", function (e) {
       break;
     }
 
+    case "safetyCat": {
+      const v = el.dataset.cat || "";
+      if (SAFETY.cat === v) break;
+      SAFETY.cat = v;
+      $$(".sf-chips .chip[data-act='safetyCat']").forEach(c => {
+        const on = (c.dataset.cat || "") === v;
+        c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      paintSafetyList();
+      break;
+    }
+    case "safetyQClear": {
+      SAFETY.q = "";
+      const qi = $("#safetyQ"); if (qi) { qi.value = ""; qi.focus(); }
+      paintSafetyList();
+      break;
+    }
+
     case "cat": {
       const v = el.dataset.cat;
       LIST.pin = v === "__pin";
@@ -7407,7 +7501,8 @@ function startWeather() {
   state.timers.push(WEATHER.timer);
 }
 
-function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육"); }
+// 안전자료실의 교육·체크리스트 분류 자료(필요 시 TBM 화면에서 참고 목록으로 쓰기 위한 도우미).
+function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat === "교육·체크리스트"); }
 
 /* 홈 · 전체메뉴 공용 미니멀 아코디언 — 대분류 4개, 한 번에 하나만 열린다.
    시안·데모 성격 메뉴는 soon:true → '준비중' 배지, 모바일 TBM 은 미서명 있을 때 '서명 대기 N건' 배지. */
@@ -7428,7 +7523,7 @@ function menuGroups() {
       { to: "#/access", t: "출입 · 보안", soon: true }
     ] },
     { k: "safety", title: "안전 · 교육 자료", items: [
-      { to: "#/safety", t: "안전자료실", soon: true },
+      { to: "#/safety", t: "안전자료실" },
       { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
       { to: "#/reports", t: "보고서 · 통계" }
     ] },
@@ -8123,10 +8218,10 @@ function pageGates() {
   </div>`;
 }
 /* ---------- 시안·데모 메뉴 → 준비중 화면 ---------- */
-// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입·안전자료실)는
+// 운영 기능이 아닌 시안/데모 성격 라우트(근무표·게이트·출입)는
 // 가짜 샘플 데이터 대신 깔끔한 '🚧 준비 중입니다' 안내 화면을 보여 준다.
-// 회사 소개(#/about)·조직도(#/about/org)·보고서·통계(#/reports)는 정식 오픈한 실제 동작 화면이다.
-const SOON_ROUTES = ["shift", "gates", "access", "safety", "about"];
+// 안전자료실(#/safety)·회사 소개(#/about)·조직도(#/about/org)·보고서·통계(#/reports)는 정식 오픈한 실제 동작 화면이다.
+const SOON_ROUTES = ["shift", "gates", "access", "about"];
 function soonInfo(segs) {
   const first = (segs && segs[0]) || "";
   const second = (segs && segs[1]) || "";
@@ -8138,7 +8233,6 @@ function soonInfo(segs) {
   }
   if (first === "gates") return { key: "gates", label: "게이트 상태", group: "근무 · 출입 관리" };
   if (first === "access") return { key: "access", label: "출입 · 보안", group: "근무 · 출입 관리" };
-  if (first === "safety") return { key: "safety", label: "안전자료실", group: "안전 · 교육 자료" };
   if (first === "about") {
     if (second === "org") return null;       // 조직도는 실제 동작 화면(준비중 아님)
     if (!second) return null;                 // 회사 소개(#/about) 정식 오픈
@@ -8687,6 +8781,128 @@ async function loadReport() {
 function hydrateReports() {
   if (!REPORT.loading && (!REPORT.loaded || !REPORT.loadedAt || Date.now() - REPORT.loadedAt > 60000)) loadReport();
   else { const body = $("#repBody"); if (body) body.innerHTML = reportBodyHtml(); }
+}
+
+/* ---------- 안전자료실 (#/safety) — 실제 DB(posts kind=safety) 기반 자료실 ----------
+   분류(보안장비·검색 / SOP·매뉴얼 / 비상·안전수칙 / 교육·체크리스트) 칩 필터와
+   실시간 키워드 검색으로 자료 카드를 보고, 누르면 #/safety/p/:id 상세로 들어간다.
+   자료·첨부는 /api/bootstrap 의 posts(kind=safety) + attachments 를 그대로 쓴다. */
+const SAFETY_CATS = [
+  { key: "", label: "전체", ic: "grid", tone: "t-brand" },
+  { key: "보안장비·검색", label: "보안장비·검색", ic: "scan", tone: "t-brand" },
+  { key: "SOP·매뉴얼", label: "SOP·매뉴얼", ic: "book", tone: "t-cyan" },
+  { key: "비상·안전수칙", label: "비상·안전수칙", ic: "alert", tone: "t-warn" },
+  { key: "교육·체크리스트", label: "교육·체크리스트", ic: "checkc", tone: "t-ok" }
+];
+function safetyCatMeta(cat) {
+  return SAFETY_CATS.find(c => c.key && c.key === cat) || { key: cat, label: cat || "일반", ic: "folder", tone: "t-brand" };
+}
+function safetyAllPosts() { return POSTS.filter(p => p.kind === "safety"); }
+function safetyPosts() {
+  return safetyAllPosts().slice().sort((a, b) =>
+    (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+    String(b.date || "").localeCompare(String(a.date || "")) ||
+    String(b.createdAt || "").localeCompare(String(a.createdAt || "")) ||
+    String(a.id).localeCompare(String(b.id)));
+}
+function safetyHaystack(p) {
+  const a = mem(p.author);
+  return [p.title, p.summary, p.body, (p.tags || []).join(" "), p.cat, a ? a.name : ""].join(" ").toLowerCase();
+}
+function safetyFiltered() {
+  const q = String(SAFETY.q || "").trim().toLowerCase();
+  let arr = safetyPosts();
+  if (SAFETY.cat) arr = arr.filter(p => p.cat === SAFETY.cat);
+  if (q) arr = arr.filter(p => safetyHaystack(p).includes(q));
+  return arr;
+}
+function safetyCounts() {
+  const all = safetyAllPosts();
+  const byCat = {};
+  for (const p of all) byCat[p.cat] = (byCat[p.cat] || 0) + 1;
+  return { total: all.length, pinned: all.filter(p => p.pinned).length, byCat };
+}
+function safetyCountText() {
+  const rows = safetyFiltered();
+  const all = safetyAllPosts().length;
+  const cond = [];
+  if (SAFETY.cat) cond.push(esc(SAFETY.cat));
+  if (SAFETY.q) cond.push(`'${esc(SAFETY.q)}' 검색`);
+  if (!cond.length) return `전체 <b>${all}</b>건`;
+  return `${cond.join(" · ")} · 총 <b>${rows.length}</b>건 / 전체 ${all}건`;
+}
+function safetyCardHtml(p) {
+  const a = mem(p.author);
+  const m = safetyCatMeta(p.cat);
+  const nf = (p.files || []).length;
+  return `<a class="card hoverable sf-card${p.pinned ? " is-pin" : ""}" href="#/safety/p/${esc(p.id)}" data-cat="${esc(p.cat)}">
+    <div class="sf-card-top">
+      <span class="sf-cat ${m.tone}">${icon(m.ic, "sm")}${esc(p.cat || "일반")}</span>
+      ${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}
+      <span class="sf-arrow" aria-hidden="true">${icon("chev", "sm")}</span>
+    </div>
+    <h3 class="sf-title">${esc(p.title)}</h3>
+    <p class="sf-sum">${esc(p.summary || "")}</p>
+    <div class="sf-foot">
+      <span class="sf-meta-i">${icon("user", "sm")}${esc(a ? a.name : "운영")}</span>
+      <span class="sf-meta-i">${icon("cal", "sm")}${dateFull(p.date)}</span>
+      <span class="sf-meta-i sf-files${nf ? " is-has" : ""}">${icon("paperclip", "sm")}첨부 ${nf}개</span>
+      <span class="sf-views">${icon("eye", "sm")}${Number(p.views || 0).toLocaleString("ko-KR")}</span>
+    </div>
+  </a>`;
+}
+function safetyListHtml() {
+  const rows = safetyFiltered();
+  if (!rows.length) return `<div class="card sf-empty"><div class="empty">${icon("search")}<b>조건에 맞는 안전자료가 없습니다</b><span>검색어를 줄이거나 다른 분류를 선택해 보세요.</span></div></div>`;
+  return `<div class="sf-grid">${rows.map(safetyCardHtml).join("")}</div>`;
+}
+function pageSafety() {
+  const cnt = safetyCounts();
+  const chips = SAFETY_CATS.map(c => {
+    const on = SAFETY.cat === c.key;
+    const n = c.key ? (cnt.byCat[c.key] || 0) : cnt.total;
+    return `<button type="button" class="chip${on ? " on" : ""}" data-act="safetyCat" data-cat="${esc(c.key)}" aria-pressed="${on ? "true" : "false"}">${esc(c.label)} <span class="n">${n}</span></button>`;
+  }).join("");
+  return `<div class="page sf-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("book", "sm")}안전 · 교육 자료</div>
+        <h2 class="ptitle">안전자료실</h2>
+        <p class="desc">현장에서 바로 쓰는 보안장비 점검, 출입 검색·CS 응대 표준, 비상 대응 수칙, TBM·위험성평가 체크리스트를 모았습니다.</p>
+      </div>
+      <div class="tools sf-tools">
+        ${isAdmin() ? `<a class="btn solid" id="safetyNewBtn" href="#/write?kind=safety">${icon("plus", "sm")}새 자료 등록</a>` : ""}
+      </div>
+    </div>
+    <div class="card sf-toolbar">
+      <div class="sf-searchrow">
+        <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
+        <span class="sf-count" id="safetyCount">${safetyCountText()}</span>
+      </div>
+      <div class="chips sf-chips" role="group" aria-label="안전자료 분류">${chips}</div>
+    </div>
+    <div class="sf-list" id="safetyList">${safetyListHtml()}</div>
+    <p class="sf-note">${icon("info", "sm")}<span>로그인한 전 직원이 열람·검색·첨부 다운로드를 할 수 있고, 새 자료 등록·수정·삭제는 관리자만 할 수 있습니다. · 총 ${cnt.total}건 · 필독 ${cnt.pinned}건</span></p>
+  </div>`;
+}
+function paintSafetyList() {
+  const list = $("#safetyList"); if (!list) return;
+  list.innerHTML = safetyListHtml();
+  const c = $("#safetyCount"); if (c) c.innerHTML = safetyCountText();
+  const cb = $(".sf-qclear"); if (cb) cb.hidden = !SAFETY.q;
+}
+// 안전자료 상세를 열면 조회수를 1 올린다(기존 GET /api/posts/:id 가 views +1 후 최신값을 돌려줌).
+async function bumpSafetyView(id) {
+  const p = byId(id);
+  if (!p || p.kind !== "safety") return;
+  try {
+    const res = await api(`/api/posts/${encodeURIComponent(id)}`);
+    const n = res && res.post ? Number(res.post.views) : NaN;
+    if (!isFinite(n)) return;
+    p.views = n;
+    const a = $("#dtViews"); if (a) a.textContent = `조회 ${n}`;
+    const b = $("#dtViewsKv"); if (b) b.textContent = String(n);
+  } catch (e) { /* 조회수 기록은 실패해도 화면을 막지 않는다 */ }
 }
 
 /* ---------- 모바일 TBM (#/tbm) — 개설 · 초대 · 자필 서명 ---------- */
@@ -10626,6 +10842,10 @@ function titleFor(segs) {
     if (segs[1] === "list") return rkd.label + " 목록";
     return rkd.label + " · 시설보안 그룹 포털";
   }
+  if (first === "safety") {
+    if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title + " · 안전자료실 · 휴먼TSS 시설·안전 포털";
+    return "안전자료실 · 휴먼TSS 시설·안전 포털";
+  }
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title;
@@ -10644,6 +10864,19 @@ function hydrate(segs) {
   if (first === "handover") loadHandovers(true);
   if (first === "about" && segs[1] === "org") loadOrg();
   if (first === "reports" && !segs[1]) hydrateReports();
+  if (first === "safety" && (!segs[1] || segs[1] === "list")) {
+    const qi = $("#safetyQ");
+    if (qi) {
+      qi.value = SAFETY.q;
+      let qt = null;
+      qi.addEventListener("input", () => {
+        clearTimeout(qt);
+        qt = setTimeout(() => { SAFETY.q = qi.value.trim(); paintSafetyList(); }, 140);
+      });
+    }
+    const qc = $(".sf-qclear"); if (qc) qc.hidden = !SAFETY.q;
+  }
+  if (first === "safety" && segs[1] === "p" && segs[2]) bumpSafetyView(segs[2]);
   if (first === "tbm") {
     if (segs[1] === "new") { if (isAdmin()) loadTbmCandidates(); }
     else if (segs[1] === "p" && segs[2]) loadTbmDetail(segs[2]);
@@ -10662,7 +10895,7 @@ function hydrate(segs) {
   }).catch(() => {});
 
   const kind = first === "reports" ? "report" : first;
-  if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs)) hydrateList(kind);
+  if (kind && KIND[kind] && segs[1] === "list" && !soonInfo(segs) && first !== "safety") hydrateList(kind);
   // 공지 상세를 열면 자동으로 읽음 기록(POST /api/notices/:id/read)
   if (kind === "notice" && segs[1] === "p" && segs[2]) markNoticeRead(segs[2]);
 

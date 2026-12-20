@@ -25,6 +25,7 @@ const { parseImportFile } = require('./user-import');
 const org = require('./org');
 const qr = require('./qr');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
+const { SAFETY_CATEGORIES, SAFETY_SEED_KEY, LEGACY_CAT_FALLBACK, LEGACY_POST_CAT, SAFETY_DEFAULTS } = require('./safety-seed');
 
 /* ------------------------------------------------------------------ .env */
 (function loadDotEnv() {
@@ -90,6 +91,9 @@ const ready = (async () => {
   // live_comments 테이블은 db.init() 의 CREATE TABLE IF NOT EXISTS 로 자동 생성된다.
   try { await ensureBootstrapped(); }
   catch (e) { console.error('[server] ensureBootstrapped 실패:', e && e.message ? e.message : e); }
+  // 안전자료실(#/safety) 정식 오픈 — 기존 시드 자료 분류 정리 + 실무 기본 자료 1회 보충 (운영 Neon 포함 무중단).
+  try { await ensureSafetyLibrary(); }
+  catch (e) { console.error('[server] ensureSafetyLibrary 실패:', e && e.message ? e.message : e); }
 })();
 
 // 없는 테스트 계정만 INSERT ... ON CONFLICT DO NOTHING 으로 채운다(기존 데이터 보존).
@@ -114,6 +118,94 @@ async function ensureBootstrapped() {
     console.log(`[server] 테스트 계정 ${created.length}개를 보충했습니다: ${created.join(', ')}`);
   }
   return created;
+}
+
+/* ---------------------------------------------- 안전자료실(#/safety) 기본 시드 v27 */
+// 안전자료실을 처음 정식 오픈할 때 한 번만 실행한다(app_settings key=safety_library_v27).
+//   1) 기존 데모 안전자료(f01~f12)의 분류를 현장 실무 4분류로 옮긴다 (내용·첨부·조회수는 그대로).
+//   2) 실무 기본 자료 5건(f13~f17)을 추가한다 — 이미 같은 번호가 있으면 건너뛴다.
+//   3) 기본 자료에 붙은 체크리스트(CSV)는 업로드와 같은 저장소(R2 / PostgreSQL BYTEA / uploads/)에 넣는다.
+// 서버를 다시 켜도 한 번 표시가 남아 있어 중복 추가하지 않는다(운영 Neon에도 무중단 1회 적용).
+async function ensureSafetyLibrary() {
+  if (process.env.ENSURE_SAFETY_SEED === 'false') return { skipped: true };
+  const mark = await db.getSetting(SAFETY_SEED_KEY);
+  if (mark && String(mark.value || '') === '1') return { skipped: true };
+  const now = nowIso();
+  const result = await db.tx(async () => {
+    const posts = (await db.listPosts({ kind: 'safety', includeDrafts: true })).items;
+    const existing = new Map(posts.map(p => [String(p.id), p]));
+    const members = await db.listMembers();
+    const authorId = members.some(m => m.id === 'm3') ? 'm3' : ((members[0] && members[0].id) || 'm3');
+
+    // 1) 기존 안전자료 분류 정리 — 이미 새 분류인 자료는 건드리지 않는다.
+    const recategorized = [];
+    for (const p of posts) {
+      if (SAFETY_CATEGORIES.includes(p.cat)) continue;
+      const to = LEGACY_POST_CAT[p.id] || LEGACY_CAT_FALLBACK[p.cat] || null;
+      if (!to || !SAFETY_CATEGORIES.includes(to) || to === p.cat) continue;
+      await db.updatePostCategory(p.id, to, now);
+      recategorized.push(`${p.id}:${p.cat}→${to}`);
+    }
+
+    // 2) 실무 기본 자료 보충 (같은 id 가 이미 있으면 그대로 둔다).
+    const inserted = [];
+    const defaultIds = new Set(SAFETY_DEFAULTS.map(d => d.id));
+    for (const d of SAFETY_DEFAULTS) {
+      if (existing.has(d.id)) continue;
+      const related = Array.isArray(d.related)
+        ? d.related.filter(id => existing.has(id) || defaultIds.has(id)) : [];
+      await db.insertPost({
+        id: d.id, kind: 'safety', cat: d.cat, title: d.title, summary: d.summary || '', body: d.body,
+        author_id: authorId, publish_state: 'published', pinned: d.pinned ? 1 : 0,
+        work_status: null, tone: null, place: null, occurred_at: null, period: null,
+        tags_json: JSON.stringify(d.tags || []), table_json: null, gantt_json: null,
+        related_json: JSON.stringify(related), views: 0, published_at: d.date,
+        created_at: now, updated_at: now, created_by: null, updated_by: null
+      });
+      inserted.push(d.id);
+      // 3) 기본 첨부(체크리스트 CSV) — 실패해도 글·다른 자료 등록은 막지 않는다.
+      for (const f of (d.attachments || [])) {
+        try {
+          const buf = Buffer.from('\uFEFF' + String(f.content || ''), 'utf8');
+          const stored = await storeSeedAttachmentFile(f.ext || 'txt', f.mime || 'text/plain', buf);
+          const aid = await db.insertAttachment({
+            post_id: d.id, filename: f.filename, stored_name: stored.storedName,
+            ext: f.ext || '', mime: f.mime || null, size_bytes: buf.length, size_label: formatSize(buf.length),
+            is_demo: 0, uploaded_by: null, created_at: now
+          });
+          if (!stored.r2Key && db.kind() === 'pg') await db.putAttachmentBlob(aid, buf);
+        } catch (e) {
+          console.error('[safety-seed] 기본 첨부 저장 실패:', d.id, f.filename, e && e.message);
+        }
+      }
+    }
+
+    await db.setSetting(SAFETY_SEED_KEY, '1', now);
+    if (inserted.length || recategorized.length) {
+      await db.insertAudit({
+        user_id: null, login_id: null, action: 'safety.seed', target: inserted.join(',') || recategorized.map(x => x.split(':')[0]).join(','),
+        detail: { inserted, recategorized, source: 'ensureSafetyLibrary' }, ip: null, created_at: now
+      });
+    }
+    return { inserted, recategorized };
+  });
+  if (result.inserted.length || result.recategorized.length) {
+    console.log(`[server] 안전자료실 기본 준비: 기본 자료 ${result.inserted.length}건 보충(${result.inserted.join(', ') || '-'}) · 분류 정리 ${result.recategorized.length}건`);
+  }
+  return result;
+}
+// 기본 자료의 체크리스트 파일을 업로드와 같은 저장소에 넣는다(R2 → 표시자 / PostgreSQL → BYTEA / SQLite → uploads/).
+async function storeSeedAttachmentFile(ext, mime, buf) {
+  if (r2.isEnabled()) {
+    const key = r2.newObjectKey(ext);
+    await r2.putObject(key, buf, mime || 'application/octet-stream');
+    return { storedName: r2.markerFor(key), r2Key: key };
+  }
+  if (db.kind() === 'pg') return { storedName: null, r2Key: null };
+  const name = crypto.randomBytes(12).toString('hex') + '.' + ext;
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
+  return { storedName: name, r2Key: null };
 }
 
 const app = express();
@@ -1162,6 +1254,7 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.status': 'TBM 마감 상태 변경', 'tbm.export': 'TBM 서명부 엑셀',
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
   'report.export': '보고서 CSV 내보내기',
+  'safety.seed': '안전자료실 기본 자료 준비',
   'admin.backup': '전체 데이터 백업',
   'auth.privacy_agree': '개인정보 동의',
   'live.comment.create': '실시간 톡 메시지', 'live.comment.delete': '실시간 톡 삭제',

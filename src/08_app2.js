@@ -329,7 +329,7 @@ function pageDetail(kind, id) {
     ["작성자", a ? `<a href="#/about/member/${a.id}" style="color:var(--amber)">${esc(a.name)}</a>` : "운영"],
     [kind === "report" ? "보고 기간" : "게시일", kind === "report" ? esc(p.period || "") : `${dateFull(p.date)}`],
     ["분류", esc(p.cat)],
-    ["조회", `<span class="mono">${p.views}</span>`],
+    ["조회", `<span class="mono" id="dtViewsKv">${p.views}</span>`],
     ...(kind === "notice" ? [["읽음", `<span class="mono" id="noticeReadKv">${nStat.read} / ${nStat.total}명</span>`]] : []),
     ["첨부", p.files ? `${p.files.length}개` : "없음"],
     kind === "access" ? ["발생", `<span class="mono">${esc(p.at || "")}</span>`] : ["상태", p.status ? badge(p.status, statusTone(p)) : badge("게시", "neutral", true)],
@@ -337,14 +337,16 @@ function pageDetail(kind, id) {
   ];
 
   return `<div class="page">
-    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kd.label)} 목록</button>
+    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kind === "safety" ? "안전자료실" : kd.label + " 목록")}</button>
     <div class="detail-grid">
       <div>
         <article class="card article">
           <div class="a-head">
             <div class="row" style="gap:6px">
               ${badge(kd.label, "neutral", true)}
-              ${p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true)}
+              ${kind === "safety"
+                ? `<span class="sf-cat ${safetyCatMeta(p.cat).tone}">${icon(safetyCatMeta(p.cat).ic, "sm")}${esc(p.cat || "일반")}</span>${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}`
+                : (p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true))}
               ${p.state ? badge(p.status || "", statusTone(p)) : ""}
               <span style="margin-left:auto;font-size:11px;color:var(--ink-4)" class="mono">${esc(p.id.toUpperCase())}</span>
             </div>
@@ -352,7 +354,7 @@ function pageDetail(kind, id) {
             <div class="a-meta">
               <a class="au" href="#/about/member/${p.author}"><span class="av">${esc((a ? a.name : "운").slice(0, 1))}</span>${esc(a ? a.name : "운영")} <span style="color:var(--ink-4);font-weight:500">· ${esc(a ? a.role : "")}</span></a>
               <span>${dateFull(p.date)} (${weekday(p.date)})</span>
-              <span>조회 ${p.views}</span>
+              <span id="dtViews">조회 ${p.views}</span>
               ${kind === "notice" ? `<span class="nr-stat" id="noticeReadStat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}
               ${p.files ? `<span style="display:inline-flex;align-items:center;gap:4px">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}
             </div>
@@ -409,7 +411,7 @@ function pageDetail(kind, id) {
             ${kind === "notice" && isAdmin() ? `<button class="btn ghost" type="button" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button>` : ""}
             ${isAdmin() ? `<a class="btn ghost" href="#/write?edit=${p.id}">${icon("file", "sm")}수정</a>
               <button class="btn ghost" data-act="del" data-id="${p.id}" data-title="${esc(p.title)}" data-route="${route}" style="color:var(--bad)">${icon("x", "sm")}삭제</button>` : ""}
-            <a class="btn ghost" href="#/${route}/list">${icon("list", "sm")}목록으로</a>
+            <a class="btn ghost" href="${kind === "safety" ? "#/safety" : `#/${route}/list`}">${icon("list", "sm")}${kind === "safety" ? "목록으로 돌아가기" : "목록으로"}</a>
             <button class="btn ghost" data-act="copy" data-to="#/${route}/p/${p.id}">${icon("paperclip", "sm")}링크 복사</button>
             <button class="btn ghost" data-act="print">${icon("print", "sm")}인쇄</button>
           </div>

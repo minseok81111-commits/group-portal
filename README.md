@@ -47,8 +47,8 @@ npm install            # 최초 1회
 - **이슈·조치 (`#/issues`)**: 이슈 리스트업 + 상태 필터(전체/미조치/조치중/조치완료) + 카드에서 원탭으로 상태 변경(미조치 → 조치중 → 조치완료 → 다시 열기) + 사진 첨부 신규 이슈 등록.
 - **실시간 현장 날씨**: 홈 3×3 타일 바로 아래에 Open-Meteo 무료 API(키 불필요) 기반 날씨 위젯 — 화성 반월동/수원/오산/평택 선택, 현재 기온·상태·시간별 예보, 실패 시 저장값/재시도 폴백.
 - 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
-- 테스트: `npm test` — 임시 DB로 서버를 띄워 ① curl 검증(75개: 세션·권한·잠금·업로드·실시간톡·순회점검·이슈·PWA 파일·메일 응답)
-  ② DOM 셰임 라우트 검증(42개 라우트) ③ 메일 발송 검증(27개: Brevo·Resend 규격·첨부 base64)을 차례로 돌립니다.
+- 테스트: `npm test` — 임시 DB로 서버를 띄워 ① curl 검증(197개 항목: 세션·권한·잠금·업로드·실시간톡·순회점검·이슈·TBM·보고서·안전자료실·PWA 파일·메일 응답)
+  ② DOM 셰임 라우트 검증(45개 라우트) ③ 메일 발송 검증(42개: Brevo·Resend 규격·첨부 base64)을 차례로 돌립니다.
   PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
   (로컬에서 같은 PostgreSQL 엔진을 띄워 설치·재시작·영속성까지 검사). 메일만 보려면 `npm run test:mail`.
 - 클라우드(무료 호스팅)에 올리는 방법은 **`downloads/cloud-deploy-guide.md`** 를 보세요.
@@ -89,6 +89,7 @@ projects/group-portal/
 ├─ r2.js              Cloudflare R2(S3 호환) 오브젝트 스토리지 — Node 내장 crypto 로 SigV4 서명(외부 패키지 0)
 ├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
 ├─ seed-data.json     기존 데모에서 추출한 원본 데이터 (scripts/extract-demo-data.mjs 로 재생성 가능)
+├─ safety-seed.js     안전자료실(#/safety) 기본 자료 5건·기존 데모 안전자료 4분류 정리·체크리스트 CSV — server.js ensureSafetyLibrary() 가 1회 적용
 ├─ build.mjs          src/ 조각 → public/index.html 빌드
 ├─ start.sh           설치 확인 + .env 생성 + 첫 시드 + 서버 실행 (macOS/Linux)
 ├─ start-windows.bat  Windows용 실행 파일 (Node.js 확인 → 설치 → 실행 → 브라우저 열기)
@@ -109,6 +110,7 @@ projects/group-portal/
 │  ├─ verify-tbm-v23.py  모바일 TBM 고도화(QR·프리셋·비로그인 현장 서명·메뉴/탭바) 실브라우저 점검 + 스크린샷
 │  ├─ verify-about-v25.py  회사 소개(#/about) 정식 오픈 실브라우저 점검(메뉴→소개 전환·반응형·라이트/다크) + 스크린샷
 │  ├─ verify-reports-v26.py  보고서·통계(#/reports) 정식 오픈 실브라우저 점검(기간 전환·CSV·인쇄·반응형·라이트/다크) + 스크린샷
+│  ├─ verify-safety-v27.py  안전자료실(#/safety) 정식 오픈 실브라우저 점검(분류 필터·실시간 검색·상세·첨부 다운로드·반응형·라이트/다크) + 스크린샷
 │  ├─ backup.js       백업 스크립트
 │  └─ set-password.js 샘플 계정 비밀번호 변경(관리용)
 ├─ uploads/           첨부 저장소 (정적 공개 X, .gitignore)
@@ -160,7 +162,7 @@ projects/group-portal/
 | GET | `/api/me` | 로그인 | 내 정보 + 내 확인기록(`reads`). 앱을 새로 열거나 새로고침할 때 호출되며, 감사로그에 `auth.visit`('포털 접속')을 남긴다 — 같은 사용자의 최근 `auth.login`/`auth.visit` 이 10분 이내면 건너뜀(10분 쿨다운) |
 | GET | `/api/org` | 로그인 | **트리형 조직도**(`#/about/org`) — 활성 계정(비번 해시 제외)을 부서 경로(`team`/`part` 또는 `>` 구분 경로) 기준으로 계층 트리화. 사진의 HS2사업팀 기본 부서 골격(나노1~3그룹·화성1팀 7파트·화성2/3팀·미래기술·2지원·대표이사·HS1/3/4사업팀·노동조합)은 계정이 없어도 인원 0 으로 내려가고 계정이 생기면 상위 부서 인원이 자동 합산됩니다. 응답: `{ok,total,departments,tree:[{name,path,members,children,count,directCount}]}` — 구성원 `{id,loginId,sabun,name,team,part,shift,position,role,empStatus,isSelf}` |
 | GET | `/api/bootstrap` | 로그인 | 화면 초기 데이터 일괄(게시글·구성원·게이트·순찰·근무표·알림) + `noticeStats`(공지별 `{read, total}` — 카드의 `읽음 N / 전체 M명`) + `tbmPending`(내 서명 대기 TBM 건수) |
-| GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 |
+| GET | `/api/posts?cat=&q=&page=&per=&kind=&sort=&pin=` | 로그인 | 게시글 목록·검색·페이지 — 안전자료실은 `kind=safety` 로 조회하며 분류(`cat=보안장비·검색|SOP·매뉴얼|비상·안전수칙|교육·체크리스트`)·검색(`q=`)·필독(`pin=1`)을 그대로 씁니다 |
 | GET | `/api/posts/:id` | 로그인 | 상세(조회수 +1) |
 | POST | `/api/posts` | 관리자·최고관리자 | 게시글 작성 |
 | PUT | `/api/posts/:id` | 관리자·최고관리자 | 수정 |
@@ -242,7 +244,7 @@ projects/group-portal/
 
 설계안 3장 그대로: `users`, `posts`, `post_reads`, `attachments`, `patrol_logs`, `shift_assignments`, `audit_logs`
 화면에 필요한 보조 테이블: `members`, `gates`, `sessions`, `live_comments`, `patrol_inspections`, `issues`, `app_settings`
-- `app_settings`: key, value, updated_at — 포털 전역 설정(`report_email` = 자동 메일 받는 주소). 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성(기존 운영 DB 무중단 호환)
+- `app_settings`: key, value, updated_at — 포털 전역 설정(`report_email` = 자동 메일 받는 주소, `safety_library_v27` = 안전자료실 기본 자료 보충(1회) 완료 표시). 서버 시작 시 `CREATE TABLE IF NOT EXISTS` 로 자동 생성(기존 운영 DB 무중단 호환)
 - `live_comments`: id, author_id, author_name, author_role, device_label, content, created_at
 - `patrol_inspections`: id, zone, content, before_attachment_id, after_attachment_id, author_id, author_name, author_role, device_label, created_at (사진은 `attachments` + `attachment_blobs`/`uploads` 재활용)
 - `issues`: id, title, description, location, status(open/doing/done), photo_attachment_id, author_id, author_name, author_role, created_at, updated_at, resolved_at, resolved_by, resolved_by_name
@@ -287,7 +289,7 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 
 - **앱 셸**: 상단 앱바(맨 왼쪽 `≡`/`✕` 메뉴 버튼(44×44px) · 아바타 · `휴먼TSS 시설·안전 포털` · 오늘 날짜 · 테마 · 계정 · 로그아웃) + 하단 고정 탭바(`홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴`). 데스크톱(760px 이상)에서는 `max-width 880px` 본문 + 중앙 플로팅 탭바로 반응형 표시.
 - **홈 `#/`**: 메인 사진 히어로 하나만 — 상단바와 하단 탭바 사이를 꽉 채우는 풀블리드(자동 순환 메인 사진 3장 + `HUMAN TSS · HS2 사업팀` + 짧은 인사). 4.5초마다 `team → couple → scanner` 순서로 0.9초 크로스페이드 전환하며, 다른 화면으로 이동하면 타이머를 지웁니다. 아코디언·목록·카드·버튼은 두지 않습니다. 대분류 4개 아코디언과 검색창은 전체메뉴 `#/menu`에만 있습니다.
-- **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정, `#/reports` 보고서·통계(실제 DB 집계), `#/about` 회사 소개(휴먼TSS 공식 홈페이지 기준), `#/about/org` 조직도. 기존 공지·근무·출입·안전자료·보고서 문서(`#/reports/list`·`#/reports/p/:id`)·검색·글쓰기 라우트는 그대로 동작합니다.
+- **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정, `#/reports` 보고서·통계(실제 DB 집계), `#/safety` 안전자료실(실제 DB posts `kind=safety` · `#/safety/p/:id` 상세 · `#/safety/list` 같은 화면), `#/about` 회사 소개(휴먼TSS 공식 홈페이지 기준), `#/about/org` 조직도. 기존 공지·근무·출입·보고서 문서(`#/reports/list`·`#/reports/p/:id`)·검색·글쓰기 라우트는 그대로 동작합니다.
 - **이미지**: `public/images/hero-3d-team.webp`(근무자 3명, WebP 59KB), `public/images/hero-3d-couple.webp`(정장 남녀 2명, WebP 66KB), `public/images/hero-3d-scanner.webp`(금속탐지기 안내 보안요원, WebP 73KB) — 세 장 모두 1200px 이하 WebP이며 홈 히어로에서 자동 순환합니다. 원본 PNG는 각 1.3MB입니다.
 - **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
@@ -431,6 +433,8 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
+- 2026-12-20: **안전자료실(`#/safety`) 정식 오픈 — 실제 DB(`posts` kind=safety + `attachments`) 기반 자료실 · 분류 4종·실시간 검색·필독·첨부 · SW v27** —
+  전체메뉴 `안전 · 교육 자료`의 `안전자료실`에서 `준비중` 배지를 떼고(준비중 5곳→4곳: `#/shift/table`, `#/shift`, `#/gates`, `#/access`), 로그인한 전 직원이 열람·검색·첨부 다운로드할 수 있는 안전자료실을 열었습니다. (1) **백엔드·기본 시드** — `posts(kind='safety')` 와 `attachments`, 기존 `GET /api/posts?kind=safety&cat=&q=&pin=`·`GET /api/posts/:id`(조회수 +1)·`POST/PUT/DELETE /api/posts`(관리자 전용, 일반 403)·`/api/attachments/:id/download` 를 그대로 살렸습니다. 서버 시작 시 `ensureSafetyLibrary()`(`safety-seed.js`)가 `app_settings.safety_library_v27` 표시로 **한 번만** 실행되어, 기존 데모 안전자료 12건(f01~f12)은 내용·첨부·조회수를 그대로 둔 채 실무 4분류로 분류만 옮기고(보안장비·검색 3 / SOP·매뉴얼 6 / 비상·안전수칙 4 / 교육·체크리스트 4, 총 17건), 실무 기본 자료 5건(f13~f17)을 보충합니다: `M/D · S/G · X-Ray 보안장비 기본 점검`(필독) · `출입인원 검색 및 CS 응대 표준` · `비상상황 대응 및 한랭질환 예방 수칙` · `TBM · 위험성평가 체크리스트` · `X-Ray 화상 판독 기본 — 반입금지 물품 식별 기준`. f13·f16 에는 체크리스트 CSV 2개를 업로드와 같은 저장소(R2 / PostgreSQL BYTEA / uploads)에 실제 첨부로 넣었고, 감사로그 `safety.seed` 를 남깁니다. (2) **화면 `#/safety`** — 분류 필터 칩 5개(`전체` / `보안장비·검색` / `SOP·매뉴얼` / `비상·안전수칙` / `교육·체크리스트`, 건수 표시)와 실시간 키워드 검색창(제목·요약·본문·태그·작성자·분류, 140ms 디바운스, 검색어 지우기), 관리자에게만 보이는 `+ 새 자료 등록`(`#/write?kind=safety`), 자료 카드(분류 배지 · `필독` 핀 · 요약 2줄 · 작성자 · 작성일 · 첨부 개수 · 조회수)를 1열(모바일)·2열(데스크톱)로 보여 주고, 카드를 누르면 `#/safety/p/:id` 상세(본문 · 사진 미리보기 · 첨부 다운로드 · `목록으로 돌아가기` · 관리자 수정/삭제)로 들어가며 상세 열람 시 조회수가 1씩 올라갑니다(`GET /api/posts/:id`). `#/safety/list` 도 같은 화면으로 동작합니다. 라우팅: `soonInfo()` 에서 `safety` 제거 · `menuGroups()` `soon:true` 제거, `render()` `#/safety` 분기, 제목(`안전자료실 · 휴먼TSS 시설·안전 포털`) · 브레드크럼 추가. CSS 는 기존 토큰만 써서 라이트·다크에 자동 반응(`src/02_appcss.html` 의 `.sf-*`). `public/sw.js` 캐시 `htss-portal-v27`. 테스트: `test/verify-curl.sh` [21] 안전자료실 시드·분류·검색·조회수·첨부 다운로드·권한·관리자 등록/수정/삭제, `test/smoke.mjs`(준비중 배지 5→4 · `#/safety` 셸/칩 5/카드 17/필독/분류 필터/실시간 검색/빈 상태/관리자 전용 버튼/상세·첨부·목록 복귀/사진 미리보기/`#/safety/list`/404 · CSS 감사), 실브라우저 Playwright(`scripts/verify-safety-v27.py`) 390×844 다크·라이트(Android Chrome·삼성 인터넷)·1280×800 다크·라이트·일반 직원 계정에서 `#/menu` → `#/safety` 클릭 진입(빈 화면 0회), 분류 필터(비상·안전수칙 4건), 키워드 검색(한랭질환 1건→지우기→빈 상태), 상세 열람·CSV 첨부 다운로드 200·BOM·목록 복귀, 콘솔/네트워크 오류 0·가로 넘침 0·탭바 가림 0 확인. 스크린샷 `downloads/group-portal-overview/v27-*.png`. `npm test`·`npm run test:pg` 전체 PASS.
 - 2026-12-20: **보고서 · 통계(`#/reports`) 정식 오픈 — 실제 DB 집계 대시보드 · CSV · 인쇄/PDF · SW v26** —
   전체메뉴 `안전 · 교육 자료`의 `보고서 · 통계`에서 `준비중` 배지를 떼고, 가짜 샘플 없이 실제 DB 테이블(`patrol_inspections`·`issues`·`tbm_sessions`·`tbm_invites`·`tbm_guest_signatures`·`handovers`·`posts`·`notice_reads`·`users`)만 집계하는 현장 통계 화면을 열었습니다. (1) **API** — `GET /api/reports/summary?range=week|month|30d`(+`start`·`end` YYYY-MM-DD KST, 최대 366일, 기본 `month`)와 `GET /api/reports/summary.csv?range=…`(UTF-8 BOM · CRLF · `hs2-report-<range>-<from>_<to>.csv` · 감사로그 `report.export`). 로그인한 직원 모두 열람·내보내기 가능(기존 현장 기능과 같은 `requireAuth`, 비로그인 401). 집계 항목: 순회점검 총 건수·이상/조치 필요(`점검 전/후 사진 첨부` 기분 건)·일자별 추이·구역별, 이슈 등록·상태별(조치완료/조치중/미조치)·처리율, 모바일 TBM 개설 회차·초대 대비 자필 서명률·외부(QR) 게스트 서명, 인수인계 건수·인계 확인, 최근 발행 공지 5건의 활성 계정 기준 평균 열람률, 팀/부서별 순회·이슈·TBM 참여 표. (2) **화면 `#/reports`** — 기간 전환 칩(`이번 주`/`이번 달`/`최근 30일`) · `CSV 내보내기` · `인쇄 / PDF 저장`(`window.print()`), 핵심 KPI 4칸(모바일 2×2 · 데스크톱 4열: 순회점검 · 이슈 처리율 · TBM 서명률 · 공지·인수인계), 순회점검 일자별 세로 막대(총 점검 + 이상·조치 필요 구간, 30·31일은 좁은 막대로 모바일에서도 한 화면에), 구역별·이슈 상태별 가로 막대, TBM 서명률 진행 막대, 최근 공지 열람률, 팀별 요약 표. 외부 라이브러리 없이 CSS 막대만 사용하고 기존 토큰(`--brand*`·`--surface*`·`--ink*`·`--ok`·`--warn`·`--bad`·`--cyan`·`--violet`)으로 라이트·다크 테마에 자동 반응(`src/02_appcss.html`의 `.rep-*`). `@media print`에서는 도구·머리·탭바를 숨기고 흰 배경·보고서 머리글(기간·생성 시각)·KPI 4열·카드 잘림 방지로 인쇄/PDF 레이아웃을 읽게 다듬었습니다. 라우팅: `soonInfo()`에서 `reports` 제거·`menuGroups()` `soon:true` 제거, `render()` `#/reports` → `pageReports()`, 하위 `#/reports/list`·`#/reports/p/:id`는 기존 보고서 문서 화면으로 동작, 제목(`보고서 · 통계 · 휴먼TSS 시설·안전 포털`)·브레드크럼 추가. `public/sw.js` 캐시 `htss-portal-v26`. 테스트: `test/verify-curl.sh` [20] 보고서 API·기간 검증·실제 기록 생성 델타·이슈 상태 전이·CSV BOM·감사로그, `test/smoke.mjs`(준비중 배지 6→5 · `#/reports` 셸/기간 칩/KPI 4/막대/표/인쇄 머리글/로딩·오류/기간 전환 CSV URL/하위 문서 경로 · CSS 감사), 실브라우저 Playwright(`scripts/verify-reports-v26.py`) 390×844 다크·라이트(Android Chrome·삼성 인터넷)·1280×800 다크·라이트·일반 직원 계정에서 `#/menu` → `#/reports` 클릭 진입(빈 화면 0회), 기간 칩 3회 전환(31→7→30→31칸, 빈 본문 0회), CSV 200·BOM, 인쇄 미디어 레이아웃·`window.print()` 호출, 콘솔/네트워크 오류 0·가로 넘침 0·탭바 가림 0 확인. 스크린샷 `downloads/group-portal-overview/v26-*.png`. `npm test`·`npm run test:pg` 전체 PASS.
 - 2026-12-20: **회사 소개(`#/about`) 정식 오픈 — 휴먼TSS 공식 홈페이지(humantss.com) 내용 반영 · SW v25** —

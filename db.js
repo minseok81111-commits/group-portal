@@ -835,6 +835,10 @@ async function updatePost(id, p) {
 async function deletePost(id) {
   return (await run('DELETE FROM posts WHERE id = ?', [id])).changes;
 }
+// 안전자료실(v27) 분류 정리 같은 일괄 이관용 — 다른 필드는 건드리지 않고 분류(cat)만 바꾼다.
+async function updatePostCategory(id, cat, updatedAt) {
+  return (await run('UPDATE posts SET cat = ?, updated_at = ? WHERE id = ?', [String(cat), updatedAt || new Date().toISOString(), String(id)])).changes;
+}
 async function incrementViews(id) {
   return run('UPDATE posts SET views = views + 1 WHERE id = ?', [id]);
 }
@@ -1751,7 +1755,7 @@ module.exports = {
   insertSession, findSession, deleteSession, deleteExpiredSessions,
   listMembers, insertMember,
   listGates, insertGate,
-  listPosts, getPost, nextPostId, insertPost, updatePost, deletePost, incrementViews,
+  listPosts, getPost, nextPostId, insertPost, updatePost, deletePost, updatePostCategory, incrementViews,
   getAttachmentsForPost, getAttachment, insertAttachment, linkAttachmentToPost, unlinkAttachmentsNotIn,
   detachAttachmentsOfPost, listAttachmentsOfUser, deleteAttachment, putAttachmentBlob, getAttachmentBlob,
   getReadsForUser, upsertRead, deleteRead,

@@ -1747,6 +1747,131 @@ PY
 )
 check "20-6" "ok" "$(echo "$rep_act" | cut -d'|' -f1)" "감사로그 report.export: 활동 이력에 $(echo "$rep_act" | cut -d'|' -f2)건 · 라벨 '$(echo "$rep_act" | cut -d'|' -f3)' · 기간/시작일/종료일 상세 기록"
 
+echo "=== [21] 안전자료실(GET /api/posts?kind=safety · 기본 시드 · 첨부 · 권한) — 실제 DB posts(kind=safety) ==="
+
+# 21-1 안전자료실 기본 준비 — 실무 4분류 · 기존 데모 자료 분류 정리 · 기본 자료 f13~f17 · 필독 핀 · 실제 첨부(CSV)
+curl -s -b "$B" "$BASE/api/posts?kind=safety&per=100" -o "$WORK/sf_all.json"
+sf_seed=$(python3 - "$WORK/sf_all.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8'))
+items=d.get('items',[])
+want=sorted(['보안장비·검색','SOP·매뉴얼','비상·안전수칙','교육·체크리스트'])
+cats=sorted(set(p.get('cat','') for p in items))
+cnt={c:sum(1 for p in items if p.get('cat')==c) for c in want}
+byid={p['id']:p for p in items}
+ids=[p['id'] for p in items]
+dup=len(ids)!=len(set(ids))
+defaults=['f13','f14','f15','f16','f17']
+defs=all(i in byid for i in defaults)
+titles=['M/D · S/G · X-Ray 보안장비 기본 점검','출입인원 검색 및 CS 응대 표준','비상상황 대응 및 한랭질환 예방 수칙','TBM · 위험성평가 체크리스트','X-Ray 화상 판독 기본']
+all_titles=' '.join(p.get('title','') for p in items)
+titles_ok=all(t in all_titles for t in titles)
+legacy=[p['id'] for p in items if p.get('cat') in ('매뉴얼','서식','교육','법령')]
+pinned=sorted(p['id'] for p in items if p.get('pinned'))
+real_files=sorted(p['id'] for p in items if p['id'] in defaults and any(len(f)>4 and f[4]==1 for f in (p.get('files') or [])))
+files_all=all(isinstance(p.get('files'),list) for p in items)
+ok=(d.get('total')==len(items) and len(items)>=17 and not dup and cats==want and all(cnt[c]>=1 for c in want)
+    and defs and titles_ok and not legacy and 'f13' in pinned and 'f01' in pinned and real_files==['f13','f16'] and files_all)
+print(('ok' if ok else 'bad')+'|'+str(len(items))+'|'+' · '.join(c+' '+str(cnt[c]) for c in ['보안장비·검색','SOP·매뉴얼','비상·안전수칙','교육·체크리스트'])+'|'+','.join(pinned)+'|'+','.join(real_files))
+PY
+)
+check "21-1" "ok" "$(echo "$sf_seed" | cut -d'|' -f1)" "안전자료실 기본 준비: 총 $(echo "$sf_seed" | cut -d'|' -f2)건 · $(echo "$sf_seed" | cut -d'|' -f3) · 필독 $(echo "$sf_seed" | cut -d'|' -f4) · 실제 첨부 $(echo "$sf_seed" | cut -d'|' -f5) · 기존 데모 분류 정리·중복 없음"
+
+# 21-2 1회 시드 표시(app_settings.safety_library_v27) + 감사로그(safety.seed) — SQLite 임시 DB 가 있을 때
+if [ -n "${AUDIT_DB:-}" ] && [ -f "$AUDIT_DB" ]; then
+  sf_db=$(${NODE_BIN:-node} -e "const D=require('$HERE/../node_modules/better-sqlite3'); const db=new D(process.argv[1],{readonly:true});
+const s=db.prepare(\"select value from app_settings where key='safety_library_v27'\").get();
+const a=db.prepare(\"select count(*) n from audit_logs where action='safety.seed'\").get();
+console.log((s && s.value==='1' ? 'set' : 'missing')+'|'+a.n)" "$AUDIT_DB" 2>/dev/null || echo "|0")
+  check "21-2" "set|1" "$sf_db" "app_settings.safety_library_v27=1 (1회 시드 표시 유지) · audit_logs safety.seed $(echo "$sf_db" | cut -d'|' -f2)건"
+else
+  echo "SKIP | 21-2 | SQLite 임시 DB 없음 — PostgreSQL 모드는 중복 없음(21-1)으로 확인"
+fi
+
+# 21-3 실시간 검색·분류 필터 API (로그인한 일반 계정)
+c_sf_q=$(curl -s -o "$WORK/sf_q.json" -w "%{http_code}" -b "$B" --get --data-urlencode "kind=safety" --data-urlencode "q=X-Ray" --data-urlencode "per=100" "$BASE/api/posts")
+c_sf_cat=$(curl -s -o "$WORK/sf_cat.json" -w "%{http_code}" -b "$B" --get --data-urlencode "kind=safety" --data-urlencode "cat=비상·안전수칙" --data-urlencode "per=100" "$BASE/api/posts")
+sf_filter=$(python3 - "$WORK/sf_q.json" "$WORK/sf_cat.json" <<'PY'
+import json,sys
+q=json.load(open(sys.argv[1],encoding='utf-8')); c=json.load(open(sys.argv[2],encoding='utf-8'))
+qi=q.get('items',[]); ci=c.get('items',[])
+qids=sorted(p['id'] for p in qi)
+q_ok=len(qi)>=2 and 'f13' in qids and 'f17' in qids and all('x-ray' in (p.get('title','')+' '+p.get('summary','')+' '+p.get('body','')+' '+' '.join(p.get('tags') or [])).lower() for p in qi)
+cids=[p['id'] for p in ci]
+c_ok=len(ci)>=1 and all(p.get('cat')=='비상·안전수칙' for p in ci) and 'f15' in cids
+print(('ok' if q_ok else 'bad')+'|'+str(len(qi))+'|'+','.join(qids)+'|'+('ok' if c_ok else 'bad')+'|'+str(len(ci))+'|'+','.join(sorted(cids)))
+PY
+)
+check "21-3" "200|200|ok|ok" "$c_sf_q|$c_sf_cat|$(echo "$sf_filter" | cut -d'|' -f1)|$(echo "$sf_filter" | cut -d'|' -f4)" "검색·분류 필터 API(일반 계정): q=X-Ray $(echo "$sf_filter" | cut -d'|' -f2)건($(echo "$sf_filter" | cut -d'|' -f3)) · cat=비상·안전수칙 $(echo "$sf_filter" | cut -d'|' -f5)건($(echo "$sf_filter" | cut -d'|' -f6))"
+
+# 21-4 상세 열람 → 조회수 +1 · 기본 첨부(체크리스트 CSV) 다운로드
+SF_V0=$(jget "$WORK/sf_all.json" "[p for p in d['items'] if p['id']=='f13'][0]['views']")
+c_sf_v1=$(curl -s -o "$WORK/sf_v1.json" -w "%{http_code}" -b "$B" "$BASE/api/posts/f13")
+c_sf_v2=$(curl -s -o "$WORK/sf_v2.json" -w "%{http_code}" -b "$B" "$BASE/api/posts/f13")
+SF_V1=$(jget "$WORK/sf_v1.json" "d['post']['views']"); SF_V2=$(jget "$WORK/sf_v2.json" "d['post']['views']")
+SF_FID=$(jget "$WORK/sf_v2.json" "[f[3] for f in d['post']['files'] if f[4]==1][0]")
+c_sf_dlf=$(curl -s -D "$WORK/sf_dlf.headers" -o "$WORK/sf_f13.csv" -w "%{http_code}" -b "$B" "$BASE/api/attachments/$SF_FID/download")
+sf_views=$(python3 - "$SF_V0" "$SF_V1" "$SF_V2" "$WORK/sf_f13.csv" <<'PY'
+import sys
+v0,v1,v2=int(sys.argv[1]),int(sys.argv[2]),int(sys.argv[3])
+raw=open(sys.argv[4],'rb').read()
+txt=raw[3:].decode('utf-8','replace') if raw[:3]==b'\xef\xbb\xbf' else raw.decode('utf-8','replace')
+ok=(v1==v0+1 and v2==v1+1 and raw[:3]==b'\xef\xbb\xbf' and 'M/D,전원·배터리 잔량 확인' in txt and 'X-Ray,검사대·차폐 커튼 파손 여부' in txt)
+print(('ok' if ok else 'bad')+f'|{v0}→{v1}→{v2}|{len(raw)}')
+PY
+)
+check "21-4" "200|200|200|ok" "$c_sf_v1|$c_sf_v2|$c_sf_dlf|$(echo "$sf_views" | cut -d'|' -f1)" "상세 열람(GET /api/posts/f13) 조회수 $(echo "$sf_views" | cut -d'|' -f2) · 기본 첨부 체크리스트 CSV 다운로드 200 · BOM 내용 확인($(echo "$sf_views" | cut -d'|' -f3) bytes)"
+
+# 21-5 권한 — 일반 계정 등록·수정·삭제 403, 비로그인 401 (관리자만 자료 관리)
+c_sf_ucre=$(curl -s -o "$WORK/sf_cre_user.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"kind":"safety","cat":"교육·체크리스트","title":"[검증] 일반계정 등록 시도","body":"권한 거부 확인"}' "$BASE/api/posts")
+c_sf_upd_u=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -X PUT -H "Content-Type: application/json" -d '{"title":"[검증] 일반계정 수정 시도"}' "$BASE/api/posts/f01")
+c_sf_del_u=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" -X DELETE "$BASE/api/posts/f01")
+c_sf_unauth=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/posts?kind=safety")
+check "21-5" "403|FORBIDDEN|403|403|401" "$c_sf_ucre|$(jget "$WORK/sf_cre_user.json" "d.get('code','')")|$c_sf_upd_u|$c_sf_del_u|$c_sf_unauth" "권한: 일반 계정 안전자료 등록 403 FORBIDDEN · 수정 403 · 삭제 403 · 비로그인 목록 401"
+
+# 21-6 관리자 새 자료 등록(첨부 포함·필독) → 일반 계정 목록·상세·첨부 다운로드 → 수정 → 삭제
+printf '항목,확인\n전원,정상\n벨트,정상\n' > "$WORK/sf_check.csv"
+c_sf_up=$(curl -s -o "$WORK/sf_up.json" -w "%{http_code}" -b "$A" -F "file=@$WORK/sf_check.csv;type=text/csv;filename=검증_안전점검표.csv" "$BASE/api/uploads")
+SF_AID=$(jget "$WORK/sf_up.json" "d['attachment']['id']")
+c_sf_new=$(curl -s -o "$WORK/sf_new.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" \
+  -d "{\"kind\":\"safety\",\"cat\":\"교육·체크리스트\",\"title\":\"[검증] 안전자료실 신규 자료\",\"summary\":\"검증용 안전자료\",\"body\":\"## 점검 항목\\n- 전원 확인\\n- 벨트 확인\",\"tags\":[\"검증\",\"안전자료실\"],\"pinned\":true,\"attachments\":[$SF_AID]}" \
+  "$BASE/api/posts")
+SF_PID=$(jget "$WORK/sf_new.json" "d['post']['id']")
+curl -s -b "$B" --get --data-urlencode "kind=safety" --data-urlencode "q=신규 자료" --data-urlencode "per=100" "$BASE/api/posts" -o "$WORK/sf_find.json"
+curl -s -b "$B" "$BASE/api/posts/$SF_PID" -o "$WORK/sf_get_new.json"
+c_sf_dl=$(curl -s -o "$WORK/sf_dl.csv" -w "%{http_code}" -b "$B" "$BASE/api/attachments/$SF_AID/download")
+sf_new_chk=$(python3 - "$WORK/sf_new.json" "$WORK/sf_find.json" "$WORK/sf_get_new.json" "$WORK/sf_check.csv" "$WORK/sf_dl.csv" "$SF_PID" <<'PY'
+import json,sys
+new=json.load(open(sys.argv[1],encoding='utf-8'))['post']
+find=json.load(open(sys.argv[2],encoding='utf-8'))['items']
+got=json.load(open(sys.argv[3],encoding='utf-8'))['post']
+src=open(sys.argv[4],'rb').read(); dl=open(sys.argv[5],'rb').read(); pid=sys.argv[6]
+hit=[p for p in find if p['id']==pid]
+ok=(new.get('kind')=='safety' and new.get('cat')=='교육·체크리스트' and new.get('pinned') is True and len(new.get('files') or [])==1 and new['files'][0][4]==1
+    and len(hit)==1 and hit[0].get('pinned') is True and len(hit[0].get('files') or [])==1
+    and got.get('id')==pid and len(got.get('files') or [])==1 and got['files'][0][0]=='검증_안전점검표.csv' and src==dl)
+print(('ok' if ok else 'bad')+'|'+pid+'|'+','.join(p['id'] for p in hit))
+PY
+)
+check "21-6" "201|201|200|ok" "$c_sf_up|$c_sf_new|$c_sf_dl|$(echo "$sf_new_chk" | cut -d'|' -f1)" "관리자 안전자료 등록: 첨부 업로드 201 · 등록 201(id=$(echo "$sf_new_chk" | cut -d'|' -f2)) · 일반 계정 검색 노출·필독·첨부 1개 · 첨부 다운로드 200 원본 동일"
+
+# 21-7 수정(분류 변경·필독 해제) → 반영 확인 · 삭제 → 404 · 첨부도 제거
+c_sf_upd=$(curl -s -o "$WORK/sf_upd.json" -w "%{http_code}" -b "$A" -X PUT -H "Content-Type: application/json" \
+  -d '{"cat":"비상·안전수칙","title":"[검증] 안전자료실 수정 자료","body":"## 수정 본문\n- 내용 갱신","pinned":false}' "$BASE/api/posts/$SF_PID")
+curl -s -b "$B" "$BASE/api/posts/$SF_PID" -o "$WORK/sf_get_upd.json"
+c_sf_del=$(curl -s -o "$WORK/sf_del.json" -w "%{http_code}" -b "$A" -X DELETE "$BASE/api/posts/$SF_PID")
+c_sf_after=$(curl -s -o "$WORK/sf_after.json" -w "%{http_code}" -b "$B" "$BASE/api/posts/$SF_PID")
+c_sf_dl_after=$(curl -s -o "$WORK/sf_dl_after.json" -w "%{http_code}" -b "$B" "$BASE/api/attachments/$SF_AID/download")
+sf_upd_chk=$(python3 - "$WORK/sf_get_upd.json" <<'PY'
+import json,sys
+p=json.load(open(sys.argv[1],encoding='utf-8'))['post']
+ok=(p.get('cat')=='비상·안전수칙' and p.get('title')=='[검증] 안전자료실 수정 자료' and p.get('pinned') is False and len(p.get('files') or [])==1 and '내용 갱신' in p.get('body',''))
+print('ok' if ok else 'bad')
+PY
+)
+check "21-7" "200|true|ok|200|404|404|NOT_FOUND" "$c_sf_upd|$(jget "$WORK/sf_upd.json" "d.get('ok')")|$(echo "$sf_upd_chk")|$c_sf_del|$c_sf_after|$c_sf_dl_after|$(jget "$WORK/sf_after.json" "d.get('code','')")" "관리자 수정 200(분류 비상·안전수칙·필독 해제·첨부 유지) → 삭제 200 → 상세 404 NOT_FOUND · 첨부 404"
+
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]
