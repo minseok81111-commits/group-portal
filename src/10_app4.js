@@ -1049,7 +1049,13 @@ const HOME_HERO_SLIDES = [
   // 새 로비 실사(세로형 9:16) — 모바일은 위아래 여백 없이 꽉 차는 세로형,
   // 데스크톱은 같은 사진에서 인물 얼굴·정장이 자연스럽게 남는 16:9 가로 대응본을 <picture> 로 내려 준다.
   { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%",
-    alt: "휴먼TSS 정장 근무자 남녀가 리스가 걸린 유리창 로비에서 나란히 서 있는 모습" }
+    alt: "휴먼TSS 정장 근무자 남녀가 리스가 걸린 유리창 로비에서 나란히 서 있는 모습" },
+  // 로비 벽면 안내 스크린(월패드·키오스크) 점검 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
+  { src: "/images/hero-3d-lobby3.webp", mobile: "/images/hero-3d-lobby3-portrait.webp", focus: "50% 22%",
+    alt: "휴먼TSS 정장 근무자 남녀가 로비 벽면 안내 스크린을 함께 확인하는 모습" },
+  // 리셉션 데스크 방문 안내 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
+  { src: "/images/hero-3d-lobby4.webp", mobile: "/images/hero-3d-lobby4-portrait.webp", focus: "50% 22%",
+    alt: "휴먼TSS 정장 근무자 남녀가 리셉션 데스크에서 방문객을 안내하는 모습" }
 ];
 /* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
    (가로형 16:9 사진을 세로 화면에 cover 로 채우면 양옆 인물이 잘리기 때문) */
@@ -1061,7 +1067,7 @@ function heroSrcFor(s, mobile) {
   if (!s) return "";
   return mobile ? (s.mobile || s.src) : s.src;
 }
-/* 로그인 히어로 배경: 홈 히어로 실사 5종 중 화면에 들어올 때마다 무작위 1장.
+/* 로그인 히어로 배경: 홈 히어로 실사 7종 중 화면에 들어올 때마다 무작위 1장.
    직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로).
    모바일에서는 세로형 사진으로 바꿔 보여 준다(heroSrcFor). */
 const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);

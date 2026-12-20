@@ -38,7 +38,7 @@ npm install            # 최초 1회
 
 - 최초 실행 시 `data/portal.db` 가 없으면 자동으로 시드(게시글 52 · 구성원 9 · 게이트 6 · 계정 7)를 만듭니다.
 - **모바일 우선 현장 실무 앱**: 첫 화면(`#/`)은 메인 사진 히어로(메인 사진 + `HUMAN TSS · HS2 사업팀` 인사) 하나만으로 상단바와 하단 탭바 사이를 가득 채우고, 그 아래에는 아무것도 두지 않습니다.
-  로그인 화면 왼쪽 히어로 배경은 같은 실사 5종 중 화면에 들어올 때마다 무작위로 한 장을 골라 보여 줍니다(`applyLoginBg`).
+  로그인 화면 왼쪽 히어로 배경은 같은 실사 7종 중 화면에 들어올 때마다 무작위로 한 장을 골라 보여 줍니다(`applyLoginBg`).
   전체메뉴(`#/menu`)에 대분류 4개 아코디언과 검색창을 두며, 상단 앱바 맨 왼쪽 `≡` 버튼(일반 화면 → `#/menu`)이 `#/menu`에서는 `✕`(직전 화면·홈으로 복귀)로 바뀝니다. 하단 고정 탭바(홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴)로 구성됩니다. 우리 근무자 3D 이미지 3장(`hero-3d-team.webp` → `hero-3d-couple.webp` → `hero-3d-scanner.webp`)을 풀블리드 히어로로 사용하며, 4.5초마다 0.9초 크로스페이드로 자동 순환합니다(앱을 벗어나면 타이머를 정리하고, `prefers-reduced-motion`에서는 즉시 전환). 세로 모바일 화면에서는 같은 사진을 블러로 깐 배경 레이어 위에 원본 16:9 구도 그대로(확대 0, 위아래 페더링) 띄워 양옆 인물이 잘리지 않게 하고, 폭 700px 이상 넓은 화면에서는 사진 한 장으로 히어로를 꽉 채웁니다.
 - **실시간 현장 톡**: 홈 미니 입력창 또는 `#/live`에서 누구나 메시지를 남길 수 있습니다.
   2.5초 자동 폴링으로 다른 기기(휴대폰·PC)에서 보낸 메시지가 새로고침 없이 바로 표시되며, 기기 뱃지(모바일 · Android / PC · Windows …)로 어느 기기인지 구분됩니다.
@@ -99,7 +99,7 @@ projects/group-portal/
 │  ├─ sw.js           Service Worker (화면 오프라인 폴백, /api/* 는 절대 캐시 안 함)
 │  ├─ favicon.png
 │  ├─ icons/          icon-192.png · icon-512.png · apple-touch-icon.png
-│  ├─ images/hero-3d-team.webp · hero-3d-couple.webp · hero-3d-scanner.webp · hero-3d-lobby2.webp   홈 히어로 자동 순환 이미지(모바일용 *-portrait.webp · hero-3d-lobby-portrait.webp 포함 5종)
+│  ├─ images/hero-3d-team.webp · hero-3d-couple.webp · hero-3d-scanner.webp · hero-3d-lobby2~4.webp   홈 히어로 자동 순환 이미지(모바일용 *-portrait.webp · hero-3d-lobby-portrait.webp 포함 7종)
 │  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
 ├─ src/               화면 소스 조각
 │  └─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
@@ -427,8 +427,8 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 
 ## 10. 변경 이력
 
-- 2026-12-20: **새 로비 실사 사진 히어로 5종째 추가 — 모바일 세로형 · 데스크톱 16:9 가로 대응본 · SW v24** —
-  새로 받은 세로형(9:16) 로비 정장 남녀 실사 사진(1152×2048)을 `public/images/hero-3d-lobby2-portrait.webp`(756×1344, 9:16, 76KB — 모바일 홈 히어로·로그인 배경)와 같은 사진의 상반신 구도 16:9 가로 대응본 `public/images/hero-3d-lobby2.webp`(1152×648, 59KB — 데스크톱 홈 히어로·로그인 배경)로 만들어 추가했습니다. `HOME_HERO_SLIDES` 5번째 슬라이드로 넣어 홈 히어로가 `team → couple → scanner → lobby → lobby2` 5장을 4.5초마다 크로스페이드로 순환하고, 작은 화면(≤699px)은 `<picture><source>`로 세로형을, 그 이상은 16:9 가로본을 내려 줍니다. 로그인 히어로 배경 풀(`LOGIN_BG_POOL`·`#loginBg data-pool`)도 5종으로 늘리고, 모바일 로그인 배너의 세로형은 `object-position: 50% 24%`, 홈 세로형은 `50% 30%`으로 맞췄습니다. `public/sw.js` 캐시 `htss-portal-v24` + PRECACHE에 새 이미지 2장 추가. 테스트: `test/smoke.mjs`(히어로 5장 순서·`<picture>` 5개·로그인 풀 5종·랜덤 시작/비반복 5종) 갱신. Playwright 390×844(다크·라이트)·1280×800(다크·라이트) 로그인·홈 확인 — 새 사진이 위아래 여백 없이 꽉 차고 인물 잘림 없음, 콘솔·네트워크 오류 0(로그인 전 세션 확인 401 제외)·가로 넘침 0, 5장 자동 순환 동작. 스크린샷 `downloads/group-portal-overview/v24-*.png`. `npm test`·`npm run test:pg` 전체 PASS.
+- 2026-12-20: **새 로비 실사 사진 3장 히어로 추가(5→7종) — 모바일 세로형 · 데스크톱 16:9 가로 대응본 · SW v24** —
+  새로 받은 로비 정장 남녀 실사 사진 3장을 모두 모바일용 9:16 세로형(`*-portrait.webp`, 756×1344)과 데스크톱용 16:9 가로 대응본(`*.webp`)으로 만들어 추가했습니다. (1) 리스가 걸린 유리창 로비에 나란히 선 실사(1152×2048) — `hero-3d-lobby2-portrait.webp`(76KB) / `hero-3d-lobby2.webp`(1152×648, 59KB), (2) 로비 벽면 안내 스크린(월패드·키오스크)을 함께 확인하는 실사(1024×1536) — `hero-3d-lobby3-portrait.webp`(85KB, 9:16 크롭) / `hero-3d-lobby3.webp`(1024×576, 61KB), (3) 리셉션 데스크에서 방문객을 안내하는 실사(1024×1536) — `hero-3d-lobby4-portrait.webp`(64KB, 9:16 크롭) / `hero-3d-lobby4.webp`(1024×576, 53KB). 세로형은 위아래 여백 없이 화면을 꽉 채우고 인물이 잘리지 않게 크롭·배치했으며, 데스크톱 가로본은 얼굴·정장·장면(리스·키오스크·방문 안내 데스크)이 자연스럽게 남는 구도로 잘랐습니다. `HOME_HERO_SLIDES` 5~7번째 슬라이드로 넣어 홈 히어로가 `team → couple → scanner → lobby → lobby2 → lobby3 → lobby4` 7장을 4.5초마다 크로스페이드로 순환하고, 작은 화면(≤699px)은 `<picture><source>`로 세로형을, 그 이상은 16:9 가로본을 내려 줍니다. 로그인 히어로 배경 풀(`LOGIN_BG_POOL`·`#loginBg data-pool`)도 7종으로 늘리고, 모바일 로그인 배너 세로형은 `object-position`(lobby2 50% 24% · lobby3 50% 28% · lobby4 50% 38%), 홈 세로형은 `50% 30%`, 데스크톱 가로본은 `50% 18~20%`으로 맞췄습니다. `public/sw.js` 캐시 `htss-portal-v24` + PRECACHE에 새 이미지 6장 추가. 테스트: `test/smoke.mjs`(히어로 7장 순서·`<picture>` 7개·로그인 풀 7종·랜덤 시작/비반복 7종) 갱신. Playwright 390×844(다크·라이트)·1280×800(다크·라이트) 로그인·홈 확인 — 새 사진 3장 모두 위아래 여백 없이 꽉 차고 인물 잘림 없음, 콘솔·네트워크 오류 0(로그인 전 세션 확인 401 제외)·가로 넘침 0, 7장 자동 순환 동작. 스크린샷 `downloads/group-portal-overview/v24-*.png`. `npm test`·`npm run test:pg` 전체 PASS.
 - 2026-12-19: **모바일 TBM 고도화 — QR·링크 비로그인 현장 서명 · 프리셋 칩 · 상단 현황 요약 · 메뉴/탭바 정돈 · SW v23** —
   (1) **DB** — `tbm_sessions.share_code`(고유 8자리 영숫자, 기존 행은 서버 기동 시 자동 백필)·`allow_guest_sign`(기본 1) 컬럼과 `tbm_guest_signatures(id, tbm_id, team_name, emp_no, name, signed_at, signature_data, created_at)` 테이블 추가(SQLite·PostgreSQL 공통 무중단 마이그레이션, `(tbm_id, emp_no, name)` 중복 방지 유니크 인덱스).
   (2) **API** — `GET /api/tbm/public/:code`(비로그인: 제목·일자·구역·내용·상태·외부 서명 수만 — 초대자·개설자 정보 미노출, 비허용 403 `GUEST_SIGN_DISABLED`), `POST /api/tbm/public/:code/sign`(비로그인 `{teamName, empNo, name, signatureData}` — 마감 400 `TBM_CLOSED` · 비허용 403 · 중복 400 `ALREADY_SIGNED`, 감사로그 `tbm.guest_sign`), `GET /api/tbm/:id/qr.svg`(관리자, 외부 패키지 없는 `qr.js` 로컬 SVG QR 생성), `PATCH /api/tbm/:id/guest-sign`(허용/차단 전환), `GET /api/tbm` 응답에 `summary`(오늘 개설·진행 중·내 서명 대기·총 서명 완료)·`shareCode`·`guestCount`·`signedTotal`, `GET /api/tbm/:id` 에 `guestSignatures`, CSV 에 `구분` 열(초대 직원 / 현장 서명(QR)), 백업 JSON 에 `tbmGuestSignatures`, `/tbm-sign/:code` 직링크 라우트.

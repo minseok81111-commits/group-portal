@@ -16,7 +16,9 @@ const SHELL_URL = '/';
 const PRECACHE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/fonts/PretendardVariable.subset.woff2',
   '/images/hero-3d-team.webp', '/images/hero-3d-couple.webp', '/images/hero-3d-scanner.webp',
   '/images/hero-3d-team-portrait.webp', '/images/hero-3d-couple-portrait.webp', '/images/hero-3d-scanner-portrait.webp',
-  '/images/hero-3d-lobby-portrait.webp', '/images/hero-3d-lobby2.webp', '/images/hero-3d-lobby2-portrait.webp'];
+  '/images/hero-3d-lobby-portrait.webp', '/images/hero-3d-lobby2.webp', '/images/hero-3d-lobby2-portrait.webp',
+  '/images/hero-3d-lobby3.webp', '/images/hero-3d-lobby3-portrait.webp',
+  '/images/hero-3d-lobby4.webp', '/images/hero-3d-lobby4-portrait.webp'];
 
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
