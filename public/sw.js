@@ -9,14 +9,14 @@
      4) 아이콘·manifest 같은 정적 파일만 캐시 우선(백그라운드 갱신).
    캐시 이름을 바꾸면 예전 캐시는 activate 에서 자동 삭제된다.
    ========================================================================== */
-const VERSION = 'htss-portal-v23';
+const VERSION = 'htss-portal-v24';
 const SHELL_CACHE = VERSION + '-shell';
 const STATIC_CACHE = VERSION + '-static';
 const SHELL_URL = '/';
 const PRECACHE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/fonts/PretendardVariable.subset.woff2',
   '/images/hero-3d-team.webp', '/images/hero-3d-couple.webp', '/images/hero-3d-scanner.webp',
   '/images/hero-3d-team-portrait.webp', '/images/hero-3d-couple-portrait.webp', '/images/hero-3d-scanner-portrait.webp',
-  '/images/hero-3d-lobby-portrait.webp'];
+  '/images/hero-3d-lobby-portrait.webp', '/images/hero-3d-lobby2.webp', '/images/hero-3d-lobby2-portrait.webp'];
 
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

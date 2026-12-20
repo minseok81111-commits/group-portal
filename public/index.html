@@ -352,7 +352,7 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-hero::after { content: ""; position: absolute; inset: 0; opacity: .5; pointer-events: none;
   background: radial-gradient(340px 220px at 96% 4%, rgba(105,201,232,.5), transparent 62%); }
 .login-hero > * { position: relative; z-index: 1; }
-/* 로그인 히어로 배경 사진 — 홈 히어로 실사 3종 중 진입할 때마다 무작위 1장(JS applyLoginBg) */
+/* 로그인 히어로 배경 사진 — 홈 히어로 실사 5종 중 진입할 때마다 무작위 1장(JS applyLoginBg) */
 .login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
 .login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
 .login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
@@ -363,6 +363,8 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 50%; }
 .login-bg-img[src$="hero-3d-scanner-portrait.webp"] { object-position: 50% 50%; }
 .login-bg-img[src$="hero-3d-lobby-portrait.webp"] { object-position: 50% 50%; }
+/* 새 로비 실사(세로형): 로그인 히어로는 가로로 넓은 배너라 얼굴선이 위쪽에 있는 이 사진은 위쪽에 맞춘다. */
+.login-bg-img[src$="hero-3d-lobby2-portrait.webp"] { object-position: 50% 24%; }
 .login-bg-blur { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: blur(28px) brightness(.5) saturate(1.05); transform: scale(1.16); opacity: 0; transition: opacity .6s var(--ease); }
 .login-bg.is-ready .login-bg-img, .login-bg.is-ready .login-bg-blur { opacity: 1; }
 .login-scrim { pointer-events: none;
@@ -2414,6 +2416,8 @@ html, body { max-width: 100%; }
 .home-hero.bleed .hero-slide[src="images/hero-3d-couple.webp"] { object-position: 50% 28%; }
 .home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 50% 32%; }
 .home-hero.bleed .hero-slide[src="images/hero-3d-lobby-portrait.webp"] { object-position: 50% 30%; }
+/* 새 로비 실사: 모바일은 세로형이 화면을 꽉 채우고, 실제 src 속성 값(/images/...)으로 맞춘다. */
+.home-hero.bleed .hero-slide[src="/images/hero-3d-lobby2.webp"] { object-position: 50% 30%; }
 .home-hero.bleed .home-hero-img.hero-slide.is-active { opacity: 1; visibility: visible; z-index: 4; }
 .home-hero.bleed .home-hero-img.hero-slide.is-prev { opacity: 1; visibility: visible; z-index: 3; }
 .home-hero.bleed .home-hero-scrim { background: linear-gradient(180deg, rgba(5,10,20,.10) 0%, rgba(5,10,20,.10) 40%, rgba(5,10,20,.66) 76%, rgba(5,10,20,.92) 100%); z-index: 2; }
@@ -2432,6 +2436,7 @@ html, body { max-width: 100%; }
   .home-hero.bleed .hero-slide[src="images/hero-3d-couple.webp"] { object-position: 53% 22%; }
   .home-hero.bleed .hero-slide[src="images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
   .home-hero.bleed .hero-slide[src="images/hero-3d-lobby-portrait.webp"] { object-position: 50% 50%; }
+  .home-hero.bleed .hero-slide[src="/images/hero-3d-lobby2.webp"] { object-position: 50% 18%; }
   .home-hero.bleed .home-hero-scrim { z-index: 3; }
   .home-hero.bleed .home-hero-txt { z-index: 4; }
 }
@@ -3710,7 +3715,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   <div class="login-wrap">
     <div class="login-card">
       <div class="login-hero">
-        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="/images/hero-3d-team.webp,/images/hero-3d-couple.webp,/images/hero-3d-scanner.webp,/images/hero-3d-lobby-portrait.webp">
+        <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="/images/hero-3d-team.webp,/images/hero-3d-couple.webp,/images/hero-3d-scanner.webp,/images/hero-3d-lobby-portrait.webp,/images/hero-3d-lobby2.webp">
           <img class="login-bg-blur" id="loginBgBlur" src="/images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async">
           <img class="login-bg-img" id="loginPhoto" src="/images/hero-3d-team.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='/assets/hero-team.svg'">
         </div>
@@ -7110,7 +7115,11 @@ const HOME_HERO_SLIDES = [
     alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" },
   // 세로형(9:16) 실사 — 데스크톱에서도 이 한 장을 cover 로 쓴다(양쪽 초점은 CSS).
   { src: "/images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%",
-    alt: "휴먼TSS 정장 근무자 남녀가 밝은 로비에서 나란히 서 있는 모습" }
+    alt: "휴먼TSS 정장 근무자 남녀가 밝은 로비에서 나란히 서 있는 모습" },
+  // 새 로비 실사(세로형 9:16) — 모바일은 위아래 여백 없이 꽉 차는 세로형,
+  // 데스크톱은 같은 사진에서 인물 얼굴·정장이 자연스럽게 남는 16:9 가로 대응본을 <picture> 로 내려 준다.
+  { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%",
+    alt: "휴먼TSS 정장 근무자 남녀가 리스가 걸린 유리창 로비에서 나란히 서 있는 모습" }
 ];
 /* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
    (가로형 16:9 사진을 세로 화면에 cover 로 채우면 양옆 인물이 잘리기 때문) */
@@ -7122,7 +7131,7 @@ function heroSrcFor(s, mobile) {
   if (!s) return "";
   return mobile ? (s.mobile || s.src) : s.src;
 }
-/* 로그인 히어로 배경: 홈 히어로 실사 4종 중 화면에 들어올 때마다 무작위 1장.
+/* 로그인 히어로 배경: 홈 히어로 실사 5종 중 화면에 들어올 때마다 무작위 1장.
    직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로).
    모바일에서는 세로형 사진으로 바꿔 보여 준다(heroSrcFor). */
 const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);
