@@ -62,6 +62,21 @@ const TBM_ZONES = ['정문', '서문', '검색대', '주차장', '계단실·옥
 const TBM_STATUS_LABEL = { open: '진행 중', closed: '마감' };
 const TBM_SIGN_MAX_BYTES = 200 * 1024;                       // 자필 서명 이미지(PNG) 최대 200KB
 const TBM_SIGN_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+const PROPOSAL_CATEGORIES = ['작업환경 개선', '보호구·안전장비', '시설·설비', '절차·교육', '아차사고 예방'];
+const PROPOSAL_STATUS = ['submitted', 'reviewing', 'adopted', 'hold'];
+const PROPOSAL_STATUS_LABEL = { submitted: '접수대기', reviewing: '심사중', adopted: '채택·시행', hold: '보류' };
+const PROPOSAL_GRADES = ['S', 'A', 'B', 'C', '보류'];
+const RISK_LEVELS = ['high', 'mid', 'low'];
+const RISK_LEVEL_LABEL = { high: '상', mid: '중', low: '하' };
+const RISK_STATUS = ['open', 'linked', 'resolved'];
+const RISK_STATUS_LABEL = { open: '검토중', linked: '순회점검 연계', resolved: '조치완료' };
+const KEEPER_SHIFTS = ['주간', '야간', '교대'];
+const KEEPER_ITEMS = ['ppe', 'equip', 'floor', 'fire', 'exit', 'thermal'];
+const KEEPER_ITEM_LABEL = { ppe: '개인보호구 착용', equip: '검색대·장비 안전', floor: '통로·바닥 전도예방', fire: '화재·난방기구', exit: '비상구·소화기', thermal: '한랭·온열질환 예방' };
+const KEEPER_STATES = ['ok', 'warn', 'bad'];
+const KEEPER_STATE_LABEL = { ok: '양호', warn: '주의', bad: '불량' };
+const KEEPER_STATUS = ['pending', 'confirmed'];
+const KEEPER_STATUS_LABEL = { pending: '확인대기', confirmed: '확인완료' };
 const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heif' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
@@ -430,6 +445,52 @@ function tbmSummaryView(r, opts = {}) {
     totalCount, signedTotal, pct: totalCount ? Math.round(signedTotal / totalCount * 100) : 0
   };
 }
+/* ---------- 현장 페이퍼리스 3종 뷰 (v29) ---------- */
+const deptPathOf = u => [u && u.team, u && u.part].map(s => String(s || '').trim()).filter(Boolean).join(' > ');
+function proposalView(r, user) {
+  const mine = !!user && Number(r.userId) === Number(user.id);
+  return {
+    ...r,
+    statusLabel: PROPOSAL_STATUS_LABEL[r.status] || r.status,
+    photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
+    createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
+    reviewedLabel: r.reviewedAt ? kstShort(r.reviewedAt) : null,
+    mine
+  };
+}
+function riskView(r, user) {
+  const mine = !!user && Number(r.userId) === Number(user.id);
+  return {
+    ...r,
+    levelLabel: RISK_LEVEL_LABEL[r.level] || r.level,
+    statusLabel: RISK_STATUS_LABEL[r.status] || r.status,
+    photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
+    createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
+    actionLabel: r.actionAt ? kstShort(r.actionAt) : null,
+    mine
+  };
+}
+function keeperView(r, user) {
+  const mine = !!user && Number(r.userId) === Number(user.id);
+  const counts = { ok: 0, warn: 0, bad: 0 };
+  let issues = 0;
+  for (const k of KEEPER_ITEMS) {
+    const v = r.items && r.items[k];
+    if (counts[v] != null) counts[v]++;
+    if (v === 'warn' || v === 'bad') issues++;
+  }
+  return {
+    ...r,
+    statusLabel: KEEPER_STATUS_LABEL[r.status] || r.status,
+    itemLabels: Object.fromEntries(KEEPER_ITEMS.map(k => [k, KEEPER_ITEM_LABEL[k]])),
+    itemStates: Object.fromEntries(KEEPER_ITEMS.map(k => [k, KEEPER_STATE_LABEL[(r.items || {})[k]] || ''])),
+    counts, issues,
+    photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
+    createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
+    confirmedLabel: r.confirmedAt ? kstShort(r.confirmedAt) : null,
+    mine
+  };
+}
 function parsePhotoId(raw) {
   if (raw === undefined || raw === null || raw === '') return { id: null };
   const n = Number(raw);
@@ -787,6 +848,7 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
     reads: await readLabels(req.user.id),
     noticeStats,
     tbmPending: await db.countTbmPending(req.user.id),
+    work: await db.workSummary(req.user.id),
     posts,
     members: await db.listMembers(),
     gates: await db.listGates(),
@@ -1281,6 +1343,9 @@ const ACTIVITY_CATEGORIES = [
   { key: 'handover', label: '인수인계' },
   { key: 'feedback', label: '건의함' },
   { key: 'tbm', label: '모바일 TBM' },
+  { key: 'proposal', label: '개선제안' },
+  { key: 'risk', label: '의견청취' },
+  { key: 'keeper', label: '안전지킴이' },
   { key: 'admin', label: '계정·설정' }
 ];
 const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
@@ -1300,6 +1365,9 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.status': 'TBM 마감 상태 변경', 'tbm.export': 'TBM 서명부 엑셀',
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
   'report.export': '보고서 CSV 내보내기',
+  'proposal.create': '개선제안 작성', 'proposal.review': '개선제안 등급 심사', 'proposal.export': '개선제안 엑셀 받기',
+  'risk.create': '위험성평가 의견 등록', 'risk.update': '위험성평가 의견 조치', 'risk.export': '의견청취 엑셀 받기',
+  'keeper.create': '안전지킴이 일지 제출', 'keeper.confirm': '안전지킴이 일지 확인', 'keeper.export': '안전지킴이 엑셀 받기',
   'safety.seed': '안전자료실 기본 자료 준비',
   'safety.kosha': '안전자료실 KOSHA 공식 자료 보충',
   'admin.backup': '전체 데이터 백업',
@@ -1320,6 +1388,9 @@ function activityCategory(action) {
   if (a.startsWith('handover.')) return 'handover';
   if (a.startsWith('feedback.')) return 'feedback';
   if (a.startsWith('tbm.')) return 'tbm';
+  if (a.startsWith('proposal.')) return 'proposal';
+  if (a.startsWith('risk.')) return 'risk';
+  if (a.startsWith('keeper.')) return 'keeper';
   return 'admin';
 }
 // 상세(detail) JSON 의 키를 사람이 읽기 쉬운 이름으로 바꿔 한 줄 텍스트로 만든다.
@@ -1340,6 +1411,11 @@ const DETAIL_KEY_LABEL = {
   allowGuestSign: '외부 서명 허용', name: '성명', empNo: '사번',
   period: '기간', start: '시작일', end: '종료일'
 };
+DETAIL_KEY_LABEL.grade = '등급';
+DETAIL_KEY_LABEL.score = '심사점수';
+DETAIL_KEY_LABEL.patrol = '연계 순회점검';
+DETAIL_KEY_LABEL.level = '위험수준';
+DETAIL_KEY_LABEL.logDate = '활동일';
 function detailToText(d) {
   if (d == null || d === '') return '';
   try {
@@ -1363,6 +1439,9 @@ function activityTargetLabel(action, target) {
   if (a.startsWith('handover.')) return `인수인계 #${t}`;
   if (a.startsWith('feedback.')) return `건의 #${t}`;
   if (a.startsWith('tbm.')) return `TBM #${t}`;
+  if (a.startsWith('proposal.')) return `개선제안 #${t}`;
+  if (a.startsWith('risk.')) return `의견청취 #${t}`;
+  if (a.startsWith('keeper.')) return `안전지킴이 #${t}`;
   if (a.startsWith('upload.') || a.startsWith('photo.')) return `첨부 #${t}`;
   if (a === 'user.create' || a === 'user.update' || a === 'user.reset_password') return `계정 ${t}`;
   if (a === 'mail.send' && t.includes(':')) return `${t.split(':')[0] === 'issue' ? '이슈' : '순회점검'} #${t.split(':').slice(1).join(':')}`;
@@ -1559,7 +1638,7 @@ app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
 app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   const generatedAt = nowIso();
   const filename = `hs2-portal-backup-${kstDate(new Date()).replace(/-/g, '')}.json`;
-  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests] = await Promise.all([
+  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests, proposals, riskOpinions, keeperLogs] = await Promise.all([
     db.listPosts({ kind: 'notice', includeDrafts: true }),
     db.listMembers(),
     db.listInspectionsForExport(50000),
@@ -1571,7 +1650,10 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     db.listAllNoticeReads(200000),
     db.listTbmSessions(),
     db.listAllTbmInvites(200000),
-    db.listAllTbmGuestSignatures(200000)
+    db.listAllTbmGuestSignatures(200000),
+    db.listProposalsForExport(50000),
+    db.listRiskOpinionsForExport(50000),
+    db.listKeeperLogsForExport(50000)
   ]);
   const memberName = id => { const m = members.find(x => x.id === id); return m ? m.name : ''; };
   const notices = noticeRes.items.map(p => ({
@@ -1584,7 +1666,7 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   }));
   const backup = {
     meta: {
-      app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 2,
+      app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 3,
       generatedAt, generatedLabel: kstFull(generatedAt),
       generatedBy: { loginId: req.user.login_id, name: req.user.name, role: req.user.role },
       excludes: ['비밀번호 해시', '세션 토큰', '로그인 실패·잠금 정보', '첨부 파일 본문'],
@@ -1600,6 +1682,9 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
         tbmSessions: tbmSessions.length,
         tbmInvites: tbmInvites.length,
         tbmGuestSignatures: tbmGuests.length,
+        safetyProposals: proposals.length,
+        riskOpinions: riskOpinions.length,
+        keeperLogs: keeperLogs.length,
         accounts: userRows.length
       }
     },
@@ -1645,6 +1730,32 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     tbmGuestSignatures: tbmGuests.map(g => ({
       id: g.id, tbmId: g.tbmId, teamName: g.teamName, empNo: g.empNo, name: g.name,
       signedAt: g.signedAt, createdAt: g.createdAt, signatureData: g.signatureData
+    })),
+    safetyProposals: proposals.map(p => ({
+      id: p.id, title: p.title, category: p.category, zone: p.zone, problem: p.problem, plan: p.plan, effect: p.effect,
+      photoAttachmentId: p.photoAttachmentId, userId: p.userId, userName: p.userName, deptPath: p.deptPath,
+      authorLoginId: p.authorLoginId || '', authorSabun: p.authorSabun || '',
+      status: p.status, grade: p.grade, score: p.score, review: p.review, rewardPlan: p.rewardPlan,
+      reviewerId: p.reviewerId, reviewerName: p.reviewerName, reviewedAt: p.reviewedAt,
+      createdAt: p.createdAt, updatedAt: p.updatedAt
+    })),
+    riskOpinions: riskOpinions.map(r => ({
+      id: r.id, zone: r.zone, hazard: r.hazard, level: r.level, opinion: r.opinion,
+      photoAttachmentId: r.photoAttachmentId, patrolId: r.patrolId, signatureData: r.signatureData,
+      userId: r.userId, userName: r.userName, deptPath: r.deptPath,
+      authorLoginId: r.authorLoginId || '', authorSabun: r.authorSabun || '',
+      status: r.status, actionResult: r.actionResult, actionBy: r.actionBy, actionById: r.actionById, actionAt: r.actionAt,
+      createdAt: r.createdAt, updatedAt: r.updatedAt
+    })),
+    keeperLogs: keeperLogs.map(k => ({
+      id: k.id, logDate: k.logDate, shift: k.shift, zone: k.zone,
+      userId: k.userId, userName: k.userName, deptPath: k.deptPath,
+      authorLoginId: k.authorLoginId || '', authorSabun: k.authorSabun || '',
+      items: k.items, guidance: k.guidance, notes: k.notes,
+      photoAttachmentId: k.photoAttachmentId, signatureData: k.signatureData,
+      status: k.status, confirmComment: k.confirmComment, confirmedBy: k.confirmedBy,
+      confirmedById: k.confirmedById, confirmedAt: k.confirmedAt,
+      createdAt: k.createdAt, updatedAt: k.updatedAt
     })),
     accounts: userRows.map(u => ({
       id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
@@ -1788,6 +1899,348 @@ app.get('/api/issues.csv', requireAdmin, async (req, res) => {
   res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
 
+/* ======================================================================
+   v29 — 현장 페이퍼리스 3종: 산안위 개선제안 · 위험성평가 의견청취 · 안전지킴이
+   ====================================================================== */
+
+/* ------------------------------------------- 1) 산안위 개선제안 등급 심사 */
+const PROPOSAL_MAX = { title: 160, zone: 60, problem: 2000, plan: 2000, effect: 1000, review: 2000, rewardPlan: 1000 };
+app.get('/api/proposals', requireAuth, async (req, res) => {
+  const status = req.query.status ? String(req.query.status).trim() : '';
+  if (status && status !== 'all' && !PROPOSAL_STATUS.includes(status)) return err(res, 400, '알 수 없는 상태입니다.', 'BAD_STATUS');
+  const category = req.query.category ? String(req.query.category).trim() : '';
+  if (category && !PROPOSAL_CATEGORIES.includes(category)) return err(res, 400, '알 수 없는 분류입니다.', 'BAD_CATEGORY');
+  const q = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 80);
+  const rows = await db.listProposals({ status: status && status !== 'all' ? status : undefined, category: category || undefined, q: q || undefined, limit: 300 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true, categories: PROPOSAL_CATEGORIES, statuses: PROPOSAL_STATUS.map(k => ({ key: k, label: PROPOSAL_STATUS_LABEL[k] })),
+    grades: PROPOSAL_GRADES, summary: await db.proposalSummary(),
+    proposals: rows.map(r => proposalView(r, req.user))
+  });
+});
+// 엑셀(CSV) 내려받기 — /:id 보다 먼저 등록해야 'export.csv' 가 id 로 잡히지 않는다.
+app.get('/api/proposals/export.csv', requireAdmin, async (req, res) => {
+  const rows = await db.listProposalsForExport();
+  const header = ['번호', '접수일시', '상태', '등급', '심사점수', '분류', '구역', '제목', '현황·문제점', '개선방안', '기대효과',
+    '작성자', '아이디', '사번', '부서', '사진', '심사평', '포상·적용계획', '심사자', '심사일시'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    lines.push([
+      r.id, kstFull(r.createdAt), PROPOSAL_STATUS_LABEL[r.status] || r.status, r.grade || '',
+      r.score == null ? '' : r.score, r.category, r.zone, r.title, r.problem, r.plan, r.effect,
+      r.userName, r.authorLoginId, r.authorSabun, r.deptPath, photoUrlCell(req, r.photoAttachmentId),
+      r.review, r.rewardPlan, r.reviewerName, r.reviewedAt ? kstFull(r.reviewedAt) : ''
+    ].map(csvCell).join(','));
+  }
+  await audit(req, 'proposal.export', null, { count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-safety-proposals.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+app.post('/api/proposals', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title == null ? '' : body.title).trim();
+  const category = String(body.category == null ? '' : body.category).trim();
+  const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, PROPOSAL_MAX.zone);
+  const problem = String(body.problem == null ? '' : body.problem).replace(/\r\n/g, '\n').trim();
+  const plan = String(body.plan == null ? '' : body.plan).replace(/\r\n/g, '\n').trim();
+  const effect = String(body.effect == null ? '' : body.effect).replace(/\r\n/g, '\n').trim();
+  if (!title) return err(res, 400, '제안 제목을 입력해 주세요.', 'EMPTY_TITLE');
+  if (title.length > PROPOSAL_MAX.title) return err(res, 400, '제목은 160자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (!PROPOSAL_CATEGORIES.includes(category)) return err(res, 400, '분류를 선택해 주세요(작업환경 개선·보호구·안전장비·시설·설비·절차·교육·아차사고 예방).', 'BAD_CATEGORY');
+  if (!problem) return err(res, 400, '현황·문제점을 입력해 주세요.', 'EMPTY_PROBLEM');
+  if (!plan) return err(res, 400, '개선방안을 입력해 주세요.', 'EMPTY_PLAN');
+  if (problem.length > PROPOSAL_MAX.problem || plan.length > PROPOSAL_MAX.plan) return err(res, 400, '현황·개선방안은 2000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (effect.length > PROPOSAL_MAX.effect) return err(res, 400, '기대효과는 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const photo = parsePhotoId(body.photoAttachmentId);
+  if (photo.error) return err(res, 400, photo.error, 'VALIDATION');
+  const photoErr = await checkPhotoAttachment(photo.id);
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  const now = nowIso();
+  const id = await db.insertProposal({
+    title, category, zone, problem, plan, effect, photo_attachment_id: photo.id,
+    user_id: req.user.id, user_name: req.user.name || req.user.login_id, dept_path: deptPathOf(req.user),
+    status: 'submitted', created_at: now, updated_at: now
+  });
+  await audit(req, 'proposal.create', id, { title, category, zone, photo: photo.id });
+  res.status(201).json({ ok: true, proposal: proposalView(await db.getProposal(id), req.user) });
+});
+app.get('/api/proposals/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const p = await db.getProposal(id);
+  if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, proposal: proposalView(p, req.user), categories: PROPOSAL_CATEGORIES, grades: PROPOSAL_GRADES });
+});
+app.patch('/api/proposals/:id/review', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getProposal(id);
+  if (!existing) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const body = req.body || {};
+  let status = body.status !== undefined && body.status !== '' ? String(body.status).trim() : existing.status;
+  if (!PROPOSAL_STATUS.includes(status)) return err(res, 400, '상태는 submitted(접수대기)·reviewing(심사중)·adopted(채택·시행)·hold(보류) 중 하나여야 합니다.', 'BAD_STATUS');
+  let grade = body.grade !== undefined ? String(body.grade == null ? '' : body.grade).trim() : (existing.grade || '');
+  if (grade === '') grade = null;
+  if (grade !== null && !PROPOSAL_GRADES.includes(grade)) return err(res, 400, '등급은 S·A·B·C·보류 중 하나여야 합니다.', 'BAD_GRADE');
+  let score = existing.score;
+  if (body.score !== undefined) {
+    if (body.score === null || body.score === '') score = null;
+    else {
+      const n = Number(body.score);
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0 || n > 100) return err(res, 400, '심사점수는 0~100 사이의 정수여야 합니다.', 'BAD_SCORE');
+      score = n;
+    }
+  }
+  const review = body.review !== undefined ? String(body.review == null ? '' : body.review).replace(/\r\n/g, '\n').trim() : existing.review;
+  const rewardPlan = body.rewardPlan !== undefined ? String(body.rewardPlan == null ? '' : body.rewardPlan).replace(/\r\n/g, '\n').trim() : existing.rewardPlan;
+  if (review.length > PROPOSAL_MAX.review) return err(res, 400, '심사평은 2000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (rewardPlan.length > PROPOSAL_MAX.rewardPlan) return err(res, 400, '포상·적용계획은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (grade === '보류' && body.status === undefined) status = 'hold';
+  if (status === 'adopted' && grade === '보류') return err(res, 400, '채택·시행 상태에는 S·A·B·C 등급을 지정해 주세요.', 'BAD_GRADE');
+  const now = nowIso();
+  await db.reviewProposal(id, {
+    status, grade, score, review, reward_plan: rewardPlan,
+    reviewer_id: req.user.id, reviewer_name: req.user.name || req.user.login_id, reviewed_at: now, updated_at: now
+  });
+  await audit(req, 'proposal.review', id, { status, from: existing.status, grade: grade || '', score: score == null ? '' : score });
+  res.json({ ok: true, proposal: proposalView(await db.getProposal(id), req.user) });
+});
+
+/* ------------------------------------------- 2) 위험성평가 근로자 의견청취 */
+app.get('/api/risk-opinions', requireAuth, async (req, res) => {
+  const status = req.query.status ? String(req.query.status).trim() : '';
+  if (status && status !== 'all' && !RISK_STATUS.includes(status)) return err(res, 400, '알 수 없는 상태입니다.', 'BAD_STATUS');
+  const level = req.query.level ? String(req.query.level).trim() : '';
+  if (level && !RISK_LEVELS.includes(level)) return err(res, 400, '위험수준은 high·mid·low 중 하나여야 합니다.', 'BAD_LEVEL');
+  const q = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 80);
+  const patrolId = req.query.patrolId ? Number(req.query.patrolId) : undefined;
+  const rows = await db.listRiskOpinions({ status: status && status !== 'all' ? status : undefined, level: level || undefined, q: q || undefined, patrolId: Number.isInteger(patrolId) ? patrolId : undefined, limit: 300 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true, levels: RISK_LEVELS.map(k => ({ key: k, label: RISK_LEVEL_LABEL[k] })),
+    statuses: RISK_STATUS.map(k => ({ key: k, label: RISK_STATUS_LABEL[k] })),
+    summary: await db.riskSummary(), opinions: rows.map(r => riskView(r, req.user))
+  });
+});
+app.get('/api/risk-opinions/export.csv', requireAdmin, async (req, res) => {
+  const rows = await db.listRiskOpinionsForExport();
+  const header = ['번호', '등록일시', '상태', '위험수준', '구역', '유해·위험요인', '근로자의견', '작성자', '아이디', '사번', '부서', '사진',
+    '연계순회점검', '연계점검구역', '조치결과·답변', '조치자', '조치일시', '자필서명'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    lines.push([
+      r.id, kstFull(r.createdAt), RISK_STATUS_LABEL[r.status] || r.status, RISK_LEVEL_LABEL[r.level] || r.level,
+      r.zone, r.hazard, r.opinion, r.userName, r.authorLoginId, r.authorSabun, r.deptPath,
+      photoUrlCell(req, r.photoAttachmentId),
+      r.patrolId ? `#${r.patrolId}` + (r.patrolZone ? ` ${r.patrolZone}` : '') : '', r.patrolZone || '',
+      r.actionResult, r.actionBy, r.actionAt ? kstFull(r.actionAt) : '', r.signatureData ? '제출' : ''
+    ].map(csvCell).join(','));
+  }
+  await audit(req, 'risk.export', null, { count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-risk-opinions.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+app.post('/api/risk-opinions', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, 60);
+  const hazard = String(body.hazard == null ? '' : body.hazard).replace(/\r\n/g, '\n').trim();
+  const level = String(body.level == null ? '' : body.level).trim();
+  const opinion = String(body.opinion == null ? '' : body.opinion).replace(/\r\n/g, '\n').trim();
+  if (!zone) return err(res, 400, '구역을 선택해 주세요.', 'EMPTY_ZONE');
+  if (!hazard) return err(res, 400, '유해·위험요인을 입력해 주세요.', 'EMPTY_HAZARD');
+  if (hazard.length > 500) return err(res, 400, '유해·위험요인은 500자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (!RISK_LEVELS.includes(level)) return err(res, 400, '위험수준을 선택해 주세요(상·중·하).', 'BAD_LEVEL');
+  if (opinion.length > 1000) return err(res, 400, '근로자 의견은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const photo = parsePhotoId(body.photoAttachmentId);
+  if (photo.error) return err(res, 400, photo.error, 'VALIDATION');
+  const photoErr = await checkPhotoAttachment(photo.id);
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  let patrolId = null;
+  if (body.patrolId !== undefined && body.patrolId !== null && body.patrolId !== '' && body.patrolId !== 'none') {
+    const pid = Number(body.patrolId);
+    if (!Number.isInteger(pid) || pid <= 0) return err(res, 400, '연계할 순회점검 번호가 올바르지 않습니다.', 'BAD_PATROL');
+    const ins = await db.getInspection(pid);
+    if (!ins) return err(res, 400, '연계할 순회점검 기록을 찾을 수 없습니다.', 'BAD_PATROL');
+    patrolId = pid;
+  }
+  const sig = tbmSignError(body.signatureData);
+  if (sig) return err(res, 400, sig.error, sig.code);
+  const now = nowIso();
+  const id = await db.insertRiskOpinion({
+    zone, hazard, level, opinion, photo_attachment_id: photo.id, patrol_id: patrolId,
+    signature_data: String(body.signatureData).trim(), user_id: req.user.id,
+    user_name: req.user.name || req.user.login_id, dept_path: deptPathOf(req.user),
+    status: patrolId ? 'linked' : 'open', created_at: now, updated_at: now
+  });
+  await audit(req, 'risk.create', id, { zone, level, patrol: patrolId || '', photo: photo.id });
+  res.status(201).json({ ok: true, opinion: riskView(await db.getRiskOpinion(id), req.user) });
+});
+app.get('/api/risk-opinions/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '의견 번호가 올바르지 않습니다.', 'VALIDATION');
+  const o = await db.getRiskOpinion(id);
+  if (!o) return err(res, 404, '의견청취 기록을 찾을 수 없습니다.', 'NOT_FOUND');
+  let patrol = null;
+  if (o.patrolId) {
+    const ins = await db.getInspection(o.patrolId);
+    if (ins) patrol = { id: ins.id, zone: ins.zone, content: ins.content, createdAt: ins.createdAt, createdLabel: kstShort(ins.createdAt), authorName: ins.authorName };
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, opinion: riskView(o, req.user), patrol });
+});
+app.patch('/api/risk-opinions/:id', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '의견 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getRiskOpinion(id);
+  if (!existing) return err(res, 404, '의견청취 기록을 찾을 수 없습니다.', 'NOT_FOUND');
+  const body = req.body || {};
+  let status = body.status !== undefined && body.status !== '' ? String(body.status).trim() : existing.status;
+  let patrolId = existing.patrolId;
+  if (body.patrolId !== undefined) {
+    if (body.patrolId === null || body.patrolId === '' || body.patrolId === 'none') patrolId = null;
+    else {
+      const pid = Number(body.patrolId);
+      if (!Number.isInteger(pid) || pid <= 0) return err(res, 400, '연계할 순회점검 번호가 올바르지 않습니다.', 'BAD_PATROL');
+      if (!(await db.getInspection(pid))) return err(res, 400, '연계할 순회점검 기록을 찾을 수 없습니다.', 'BAD_PATROL');
+      patrolId = pid;
+    }
+    if (body.status === undefined) status = patrolId ? (existing.status === 'resolved' ? 'resolved' : 'linked') : (existing.status === 'linked' ? 'open' : existing.status);
+  }
+  if (!RISK_STATUS.includes(status)) return err(res, 400, '상태는 open(검토중)·linked(순회점검 연계)·resolved(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  const actionResult = body.actionResult !== undefined ? String(body.actionResult == null ? '' : body.actionResult).replace(/\r\n/g, '\n').trim() : existing.actionResult;
+  if (actionResult.length > 2000) return err(res, 400, '조치결과·답변은 2000자 이하로 입력해 주세요.', 'TOO_LONG');
+  if (status === 'resolved' && !actionResult) return err(res, 400, '조치완료 처리 시 조치결과·답변을 입력해 주세요.', 'EMPTY_ACTION');
+  const now = nowIso();
+  const resolvedNow = status === 'resolved';
+  await db.updateRiskOpinion(id, {
+    status, action_result: actionResult,
+    action_by: resolvedNow ? (req.user.name || req.user.login_id) : (existing.actionBy || ''),
+    action_by_id: resolvedNow ? req.user.id : existing.actionById,
+    action_at: resolvedNow ? (existing.status === 'resolved' && existing.actionAt ? existing.actionAt : now) : null,
+    patrol_id: patrolId, updated_at: now
+  });
+  await audit(req, 'risk.update', id, { status, from: existing.status, patrol: patrolId || '', resolved: resolvedNow });
+  res.json({ ok: true, opinion: riskView(await db.getRiskOpinion(id), req.user) });
+});
+
+/* ------------------------------------------- 3) 안전지킴이 활동일지 */
+app.get('/api/keeper-logs', requireAuth, async (req, res) => {
+  const status = req.query.status ? String(req.query.status).trim() : '';
+  if (status && status !== 'all' && !KEEPER_STATUS.includes(status)) return err(res, 400, '알 수 없는 상태입니다.', 'BAD_STATUS');
+  const date = req.query.date ? String(req.query.date).trim() : '';
+  if (date && !validKstDateStr(date)) return err(res, 400, '활동일은 YYYY-MM-DD 형식이어야 합니다.', 'BAD_DATE');
+  const from = req.query.from ? String(req.query.from).trim() : '';
+  const to = req.query.to ? String(req.query.to).trim() : '';
+  if ((from && !validKstDateStr(from)) || (to && !validKstDateStr(to))) return err(res, 400, '기간은 YYYY-MM-DD 형식이어야 합니다.', 'BAD_DATE');
+  const q = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 80);
+  const rows = await db.listKeeperLogs({
+    status: status && status !== 'all' ? status : undefined, date: date || undefined,
+    from: from || undefined, to: to || undefined, q: q || undefined, limit: 300
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true, statuses: KEEPER_STATUS.map(k => ({ key: k, label: KEEPER_STATUS_LABEL[k] })),
+    items: KEEPER_ITEMS.map(k => ({ key: k, label: KEEPER_ITEM_LABEL[k] })),
+    states: KEEPER_STATES.map(k => ({ key: k, label: KEEPER_STATE_LABEL[k] })),
+    summary: await db.keeperSummary(), logs: rows.map(r => keeperView(r, req.user))
+  });
+});
+app.get('/api/keeper-logs/export.csv', requireAdmin, async (req, res) => {
+  const rows = await db.listKeeperLogsForExport();
+  const header = ['번호', '활동일', '근무조', '구역', '지킴이', '아이디', '사번', '부서',
+    '① 개인보호구 착용', '② 검색대·장비 안전', '③ 통로·바닥 전도예방', '④ 화재·난방기구', '⑤ 비상구·소화기', '⑥ 한랭·온열질환 예방',
+    '계도·시정 내용', '특이사항', '사진', '자필서명', '확인상태', '확인 코멘트', '확인자', '확인일시', '제출일시'];
+  const lines = [header.join(',')];
+  for (const r of rows) {
+    const it = r.items || {};
+    lines.push([
+      r.id, r.logDate, r.shift, r.zone, r.userName, r.authorLoginId, r.authorSabun, r.deptPath,
+      ...KEEPER_ITEMS.map(k => KEEPER_STATE_LABEL[it[k]] || it[k] || ''),
+      r.guidance, r.notes, photoUrlCell(req, r.photoAttachmentId), r.signatureData ? '제출' : '',
+      KEEPER_STATUS_LABEL[r.status] || r.status, r.confirmComment, r.confirmedBy,
+      r.confirmedAt ? kstFull(r.confirmedAt) : '', kstFull(r.createdAt)
+    ].map(csvCell).join(','));
+  }
+  await audit(req, 'keeper.export', null, { count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-keeper-logs.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+app.post('/api/keeper-logs', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const logDate = body.logDate ? String(body.logDate).trim() : kstDate();
+  if (!validKstDateStr(logDate)) return err(res, 400, '활동일은 YYYY-MM-DD 형식이어야 합니다.', 'BAD_DATE');
+  const shift = String(body.shift == null ? '' : body.shift).trim();
+  if (!KEEPER_SHIFTS.includes(shift)) return err(res, 400, '근무조를 선택해 주세요(주간·야간·교대).', 'BAD_SHIFT');
+  const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, 60);
+  if (!zone) return err(res, 400, '구역을 선택해 주세요.', 'EMPTY_ZONE');
+  const rawItems = body.items;
+  if (!rawItems || typeof rawItems !== 'object' || Array.isArray(rawItems)) return err(res, 400, '6대 점검항목을 모두 선택해 주세요.', 'EMPTY_ITEMS');
+  const items = {};
+  for (const k of KEEPER_ITEMS) {
+    const v = rawItems[k] === undefined ? 'ok' : String(rawItems[k]).trim();
+    if (!KEEPER_STATES.includes(v)) return err(res, 400, `점검항목(${KEEPER_ITEM_LABEL[k]}) 값은 ok·warn·bad 중 하나여야 합니다.`, 'BAD_ITEM');
+    items[k] = v;
+  }
+  const guidance = String(body.guidance == null ? '' : body.guidance).replace(/\r\n/g, '\n').trim();
+  const notes = String(body.notes == null ? '' : body.notes).replace(/\r\n/g, '\n').trim();
+  if (guidance.length > 1000 || notes.length > 1000) return err(res, 400, '계도·시정 내용과 특이사항은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const photo = parsePhotoId(body.photoAttachmentId);
+  if (photo.error) return err(res, 400, photo.error, 'VALIDATION');
+  const photoErr = await checkPhotoAttachment(photo.id);
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  const sig = tbmSignError(body.signatureData);
+  if (sig) return err(res, 400, sig.error, sig.code);
+  const now = nowIso();
+  const id = await db.insertKeeperLog({
+    log_date: logDate, shift, zone, user_id: req.user.id,
+    user_name: req.user.name || req.user.login_id, dept_path: deptPathOf(req.user),
+    items, guidance, notes, photo_attachment_id: photo.id, signature_data: String(body.signatureData).trim(),
+    status: 'pending', created_at: now, updated_at: now
+  });
+  await audit(req, 'keeper.create', id, { logDate, shift, zone, items, photo: photo.id });
+  res.status(201).json({ ok: true, log: keeperView(await db.getKeeperLog(id), req.user) });
+});
+app.get('/api/keeper-logs/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  const l = await db.getKeeperLog(id);
+  if (!l) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, log: keeperView(l, req.user), items: KEEPER_ITEMS.map(k => ({ key: k, label: KEEPER_ITEM_LABEL[k] })) });
+});
+app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getKeeperLog(id);
+  if (!existing) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (existing.status === 'confirmed') return res.json({ ok: true, log: keeperView(existing, req.user), unchanged: true });
+  const body = req.body || {};
+  const comment = String(body.comment == null ? '' : body.comment).replace(/\r\n/g, '\n').trim();
+  if (comment.length > 1000) return err(res, 400, '확인 코멘트는 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  const now = nowIso();
+  await db.confirmKeeperLog(id, {
+    status: 'confirmed', confirm_comment: comment,
+    confirmed_by: req.user.name || req.user.login_id, confirmed_by_id: req.user.id,
+    confirmed_at: now, updated_at: now
+  });
+  await audit(req, 'keeper.confirm', id, { logDate: existing.logDate, by: req.user.login_id, hasComment: !!comment });
+  res.json({ ok: true, log: keeperView(await db.getKeeperLog(id), req.user) });
+});
+
+/* ------------------------------------------- 홈 4대 실무 실시간 건수 */
+app.get('/api/work-summary', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, ...(await db.workSummary(req.user.id)), generatedAt: nowIso() });
+});
+
 /* ------------------------------------------- 구역별 교대 인수인계 (#/handover) */
 // 근무자가 구역·근무조와 전달사항을 남기면, 다음 조 근무자가 '인계 확인'으로 확인자·시각을 기록한다.
 app.get('/api/handovers', requireAuth, async (req, res) => {
@@ -1866,6 +2319,9 @@ function reportCsvBody(data, range, req) {
   row('순회점검', data.patrol.total, `이상·조치 필요 ${data.patrol.flagged}건 · 조치 후 사진 ${data.patrol.resolved}건`);
   row('이슈 처리율', `${data.issues.doneRate}%`, `조치완료 ${data.issues.done} · 조치중 ${data.issues.doing} · 미조치 ${data.issues.open} (총 ${data.issues.total}건)`);
   row('TBM 서명률', `${data.tbm.signRate}%`, `개설 ${data.tbm.sessions}회차 · 서명 ${data.tbm.signed}/${data.tbm.invites}명 · 현장 서명 ${data.tbm.guests}건`);
+  row('산안위 개선제안', data.proposals.total, `채택·시행 ${data.proposals.adopted}건 (${data.proposals.adoptRate}%) · 평균 점수 ${data.proposals.avgScore == null ? '-' : data.proposals.avgScore + '점'}`);
+  row('위험성평가 의견청취', data.riskOpinions.total, `조치완료 ${data.riskOpinions.resolved}건 (${data.riskOpinions.resolveRate}%) · 상 위험 ${data.riskOpinions.high}건 · 순회점검 연계 ${data.riskOpinions.linkedPatrol}건`);
+  row('안전지킴이 활동일지', data.keeperLogs.total, `확인완료 ${data.keeperLogs.confirmed}건 (${data.keeperLogs.confirmRate}%) · 주의 ${data.keeperLogs.warn} · 불량 ${data.keeperLogs.bad}`);
   row('공지·인수인계', `인수인계 ${data.handovers.total}건`, `인계 확인 ${data.handovers.acked}건 (${data.handovers.ackRate}%) · 최근 공지 평균 열람률 ${data.notices.avgReadRate}%`);
   blank();
   row('[순회점검 일자별 추이]');
@@ -1898,8 +2354,39 @@ function reportCsvBody(data, range, req) {
   for (const n of data.notices.recent) row(n.title, n.publishedAt, n.read, n.total, `${n.pct}%`);
   blank();
   row('[팀별 활동 요약]');
-  row('팀 / 부서', '인원', '순회점검', '이슈', 'TBM 참여');
-  for (const t of data.teams) row(t.team, t.members, t.patrols, t.issues, t.tbmSigned);
+  row('팀 / 부서', '인원', '순회점검', '이슈', 'TBM 참여', '개선제안', '의견청취', '안전지킴이');
+  for (const t of data.teams) row(t.team, t.members, t.patrols, t.issues, t.tbmSigned, t.proposals, t.risks, t.keeper);
+  blank();
+  row('[산안위 개선제안 등급 심사]');
+  row('상태', '건수', '비율');
+  for (const s of data.proposals.byStatus) row(s.label, s.count, `${s.pct}%`);
+  row('합계', data.proposals.total, data.proposals.total ? '100%' : '0%');
+  row('등급 S', data.proposals.grades.S, '');
+  row('등급 A', data.proposals.grades.A, '');
+  row('등급 B', data.proposals.grades.B, '');
+  row('등급 C', data.proposals.grades.C, '');
+  row('평균 점수', data.proposals.avgScore == null ? '-' : data.proposals.avgScore, '');
+  row('분류', '건수');
+  for (const c of data.proposals.byCategory) row(c.category, c.count);
+  blank();
+  row('[위험성평가 의견청취]');
+  row('상태', '건수', '비율');
+  for (const s of data.riskOpinions.byStatus) row(s.label, s.count, `${s.pct}%`);
+  row('위험수준', '건수', '비율');
+  for (const l of data.riskOpinions.byLevel) row(l.label, l.count, `${l.pct}%`);
+  row('사진 첨부', data.riskOpinions.photos, '');
+  row('순회점검 연계', data.riskOpinions.linkedPatrol, '');
+  blank();
+  row('[안전지킴이 활동일지]');
+  row('항목', '값');
+  row('일지 건수', data.keeperLogs.total);
+  row('확인완료', data.keeperLogs.confirmed);
+  row('확인대기', data.keeperLogs.pending);
+  row('활동 일수', data.keeperLogs.days);
+  row('주의 항목 수', data.keeperLogs.warn);
+  row('불량 항목 수', data.keeperLogs.bad);
+  row('6대 점검항목', '주의', '불량');
+  for (const it of data.keeperLogs.byItem) row(it.label, it.warn, it.bad);
   return lines.join('\r\n') + '\r\n';
 }
 

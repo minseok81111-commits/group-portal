@@ -386,6 +386,44 @@ document.addEventListener("click", function (e) {
     case "orgExpandAll": orgExpandAll(); break;
     case "orgCollapseAll": orgCollapseAll(); break;
     case "orgRetry": ORG.loaded = false; ORG.data = null; ORG.init = false; loadOrg(true); break;
+    case "propFilter": PROPOSALS.statusFilter = el.dataset.f || "all"; paintProposals(); loadProposals(); break;
+    case "propRetry": loadProposals(); break;
+    case "propGrade": {
+      const g = el.dataset.g || "";
+      const hid = $("#propRevGrade"); if (hid) hid.value = g;
+      const box = el.closest ? el.closest(".pp-grades") : null;
+      if (box && box.querySelectorAll) box.querySelectorAll(".pp-gbtn").forEach(b => {
+        const on = b.dataset.g === g;
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      break;
+    }
+    case "riskFilter": RISK.statusFilter = el.dataset.f || "all"; paintRisk(); loadRiskVoice(); break;
+    case "riskRetry": loadRiskVoice(); break;
+    case "riskLevel": {
+      const lv = el.dataset.l || "mid";
+      RISK.form.level = lv;
+      const hid = $("#riskLevel"); if (hid) hid.value = lv;
+      const box = $("#riskLevelSeg"); if (box) box.innerHTML = riskLevelButtonsHtml();
+      break;
+    }
+    case "riskPadClear": e.preventDefault(); clearRiskPad(); break;
+    case "keepItem": {
+      const k = el.dataset.k, v = el.dataset.v;
+      if (k && v && KEEPER.form.items[k] !== undefined) {
+        KEEPER.form.items[k] = v;
+        const box = $("#keepItems"); if (box) box.innerHTML = keeperFormItemsHtml();
+      }
+      break;
+    }
+    case "keepPadClear": e.preventDefault(); clearKeepPad(); break;
+    case "keepFilter": KEEPER.statusFilter = el.dataset.f || "all"; paintKeeper(); loadKeeper(); break;
+    case "keepDateClear": {
+      KEEPER.dateFilter = "";
+      const di = $("#keepDateFilter"); if (di) di.value = "";
+      paintKeeper(); loadKeeper(); break;
+    }
+    case "keepRetry": loadKeeper(); break;
     case "adminEdit": ADMIN_USERS.editId = Number(el.dataset.id) || null; paintAdminUsers(); break;
     case "adminEditCancel": ADMIN_USERS.editId = null; paintAdminUsers(); break;
     case "tbmDeptToggle": {
@@ -581,6 +619,12 @@ document.addEventListener("submit", function (e) {
   if (t.id === "tbmForm") { e.preventDefault(); onTbmCreate(); return; }
   if (t.id === "tbmSignForm") { e.preventDefault(); onTbmSign(); return; }
   if (t.id === "tbmGuestForm") { e.preventDefault(); onGuestSign(); return; }
+  if (t.id === "propForm") { e.preventDefault(); onProposalSubmit(); return; }
+  if (t.id === "propReviewForm") { e.preventDefault(); onProposalReview(); return; }
+  if (t.id === "riskForm") { e.preventDefault(); onRiskSubmit(); return; }
+  if (t.id === "riskAdminForm") { e.preventDefault(); onRiskAdminSave(); return; }
+  if (t.id === "keeperForm") { e.preventDefault(); onKeeperSubmit(); return; }
+  if (t.id === "keepConfirmForm") { e.preventDefault(); onKeeperConfirm(); return; }
 });
 
 /* ---------- 모바일 TBM 개설 화면: 부서 일괄 선택 · 초대 대상자 체크 · 소속/근무조 필터 · 이름/사번 검색 ---------- */
@@ -600,11 +644,14 @@ document.addEventListener("change", function (e) {
   }
   if (t.id === "tbmFTeam") { TBM.inviteFilter.team = t.value || "all"; paintTbmInvList(); return; }
   if (t.id === "tbmFShift") { TBM.inviteFilter.shift = t.value || "all"; paintTbmInvList(); return; }
+  if (t.id === "keepDateFilter") { KEEPER.dateFilter = t.value || ""; paintKeeper(); loadKeeper(); return; }
 });
 document.addEventListener("input", function (e) {
   const t = e.target; if (!t) return;
   if (t.id === "tbmFQ") { TBM.inviteFilter.q = t.value || ""; paintTbmInvList(); return; }
-  if (t.id === "orgQ") { ORG.q = t.value || ""; paintOrg(); }
+  if (t.id === "orgQ") { ORG.q = t.value || ""; paintOrg(); return; }
+  if (t.id === "propQ") { clearTimeout(t._pt); t._pt = setTimeout(() => { PROPOSALS.q = (t.value || "").trim(); loadProposals(); }, 260); return; }
+  if (t.id === "riskQ") { clearTimeout(t._rt); t._rt = setTimeout(() => { RISK.q = (t.value || "").trim(); loadRiskVoice(); }, 260); return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -1022,7 +1069,17 @@ function safetyTbmDocs() { return POSTS.filter(p => p.kind === "safety" && p.cat
    시안·데모 성격 메뉴는 soon:true → '준비중' 배지, 모바일 TBM 은 미서명 있을 때 '서명 대기 N건' 배지. */
 function menuGroups() {
   const tbmBadge = TBM.pendingCount > 0 ? `서명 대기 ${TBM.pendingCount}건` : "";
+  const w = WORK || {};
+  const pPending = Number(w.proposals && w.proposals.pending) || 0;
+  const rPending = Number(w.risk && w.risk.pending) || 0;
+  const kPending = Number(w.keeper && w.keeper.pending) || 0;
   return [
+    { k: "paperless", title: "현장 페이퍼리스 4대 실무", items: [
+      { to: "#/proposals", t: "산안위 개선제안 등급 심사", badge: pPending > 0 ? `심사 대기 ${pPending}건` : "" },
+      { to: "#/risk-voice", t: "위험성평가 의견청취", badge: rPending > 0 ? `검토 ${rPending}건` : "" },
+      { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
+      { to: "#/keeper", t: "안전지킴이", badge: kPending > 0 ? `확인 대기 ${kPending}건` : "" }
+    ] },
     { k: "field", title: "현장 소통 · 점검", items: [
       { to: "#/live", t: "실시간 현장 톡" },
       { to: "#/patrol", t: "순회점검 · 사진" },
@@ -1038,7 +1095,6 @@ function menuGroups() {
     ] },
     { k: "safety", title: "안전 · 교육 자료", items: [
       { to: "#/safety", t: "안전자료실" },
-      { to: "#/tbm", t: "모바일 TBM", badge: tbmBadge },
       { to: "#/reports", t: "보고서 · 통계" }
     ] },
     { k: "team", title: "사업팀 · 계정 관리", items: [
@@ -1153,12 +1209,54 @@ function pickRandomStart(count, prev) {
   for (let i = 0; i < count; i++) if (i !== prev) pool.push(i);
   return pool[Math.floor(Math.random() * pool.length)];
 }
+/* 홈 4대 실무 바로가기 카드 — 아이콘 · 실시간 건수 · 대기 배지 (과한 글자 없이) */
+function homeShortcutCardsHtml() {
+  const w = WORK || {};
+  const p = w.proposals || {}, r = w.risk || {}, k = w.keeper || {}, t = w.tbm || {};
+  const num = v => (v == null ? "–" : String(Number(v) || 0));
+  const items = [
+    { to: "#/proposals", ic: "file", tone: "brand", t: "산안위 개선제안", n: p.total, unit: "건",
+      badge: Number(p.pending) > 0 ? `심사 대기 ${num(p.pending)}` : "" },
+    { to: "#/risk-voice", ic: "chat", tone: "cyan", t: "위험성평가 의견청취", n: r.total, unit: "건",
+      badge: Number(r.pending) > 0 ? `검토 ${num(r.pending)}` : "" },
+    { to: "#/tbm", ic: "hardhat", tone: "violet", t: "모바일 TBM", n: t.open, unit: "회 진행",
+      badge: Number(t.pending) > 0 ? `미서명 ${num(t.pending)}` : "" },
+    { to: "#/keeper", ic: "shieldc", tone: "ok", t: "안전지킴이", n: k.today, unit: "건 · 오늘",
+      badge: Number(k.pending) > 0 ? `확인 대기 ${num(k.pending)}` : "" }
+  ];
+  return items.map(it => `<a class="hsc-card t-${it.tone}" href="${it.to}" aria-label="${esc(it.t)}">
+      <span class="hsc-top"><span class="hsc-ic" aria-hidden="true">${icon(it.ic, "sm")}</span>${it.badge ? `<span class="hsc-badge">${esc(it.badge)}</span>` : ""}</span>
+      <span class="hsc-t">${esc(it.t)}</span>
+      <span class="hsc-n"><b>${esc(num(it.n))}</b>${esc(it.unit)}</span>
+    </a>`).join("");
+}
+function paintHomeShortcuts() {
+  const el = $("#homeShortcuts");
+  if (!el) return;
+  const grid = el.querySelector(".hsc-grid") || el;
+  grid.innerHTML = homeShortcutCardsHtml();
+}
+async function loadWorkSummary() {
+  try {
+    const res = await api("/api/work-summary");
+    if (res && res.ok) {
+      WORK = {
+        proposals: res.proposals, risk: res.risk, keeper: res.keeper, tbm: res.tbm
+      };
+      if (res.tbm && res.tbm.pending != null) TBM.pendingCount = Number(res.tbm.pending) || 0;
+    }
+  } catch (e) { /* 건수 표시는 실패해도 화면을 막지 않는다 */ }
+  const { segs } = parseHash();
+  const first = segs[0] || "";
+  if (!first) paintHomeShortcuts();
+  if (first === "menu") { const box = $("#menuAcc"); if (box) box.innerHTML = menuAccordionHtml(); }
+}
 function pageHome() {
   const n = nowParts();
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
-  // 홈은 메인 사진(4.5초마다 자동 순환)과 회사·사업팀 인사만 — 그 아래에는 아무것도 두지 않는다.
+  // 홈은 메인 사진(4.5초마다 자동 순환) + 회사·사업팀 인사 + 바로 아래 4대 실무 바로가기 카드만 둔다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
@@ -1170,6 +1268,9 @@ function pageHome() {
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
       </div>
     </section>
+    <div class="home-shortcuts" id="homeShortcuts" aria-label="현장 페이퍼리스 4대 실무">
+      <div class="hsc-grid">${homeShortcutCardsHtml()}</div>
+    </div>
   </div>`;
 }
 /* 홈 메인 사진 자동 슬라이드: 4.5초마다 다음 사진으로 0.9초 크로스페이드.
@@ -1263,7 +1364,7 @@ function inspectionCardHtml(ins) {
     </div>
     <p class="fi-txt">${esc(ins.content)}</p>
     ${photos.length ? `<div class="fi-photos ${photos.length === 1 ? "one" : ""}">${photos.join("")}</div>` : ""}
-    <div class="fi-meta"><span>${esc(ins.authorName || "운영")}</span>${ins.authorRole && ins.authorRole !== "user" ? badge(ins.authorRoleLabel || ins.authorRole, ROLE_TONE[ins.authorRole] || "neutral") : ""}</div>
+    <div class="fi-meta"><span>${esc(ins.authorName || "운영")}</span>${ins.authorRole && ins.authorRole !== "user" ? badge(ins.authorRoleLabel || ins.authorRole, ROLE_TONE[ins.authorRole] || "neutral") : ""}<a class="fi-link" href="#/risk-voice?patrol=${ins.id}">${icon("chat", "sm")}의견청취 연계</a></div>
   </article>`;
 }
 function pagePatrol() {
@@ -1275,7 +1376,7 @@ function pagePatrol() {
         <h2 class="ptitle">순회점검·사진</h2>
         <p class="desc">구역을 고르고 점검 내용과 점검 전·후 사진을 남겨 주세요.</p>
       </div>
-      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="patrolCsvLink" href="/api/patrol-inspections.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+      <div class="tools"><a class="btn ghost sm" href="#/risk-voice">${icon("chat", "sm")}의견청취${isAdmin() ? "" : ""}</a>${isAdmin() ? `<a class="btn ghost sm" id="patrolCsvLink" href="/api/patrol-inspections.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a>` : ""}</div>
     </div>
     <form class="card form-card" id="inspForm" autocomplete="off" novalidate>
       <div class="fld">
@@ -1679,7 +1780,7 @@ function pageMenu() {
       <input class="input" id="menuSearchInput" type="search" name="q" placeholder="메뉴·문서 검색" aria-label="메뉴·문서 검색" enterkeyhint="search">
       <button class="btn ghost sm" type="submit">검색</button>
     </form>
-    <div class="home-menu" aria-label="전체메뉴 목록">
+    <div class="home-menu" id="menuAcc" aria-label="전체메뉴 목록">
       ${menuAccordionHtml()}
     </div>
     <div class="menu-extra" aria-label="앱 설치와 오류·건의">
@@ -2201,6 +2302,52 @@ function reportBodyHtml() {
     </div>
   </section>`;
 
+  const pr = d.proposals || { total: 0, submitted: 0, reviewing: 0, adopted: 0, hold: 0, adoptRate: 0, grades: { S: 0, A: 0, B: 0, C: 0 }, avgScore: null, byStatus: [], byCategory: [] };
+  const ro = d.riskOpinions || { total: 0, open: 0, linked: 0, resolved: 0, resolveRate: 0, high: 0, mid: 0, low: 0, photos: 0, linkedPatrol: 0, byStatus: [], byLevel: [] };
+  const kl = d.keeperLogs || { total: 0, pending: 0, confirmed: 0, confirmRate: 0, days: 0, warn: 0, bad: 0, byItem: [], byStatus: [] };
+  const prGrades = pr.grades || { S: 0, A: 0, B: 0, C: 0 };
+  const propCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("file", "sm")}<h3>개선제안 등급 심사</h3><span class="rep-card-meta">총 ${repNum(pr.total)}건</span></div>
+    <div class="rep-card-b">
+      <div class="rep-metric"><b>${repNum(pr.adoptRate)}<em>%</em></b><span>채택률 · 채택 ${repNum(pr.adopted)}/${repNum(pr.total)}건${pr.avgScore == null ? "" : ` · 평균 ${repNum(pr.avgScore)}점`}</span></div>
+      ${pr.total ? `<div class="rep-hbars">${(pr.byStatus || []).map(s => repHBarHtml(s.label, s.pct, `${repNum(s.count)}건 · ${repNum(s.pct)}%`, s.key === "adopted" ? "is-ok" : s.key === "reviewing" ? "is-warn" : s.key === "hold" ? "is-bad" : "is-brand")).join("")}</div>
+      <div class="rep-mini">
+        <div class="rep-mini-i"><b>${repNum(prGrades.S)}</b><span>S 등급</span></div>
+        <div class="rep-mini-i"><b>${repNum(prGrades.A)}</b><span>A 등급</span></div>
+        <div class="rep-mini-i"><b>${repNum(prGrades.B)}</b><span>B 등급</span></div>
+      </div>` : repEmptyHtml("기간 내 접수된 개선제안이 없습니다.")}
+    </div>
+  </section>`;
+  const riskCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("chat", "sm")}<h3>위험성평가 의견청취</h3><span class="rep-card-meta">총 ${repNum(ro.total)}건</span></div>
+    <div class="rep-card-b">
+      <div class="rep-metric"><b>${repNum(ro.resolveRate)}<em>%</em></b><span>조치율 · 조치완료 ${repNum(ro.resolved)}/${repNum(ro.total)}건</span></div>
+      ${ro.total ? `<div class="rep-mini">
+        <div class="rep-mini-i is-warn"><b>${repNum(ro.high)}</b><span>상 위험</span></div>
+        <div class="rep-mini-i is-brand"><b>${repNum(ro.mid)}</b><span>중 위험</span></div>
+        <div class="rep-mini-i is-ok"><b>${repNum(ro.low)}</b><span>하 위험</span></div>
+      </div>
+      <div class="rep-hbars">${(ro.byStatus || []).map(s => repHBarHtml(s.label, s.pct, `${repNum(s.count)}건 · ${repNum(s.pct)}%`, s.key === "resolved" ? "is-ok" : s.key === "linked" ? "is-brand" : "is-warn")).join("")}</div>
+      <div class="rep-kv">
+        <div><span>사진 첨부</span><b>${repNum(ro.photos)}건</b></div>
+        <div><span>순회점검 연계</span><b>${repNum(ro.linkedPatrol)}건</b></div>
+      </div>` : repEmptyHtml("기간 내 등록된 의견이 없습니다.")}
+    </div>
+  </section>`;
+  const keeperCard = `<section class="card rep-card">
+    <div class="rep-card-h">${icon("shieldc", "sm")}<h3>안전지킴이 활동일지</h3><span class="rep-card-meta">총 ${repNum(kl.total)}건 · ${repNum(kl.days)}일</span></div>
+    <div class="rep-card-b">
+      <div class="rep-metric"><b>${repNum(kl.confirmRate)}<em>%</em></b><span>확인율 · 확인완료 ${repNum(kl.confirmed)}/${repNum(kl.total)}건</span></div>
+      ${kl.total ? `<div class="rep-mini">
+        <div class="rep-mini-i is-ok"><b>${repNum(kl.confirmed)}</b><span>확인완료</span></div>
+        <div class="rep-mini-i is-warn"><b>${repNum(kl.pending)}</b><span>확인대기</span></div>
+        <div class="rep-mini-i is-brand"><b>${repNum(kl.warn + kl.bad)}</b><span>주의·불량 항목</span></div>
+      </div>
+      <div class="rep-sub-h">${icon("shieldc", "sm")}6대 점검항목 주의·불량 <small>주의 ${repNum(kl.warn)} · 불량 ${repNum(kl.bad)}</small></div>
+      <div class="rep-hbars">${(kl.byItem || []).map(it => repHBarHtml(KEEPER_ITEM_SHORT[it.key] || it.label, it.issueRate || 0, `${repNum(it.warn + it.bad)}건 (${repNum(it.warn)}/${repNum(it.bad)})`, it.bad > 0 ? "is-bad" : "is-warn")).join("")}</div>` : repEmptyHtml("기간 내 제출된 활동일지가 없습니다.")}
+    </div>
+  </section>`;
+
   const noticeHtml = (nt.recent || []).length ? nt.recent.map(n => `<div class="rep-notice">
       <div class="rep-notice-top"><b class="rep-notice-t">${esc(n.title)}</b><span class="rep-notice-pct">${repNum(n.pct)}%</span></div>
       <div class="rep-progress"><i style="width:${Math.max(0, Math.min(100, Number(n.pct) || 0))}%"></i></div>
@@ -2223,13 +2370,16 @@ function reportBodyHtml() {
     <div class="rep-card-h">${icon("users", "sm")}<h3>팀별 활동 요약</h3><span class="rep-card-meta">${repNum(teams.length)}개 팀</span></div>
     <div class="rep-card-b">
       ${teams.length ? `<div class="rep-table-wrap"><table class="rep-table">
-        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th></tr></thead>
+        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th><th class="rep-num">제안</th><th class="rep-num">의견</th><th class="rep-num">지킴이</th></tr></thead>
         <tbody>${teams.map(tm => `<tr>
           <td class="rep-team">${esc(tm.team)}</td>
           <td class="rep-num">${repNum(tm.members)}</td>
           <td class="rep-num">${repNum(tm.patrols)}</td>
           <td class="rep-num">${repNum(tm.issues)}</td>
           <td class="rep-num">${repNum(tm.tbmSigned)}</td>
+          <td class="rep-num">${repNum(tm.proposals)}</td>
+          <td class="rep-num">${repNum(tm.risks)}</td>
+          <td class="rep-num">${repNum(tm.keeper)}</td>
         </tr>`).join("")}</tbody>
       </table></div>` : repEmptyHtml("집계할 팀 활동이 없습니다.")}
     </div>
@@ -2242,6 +2392,8 @@ function reportBodyHtml() {
     <div class="rep-kpis">${kpis}</div>
     ${patrolCard}
     <div class="rep-cols">${issueCard}${tbmCard}</div>
+    <div class="rep-cols">${propCard}${riskCard}</div>
+    ${keeperCard}
     ${hoNoticeCard}
     ${teamCard}
     <p class="rep-foot">${icon("info", "sm")}<span>집계 기준 — 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. · 생성 ${esc(d.generatedLabel || "")}</span></p>`;
@@ -4328,6 +4480,891 @@ function onActivitySearch() {
 }
 
 /* ---------- 화면 후처리 ---------- */
+/* ==========================================================
+   v29 — 현장 페이퍼리스 3종: 산안위 개선제안 · 위험성평가 의견청취 · 안전지킴이
+   ========================================================== */
+const PROPOSAL_STATUS_LABEL = { submitted: "접수대기", reviewing: "심사중", adopted: "채택·시행", hold: "보류" };
+const PROPOSAL_STATUS_TONE = { submitted: "info", reviewing: "warn", adopted: "ok", hold: "neutral" };
+const PROPOSAL_CATS = ["작업환경 개선", "보호구·안전장비", "시설·설비", "절차·교육", "아차사고 예방"];
+const PROPOSAL_GRADES = ["S", "A", "B", "C", "보류"];
+const RISK_LEVEL_LABEL = { high: "상", mid: "중", low: "하" };
+const RISK_STATUS_LABEL = { open: "검토중", linked: "순회점검 연계", resolved: "조치완료" };
+const RISK_STATUS_TONE = { open: "warn", linked: "info", resolved: "ok" };
+const KEEPER_ITEMS = [
+  { key: "ppe", label: "개인보호구 착용" },
+  { key: "equip", label: "검색대·장비 안전" },
+  { key: "floor", label: "통로·바닥 전도예방" },
+  { key: "fire", label: "화재·난방기구" },
+  { key: "exit", label: "비상구·소화기" },
+  { key: "thermal", label: "한랭·온열질환 예방" }
+];
+const KEEPER_ITEM_SHORT = { ppe: "개인보호구", equip: "검색대·장비", floor: "통로·바닥", fire: "화재·난방", exit: "비상구·소화기", thermal: "한랭·온열" };
+const KEEPER_STATE_LABEL = { ok: "양호", warn: "주의", bad: "불량" };
+const KEEPER_STATUS_LABEL = { pending: "확인대기", confirmed: "확인완료" };
+const KEEPER_STATUS_TONE = { pending: "warn", confirmed: "ok" };
+const KEEPER_SHIFTS = ["주간", "야간", "교대"];
+function kstTodayStr() {
+  const t = new Date(Date.now() + 9 * 3600 * 1000);
+  const p = v => String(v).padStart(2, "0");
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
+}
+function fpDateLabel(d) { return String(d || "").replace(/-/g, "."); }
+function ppGradeClass(g) { return g === "S" ? "g-s" : g === "A" ? "g-a" : g === "B" ? "g-b" : g === "C" ? "g-c" : g === "보류" ? "g-hold" : "g-none"; }
+
+/* ---------- 1) 산안위 개선제안 (#/proposals) ---------- */
+function proposalFilterChipsHtml() {
+  const s = PROPOSALS.summary || {};
+  const list = [
+    { k: "all", l: "전체", n: s.total || 0 },
+    { k: "submitted", l: "접수대기", n: s.submitted || 0 },
+    { k: "reviewing", l: "심사중", n: s.reviewing || 0 },
+    { k: "adopted", l: "채택·시행", n: s.adopted || 0 },
+    { k: "hold", l: "보류", n: s.hold || 0 }
+  ];
+  return list.map(f => `<button type="button" class="chip${PROPOSALS.statusFilter === f.k ? " on" : ""}" data-act="propFilter" data-f="${f.k}">${f.l} <span class="n">${f.n}</span></button>`).join("");
+}
+function ppCardHtml(p) {
+  return `<a class="card fp-card pp-card" href="#/proposals/p/${p.id}">
+    <div class="fp-card-top">
+      ${badge(p.statusLabel || PROPOSAL_STATUS_LABEL[p.status] || p.status, PROPOSAL_STATUS_TONE[p.status] || "neutral")}
+      ${p.grade ? `<span class="pp-grade ${ppGradeClass(p.grade)}">${esc(p.grade)}</span>` : ""}
+      ${p.score != null ? `<span class="pp-score">${esc(p.score)}점</span>` : ""}
+      <span class="pp-cat">${esc(p.category || "분류 없음")}</span>
+    </div>
+    <div class="fp-card-title">${esc(p.title)}</div>
+    <div class="fp-card-desc">${esc(p.problem || "")}</div>
+    <div class="fp-card-foot">
+      <span class="fp-meta-i">${icon("user", "sm")}${esc(p.userName || "운영")}</span>
+      ${p.deptPath ? `<span class="fp-meta-i">${icon("building", "sm")}${esc(p.deptPath)}</span>` : ""}
+      <span class="fp-meta-i">${icon("pin", "sm")}${esc(p.zone || "구역 미지정")}</span>
+      <span class="fp-meta-i">${icon("clock", "sm")}${esc(p.createdLabel || "")}</span>
+      <span class="fp-arrow">${icon("chev", "sm")}</span>
+    </div>
+  </a>`;
+}
+function proposalListHtml() {
+  if (PROPOSALS.err) return `<div class="card rep-state is-err">${icon("alert")}<b>개선제안을 불러오지 못했습니다</b><span>${esc(PROPOSALS.err)}</span><button class="btn ghost sm" type="button" data-act="propRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  if (PROPOSALS.loading && !PROPOSALS.items.length) return `<div class="card empty">${icon("clock")}<b>개선제안을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!PROPOSALS.loaded) return `<div class="card empty">${icon("clock")}<b>개선제안을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!PROPOSALS.items.length) {
+    const filtered = PROPOSALS.statusFilter !== "all" || PROPOSALS.q;
+    return `<div class="card"><div class="empty">${icon("file")}<b>${filtered ? "조건에 맞는 개선제안이 없습니다" : "아직 등록된 개선제안이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "위에서 첫 개선제안을 작성해 보세요."}</span></div></div>`;
+  }
+  return `<div class="fp-list">${PROPOSALS.items.map(ppCardHtml).join("")}</div>`;
+}
+function pageProposals() {
+  const zones = patrolZones();
+  return `<div class="page fp-page pp-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("file", "sm")}산업안전보건위원회</div>
+        <h2 class="ptitle">산안위 개선제안</h2>
+        <p class="desc">현장의 개선 아이디어를 제안하고 산업안전보건위원회가 S·A·B·C 등급으로 심사합니다.</p>
+      </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="propCsvLink" href="/api/proposals/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+    </div>
+    <form class="card form-card" id="propForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("plus", "sm")}새 개선제안 작성</div>
+      <div class="fld"><label for="propTitle">제목</label><input class="input" id="propTitle" type="text" maxlength="160" placeholder="예: 검색대 앞 바닥 미끄럼 방지 매트 설치"></div>
+      <div class="fld-row">
+        <div class="fld"><label for="propCategory">분류</label><select class="select" id="propCategory">${PROPOSAL_CATS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></div>
+        <div class="fld"><label for="propZone">구역 / 게이트</label><select class="select" id="propZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+      </div>
+      <div class="fld"><label for="propProblem">현황 · 문제점</label><textarea class="input" id="propProblem" rows="2" maxlength="2000" placeholder="현장에서 겪은 불편·위험을 적어 주세요"></textarea></div>
+      <div class="fld"><label for="propPlan">개선방안</label><textarea class="input" id="propPlan" rows="2" maxlength="2000" placeholder="어떻게 개선할지 적어 주세요"></textarea></div>
+      <div class="fld"><label for="propEffect">기대효과 (선택)</label><textarea class="input" id="propEffect" rows="2" maxlength="1000" placeholder="개선 후 기대되는 효과"></textarea></div>
+      <div class="fld"><label for="propPhoto">사진 첨부 (선택)</label><input class="ps-file-input" id="propPhoto" type="file" accept="image/*,.heic,.heif"></div>
+      <div class="form-msg" id="propMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 제안은 접수대기로 등록됩니다</span>
+        <button class="btn solid" id="propSubmit" type="submit">${icon("check", "sm")}제안 제출</button>
+      </div>
+    </form>
+    <div class="card fp-toolbar">
+      <div class="fp-search">${icon("search", "sm")}<input class="input" id="propQ" type="search" placeholder="제목 · 내용 · 작성자 · 등급 검색" aria-label="개선제안 검색" value="${esc(PROPOSALS.q)}"></div>
+      <div class="chips fp-chips" id="propChips">${proposalFilterChipsHtml()}</div>
+    </div>
+    <div class="fp-list" id="propList">${proposalListHtml()}</div>
+  </div>`;
+}
+async function loadProposals() {
+  PROPOSALS.loading = true; PROPOSALS.err = "";
+  try {
+    const qs = new URLSearchParams();
+    if (PROPOSALS.statusFilter && PROPOSALS.statusFilter !== "all") qs.set("status", PROPOSALS.statusFilter);
+    if (PROPOSALS.q) qs.set("q", PROPOSALS.q);
+    const res = await api("/api/proposals" + (qs.toString() ? "?" + qs.toString() : ""));
+    PROPOSALS.items = res.proposals || [];
+    PROPOSALS.summary = res.summary || null;
+    if (Array.isArray(res.categories) && res.categories.length) PROPOSALS.categories = res.categories;
+    if (Array.isArray(res.grades) && res.grades.length) PROPOSALS.grades = res.grades;
+    if (Array.isArray(res.statuses)) PROPOSALS.statuses = res.statuses;
+    PROPOSALS.loaded = true;
+  } catch (err) {
+    PROPOSALS.err = err.message || "개선제안을 불러오지 못했습니다.";
+    PROPOSALS.items = [];
+    PROPOSALS.loaded = true;
+  } finally {
+    PROPOSALS.loading = false;
+    const { segs } = parseHash();
+    if ((segs[0] || "") === "proposals" && !segs[1]) paintProposals();
+  }
+}
+function paintProposals() {
+  const list = $("#propList"); if (list) list.innerHTML = proposalListHtml();
+  const chips = $("#propChips"); if (chips) chips.innerHTML = proposalFilterChipsHtml();
+}
+async function onProposalSubmit() {
+  const val = id => (($("#" + id) && $("#" + id).value) || "").trim();
+  const title = val("propTitle"), category = val("propCategory"), zone = val("propZone");
+  const problem = val("propProblem"), plan = val("propPlan"), effect = val("propEffect");
+  const msg = $("#propMsg"), btn = $("#propSubmit");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!title) return showErr("제안 제목을 입력해 주세요.");
+  if (!problem) return showErr("현황·문제점을 입력해 주세요.");
+  if (!plan) return showErr("개선방안을 입력해 주세요.");
+  const f = ($("#propPhoto") && $("#propPhoto").files || [])[0];
+  if (btn) { btn.disabled = true; btn.textContent = "제출 중…"; }
+  try {
+    const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
+    const res = await api("/api/proposals", { method: "POST", body: { title, category, zone, problem, plan, effect, photoAttachmentId } });
+    toast("개선제안을 접수했습니다", "check");
+    refreshBootstrap().catch(() => {});
+    if (res && res.proposal && res.proposal.id) {
+      PROPOSALS.statusFilter = "all"; PROPOSALS.q = "";
+      go("#/proposals/p/" + res.proposal.id);
+    } else { PROPOSALS.loaded = false; loadProposals(); }
+  } catch (err) {
+    showErr(err.message || "제안을 저장하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}제안 제출`; }
+  }
+}
+function proposalPrintHtml(p) {
+  if (!p) return "";
+  return `<div class="pd-print">
+    <h1 class="pd-print-title">산업안전보건위원회 개선제안 심사 결과서</h1>
+    <p class="pd-print-sub">휴먼TSS 시설·안전 포털 — HS2 사업팀</p>
+    <table class="pd-print-meta">
+      <tr><th>제안 번호</th><td>제 ${esc(p.id)} 호</td><th>접수일시</th><td>${esc(p.createdLabel || "")}</td></tr>
+      <tr><th>작성자</th><td>${esc(p.userName || "")}</td><th>부서</th><td>${esc(p.deptPath || "-")}</td></tr>
+      <tr><th>구역</th><td>${esc(p.zone || "-")}</td><th>분류</th><td>${esc(p.category || "-")}</td></tr>
+    </table>
+    <table class="pd-print-table" style="margin-top:8px">
+      <tr><th>제목</th><td>${esc(p.title)}</td></tr>
+      <tr><th>현황 · 문제점</th><td>${esc(p.problem || "")}</td></tr>
+      <tr><th>개선방안</th><td>${esc(p.plan || "")}</td></tr>
+      <tr><th>기대효과</th><td>${esc(p.effect || "-")}</td></tr>
+      ${p.photoUrl ? `<tr><th>첨부 사진</th><td><img class="pd-print-photo" src="${esc(p.photoUrl)}" alt="첨부 사진"></td></tr>` : ""}
+    </table>
+    <h2 class="pd-print-h2">산업안전보건위원회 심사 결과</h2>
+    <table class="pd-print-table">
+      <tr><th>심사 상태</th><td>${esc(p.statusLabel || "")}</td></tr>
+      <tr><th>심사 등급</th><td>${esc(p.grade || "미심사")}</td></tr>
+      <tr><th>심사 점수</th><td>${p.score == null ? "-" : esc(p.score) + "점 / 100점"}</td></tr>
+      <tr><th>심사평</th><td>${esc(p.review || "-")}</td></tr>
+      <tr><th>포상 · 적용계획</th><td>${esc(p.rewardPlan || "-")}</td></tr>
+      <tr><th>심사자</th><td>${esc(p.reviewerName || "-")}</td></tr>
+      <tr><th>심사일시</th><td>${esc(p.reviewedLabel || "-")}</td></tr>
+    </table>
+    <p class="pd-print-foot">휴먼TSS · HS2 사업팀 — 산업안전보건위원회 개선제안 심사 결과서</p>
+  </div>`;
+}
+function proposalDetailBodyHtml() {
+  const p = PROPOSALS.detail;
+  if (!p) {
+    if (PROPOSALS.detailErr) return `<div class="card rep-state is-err">${icon("alert")}<b>개선제안을 불러오지 못했습니다</b><span>${esc(PROPOSALS.detailErr)}</span><button class="btn ghost sm" type="button" data-act="go" data-to="#/proposals">목록으로</button></div>`;
+    return `<div class="card empty">${icon("clock")}<b>개선제안을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  }
+  const admin = isAdmin();
+  const s = p.status || "submitted";
+  return `<div class="fp-detail-head">
+      <div class="chips">${badge(p.statusLabel || PROPOSAL_STATUS_LABEL[s] || s, PROPOSAL_STATUS_TONE[s] || "neutral")}<span class="pp-cat">${esc(p.category || "")}</span>${p.grade ? `<span class="pp-grade ${ppGradeClass(p.grade)}">${esc(p.grade)}</span>` : ""}${p.score != null ? `<span class="pp-score">${esc(p.score)}점</span>` : ""}</div>
+      <h2 class="fp-dtitle">${esc(p.title)}</h2>
+      <div class="fp-dmeta">
+        <span class="fp-meta-i">${icon("user", "sm")}${esc(p.userName || "운영")}</span>
+        <span class="fp-meta-i">${icon("building", "sm")}${esc(p.deptPath || "-")}</span>
+        <span class="fp-meta-i">${icon("pin", "sm")}${esc(p.zone || "구역 미지정")}</span>
+        <span class="fp-meta-i">${icon("clock", "sm")}${esc(p.createdLabel || "")}</span>
+      </div>
+    </div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("alert", "sm")}현황 · 문제점</div><div class="fp-sec-b">${esc(p.problem || "")}</div></div></div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}개선방안</div><div class="fp-sec-b">${esc(p.plan || "")}</div></div></div>
+    ${p.effect ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("star", "sm")}기대효과</div><div class="fp-sec-b">${esc(p.effect)}</div></div></div>` : ""}
+    ${p.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(p.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(p.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
+    <div class="card pad">
+      <div class="fp-review">
+        <div class="fp-card-top">
+          <span class="fp-grade-big ${ppGradeClass(p.grade)}">${esc(p.grade || "미심사")}</span>
+          <div class="fp-sec"><div class="fp-sec-h">${icon("star", "sm")}산안위 심사 결과</div>
+            <div class="fp-dmeta"><span>${p.score != null ? `심사점수 ${esc(p.score)}점` : "점수 미입력"}</span><span>${p.reviewerName ? esc(p.reviewerName) + (p.reviewedLabel ? " · " + esc(p.reviewedLabel) : "") : "아직 심사자 없음"}</span></div>
+          </div>
+        </div>
+        <div class="fp-sec"><div class="fp-sec-h">${icon("chat", "sm")}심사평</div><div class="fp-sec-b">${esc(p.review || "아직 심사평이 없습니다.")}</div></div>
+        <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}포상 · 적용계획</div><div class="fp-sec-b">${esc(p.rewardPlan || "아직 정해지지 않았습니다.")}</div></div>
+        <div class="chips"><button class="btn ghost sm" type="button" data-act="print">${icon("print", "sm")}인쇄 / PDF 저장</button></div>
+      </div>
+    </div>
+    ${admin ? `<form class="card form-card pp-review-form" id="propReviewForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("filter", "sm")}산안위 심사 입력</div>
+      <div class="fld-row">
+        <div class="fld"><label for="propRevStatus">심사 상태</label><select class="select" id="propRevStatus">${["submitted", "reviewing", "adopted", "hold"].map(k => `<option value="${k}"${s === k ? " selected" : ""}>${PROPOSAL_STATUS_LABEL[k]}</option>`).join("")}</select></div>
+        <div class="fld"><label for="propRevScore">심사점수 (0~100)</label><input class="input" id="propRevScore" type="number" min="0" max="100" step="1" inputmode="numeric" value="${p.score == null ? "" : esc(p.score)}" placeholder="예: 88"></div>
+      </div>
+      <div class="fld"><label>심사 등급</label>
+        <div class="pp-grades" role="group" aria-label="심사 등급">
+          ${PROPOSAL_GRADES.map(g => `<button type="button" class="pp-gbtn${p.grade === g ? " on" : ""}" data-act="propGrade" data-g="${g}" aria-pressed="${p.grade === g ? "true" : "false"}">${g}</button>`).join("")}
+        </div>
+        <input type="hidden" id="propRevGrade" value="${esc(p.grade || "")}">
+      </div>
+      <div class="fld"><label for="propRevReview">심사평</label><textarea class="input" id="propRevReview" rows="3" maxlength="2000">${esc(p.review || "")}</textarea></div>
+      <div class="fld"><label for="propRevReward">포상 · 적용계획</label><textarea class="input" id="propRevReward" rows="2" maxlength="1000">${esc(p.rewardPlan || "")}</textarea></div>
+      <div class="form-msg" id="propRevMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(p.reviewerName ? "최근 심사 " + (p.reviewedLabel || "") : "미심사", "info", true)}</span>
+        <button class="btn solid" id="propRevBtn" type="submit">${icon("check", "sm")}심사 결과 저장</button>
+      </div>
+    </form>` : ""}`;
+}
+function pageProposalDetail(id) {
+  const sid = String(id);
+  if (String(PROPOSALS.detailId) !== sid) { PROPOSALS.detailId = sid; PROPOSALS.detail = null; PROPOSALS.detailErr = ""; PROPOSALS.detailLoading = false; }
+  return `<div class="page fp-detail-page pp-detail-page" id="propDetailPage">
+    <button class="backbtn" type="button" data-act="go" data-to="#/proposals">${icon("chev-l", "sm")}산안위 개선제안</button>
+    <div id="propDetailBody">${proposalDetailBodyHtml()}</div>
+    <div class="pd-print-wrap" id="propPrintWrap">${PROPOSALS.detail ? proposalPrintHtml(PROPOSALS.detail) : ""}</div>
+  </div>`;
+}
+function paintProposalDetail() {
+  const body = $("#propDetailBody"); if (body) body.innerHTML = proposalDetailBodyHtml();
+  const pw = $("#propPrintWrap"); if (pw) pw.innerHTML = PROPOSALS.detail ? proposalPrintHtml(PROPOSALS.detail) : "";
+}
+async function loadProposalDetail(id) {
+  PROPOSALS.detailId = String(id);
+  PROPOSALS.detailLoading = true; PROPOSALS.detailErr = ""; PROPOSALS.detailStatus = 0;
+  const body = $("#propDetailBody"); if (body) body.innerHTML = proposalDetailBodyHtml();
+  try {
+    const res = await api(`/api/proposals/${encodeURIComponent(id)}`);
+    if (PROPOSALS.detailId !== String(id)) return;
+    PROPOSALS.detail = res.proposal || null;
+  } catch (err) {
+    if (PROPOSALS.detailId !== String(id)) return;
+    PROPOSALS.detail = null; PROPOSALS.detailErr = err.message || "개선제안을 불러오지 못했습니다."; PROPOSALS.detailStatus = err.status || 0;
+  } finally {
+    if (PROPOSALS.detailId === String(id)) { PROPOSALS.detailLoading = false; paintProposalDetail(); }
+  }
+}
+async function onProposalReview() {
+  const d = PROPOSALS.detail; if (!d) return;
+  const status = ($("#propRevStatus") && $("#propRevStatus").value) || d.status;
+  const grade = ($("#propRevGrade") && $("#propRevGrade").value) || "";
+  const scoreRaw = (($("#propRevScore") && $("#propRevScore").value) || "").trim();
+  const review = (($("#propRevReview") && $("#propRevReview").value) || "").trim();
+  const rewardPlan = (($("#propRevReward") && $("#propRevReward").value) || "").trim();
+  const msg = $("#propRevMsg"), btn = $("#propRevBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  let score = null;
+  if (scoreRaw !== "") {
+    const n = Number(scoreRaw);
+    if (!Number.isInteger(n) || n < 0 || n > 100) return showErr("심사점수는 0~100 사이의 정수로 입력해 주세요.");
+    score = n;
+  }
+  if (status === "adopted" && (!grade || grade === "보류")) return showErr("채택·시행에는 S·A·B·C 등급을 선택해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+  try {
+    await api(`/api/proposals/${encodeURIComponent(d.id)}/review`, { method: "PATCH", body: { status, grade, score, review, rewardPlan } });
+    toast("심사 결과를 저장했습니다", "check");
+    await loadProposalDetail(d.id);
+    refreshBootstrap().catch(() => {});
+    loadWorkSummary();
+  } catch (err) {
+    showErr(err.message || "심사 결과를 저장하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}심사 결과 저장`; }
+  }
+}
+
+/* ---------- 2) 위험성평가 의견청취 (#/risk-voice) ---------- */
+function riskLevelButtonsHtml() {
+  return [
+    { k: "high", l: "상", c: "is-high" }, { k: "mid", l: "중", c: "is-mid" }, { k: "low", l: "하", c: "is-low" }
+  ].map(l => `<button type="button" class="seg-btn ${l.c}${RISK.form.level === l.k ? " on" : ""}" data-act="riskLevel" data-l="${l.k}" aria-pressed="${RISK.form.level === l.k ? "true" : "false"}">${l.l}</button>`).join("");
+}
+function riskFilterChipsHtml() {
+  const s = RISK.summary || {};
+  const list = [
+    { k: "all", l: "전체", n: s.total || 0 },
+    { k: "open", l: "검토중", n: s.open || 0 },
+    { k: "linked", l: "연계", n: s.linked || 0 },
+    { k: "resolved", l: "조치완료", n: s.resolved || 0 }
+  ];
+  return list.map(f => `<button type="button" class="chip${RISK.statusFilter === f.k ? " on" : ""}" data-act="riskFilter" data-f="${f.k}">${f.l} <span class="n">${f.n}</span></button>`).join("");
+}
+function rvCardHtml(o) {
+  return `<a class="card fp-card rv-card" href="#/risk-voice/p/${o.id}">
+    <div class="fp-card-top">
+      ${badge(o.statusLabel || RISK_STATUS_LABEL[o.status] || o.status, RISK_STATUS_TONE[o.status] || "neutral")}
+      <span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>
+      <span class="fp-meta-i">${icon("pin", "sm")}${esc(o.zone || "구역 미지정")}</span>
+      ${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}점검 #${o.patrolId}</span>` : ""}
+    </div>
+    <div class="fp-card-title">${esc(o.hazard)}</div>
+    <div class="fp-card-desc">${esc(o.opinion || "")}</div>
+    <div class="fp-card-foot">
+      <span class="fp-meta-i">${icon("user", "sm")}${esc(o.userName || "운영")}</span>
+      <span class="fp-meta-i">${icon("clock", "sm")}${esc(o.createdLabel || "")}</span>
+      ${o.actionResult ? `<span class="rv-sign-ok">${icon("checkc", "sm")}조치결과</span>` : ""}
+      <span class="fp-arrow">${icon("chev", "sm")}</span>
+    </div>
+  </a>`;
+}
+function riskListHtml() {
+  if (RISK.err) return `<div class="card rep-state is-err">${icon("alert")}<b>의견청취 기록을 불러오지 못했습니다</b><span>${esc(RISK.err)}</span><button class="btn ghost sm" type="button" data-act="riskRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  if (!RISK.loaded) return `<div class="card empty">${icon("clock")}<b>의견청취 기록을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!RISK.items.length) {
+    const filtered = RISK.statusFilter !== "all" || RISK.q;
+    return `<div class="card"><div class="empty">${icon("chat")}<b>${filtered ? "조건에 맞는 의견이 없습니다" : "아직 등록된 의견이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "위에서 첫 의견을 남겨 주세요."}</span></div></div>`;
+  }
+  return `<div class="fp-list">${RISK.items.map(rvCardHtml).join("")}</div>`;
+}
+function riskPatrolOptionsHtml(selected) {
+  const insp = INSPECTIONS || [];
+  return `<option value="">연계 안 함</option>` + insp.map(i => `<option value="${i.id}"${String(i.id) === String(selected || "") ? " selected" : ""}>#${i.id} · ${esc(i.zone || "구역")} · ${esc((i.content || "").slice(0, 16))}</option>`).join("");
+}
+function pageRiskVoice() {
+  const zones = patrolZones();
+  const pre = parseHash().q.get("patrol") || "";
+  return `<div class="page fp-page rv-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("chat", "sm")}위험성평가 · 근로자 의견청취</div>
+        <h2 class="ptitle">위험성평가 의견청취</h2>
+        <p class="desc">현장의 유해·위험요인과 개선 의견을 남기면 위험성평가 증빙으로 기록됩니다.</p>
+      </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="riskCsvLink" href="/api/risk-opinions/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+    </div>
+    <form class="card form-card" id="riskForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("plus", "sm")}의견 등록</div>
+      <div class="fld-row">
+        <div class="fld"><label for="riskZone">구역 / 게이트</label><select class="select" id="riskZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+        <div class="fld"><label for="riskPatrol">연계 순회점검 (선택)</label><select class="select" id="riskPatrol">${riskPatrolOptionsHtml(pre)}</select></div>
+      </div>
+      <div class="fld"><label>위험수준</label>
+        <div class="seg" id="riskLevelSeg" role="group" aria-label="위험수준">${riskLevelButtonsHtml()}</div>
+        <input type="hidden" id="riskLevel" value="${esc(RISK.form.level)}">
+      </div>
+      <div class="fld"><label for="riskHazard">유해·위험요인</label><textarea class="input" id="riskHazard" rows="2" maxlength="500" placeholder="예: 야간 시간대 정문 앞 조도가 낮아 보행자 식별이 어렵습니다"></textarea></div>
+      <div class="fld"><label for="riskOpinion">근로자 의견 (개선 요구)</label><textarea class="input" id="riskOpinion" rows="2" maxlength="1000" placeholder="예: 정문 LED 조명 증설 및 바닥 반사판 교체 요청"></textarea></div>
+      <div class="fld"><label for="riskPhoto">사진 첨부 (선택)</label><input class="ps-file-input" id="riskPhoto" type="file" accept="image/*,.heic,.heif"></div>
+      <div class="fp-pad-card" id="riskPadCard">
+        <div class="fp-pad-lead">${icon("paperclip", "sm")} 아래 서명 칸에 손가락으로 자필 서명해 주세요.</div>
+        <div class="tbm-pad-wrap">
+          <canvas class="tbm-pad" id="riskPad" aria-label="근로자 자필 서명 패드"></canvas>
+          <span class="tbm-pad-line"></span>
+          <span class="tbm-pad-ph">여기에 서명</span>
+        </div>
+        <div class="chips" style="margin-top:8px"><button type="button" class="btn ghost sm" data-act="riskPadClear">${icon("refresh", "sm")}서명 지우기</button></div>
+        <div class="form-msg" id="riskPadMsg"></div>
+      </div>
+      <div class="form-msg" id="riskMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 등록 시 상태는 '검토중'${pre ? " · 순회점검 #" + esc(pre) + " 연계" : ""}</span>
+        <button class="btn solid" id="riskSubmit" type="submit">${icon("check", "sm")}의견 제출</button>
+      </div>
+    </form>
+    <div class="card fp-toolbar">
+      <div class="fp-search">${icon("search", "sm")}<input class="input" id="riskQ" type="search" placeholder="구역 · 위험요인 · 의견 검색" aria-label="의견청취 검색" value="${esc(RISK.q)}"></div>
+      <div class="chips fp-chips" id="riskChips">${riskFilterChipsHtml()}</div>
+    </div>
+    <div class="fp-list" id="riskList">${riskListHtml()}</div>
+  </div>`;
+}
+async function loadRiskVoice() {
+  RISK.loading = true; RISK.err = "";
+  try {
+    const qs = new URLSearchParams();
+    if (RISK.statusFilter && RISK.statusFilter !== "all") qs.set("status", RISK.statusFilter);
+    if (RISK.q) qs.set("q", RISK.q);
+    const res = await api("/api/risk-opinions" + (qs.toString() ? "?" + qs.toString() : ""));
+    RISK.items = res.opinions || [];
+    RISK.summary = res.summary || null;
+    if (Array.isArray(res.levels)) RISK.levels = res.levels;
+    if (Array.isArray(res.statuses)) RISK.statuses = res.statuses;
+    RISK.loaded = true;
+  } catch (err) {
+    RISK.err = err.message || "의견청취 기록을 불러오지 못했습니다.";
+    RISK.items = []; RISK.loaded = true;
+  } finally {
+    RISK.loading = false;
+    const { segs } = parseHash();
+    if ((segs[0] || "") === "risk-voice" && !segs[1]) paintRisk();
+  }
+}
+function paintRisk() {
+  const list = $("#riskList"); if (list) list.innerHTML = riskListHtml();
+  const chips = $("#riskChips"); if (chips) chips.innerHTML = riskFilterChipsHtml();
+}
+function initRiskPad() {
+  const cv = $("#riskPad");
+  if (!cv) return;
+  tbmPadSetup(RISK.pad, cv, "#riskPadCard .tbm-pad-ph", "#riskPadMsg");
+}
+function clearRiskPad() { tbmPadClearGeneric(RISK.pad, "#riskPadCard .tbm-pad-ph", "#riskPadMsg"); }
+function riskPrintHtml(o, patrol) {
+  if (!o) return "";
+  return `<div class="pd-print">
+    <h1 class="pd-print-title">위험성평가 근로자 의견청취 결과서</h1>
+    <p class="pd-print-sub">산업안전보건법 위험성평가 — 근로자 의견 청취 기록</p>
+    <table class="pd-print-meta">
+      <tr><th>기록 번호</th><td>의견 #${esc(o.id)}</td><th>등록일시</th><td>${esc(o.createdLabel || "")}</td></tr>
+      <tr><th>구역</th><td>${esc(o.zone || "-")}</td><th>위험수준</th><td>${esc(o.levelLabel || "")} (상/중/하)</td></tr>
+      <tr><th>작성자</th><td>${esc(o.userName || "")}</td><th>부서</th><td>${esc(o.deptPath || "-")}</td></tr>
+    </table>
+    <table class="pd-print-table" style="margin-top:8px">
+      <tr><th>유해·위험요인</th><td>${esc(o.hazard || "")}</td></tr>
+      <tr><th>근로자 의견</th><td>${esc(o.opinion || "-")}</td></tr>
+      <tr><th>연계 순회점검</th><td>${o.patrolId ? esc("#" + o.patrolId + (patrol ? " · " + patrol.zone + " · " + patrol.content : "")) : "연계 없음"}</td></tr>
+      ${o.photoUrl ? `<tr><th>첨부 사진</th><td><img class="pd-print-photo" src="${esc(o.photoUrl)}" alt="첨부 사진"></td></tr>` : ""}
+      <tr><th>조치 결과 · 답변</th><td>${esc(o.actionResult || "-")}</td></tr>
+      <tr><th>조치자</th><td>${esc(o.actionBy || "-")}</td></tr>
+      <tr><th>조치일시</th><td>${esc(o.actionLabel || "-")}</td></tr>
+      <tr><th>근로자 자필 서명</th><td class="pd-print-center">${o.signatureData ? `<img class="pd-print-sign" src="${esc(o.signatureData)}" alt="근로자 자필 서명">` : "-"}</td></tr>
+    </table>
+    <p class="pd-print-foot">휴먼TSS · HS2 사업팀 — 위험성평가 근로자 의견청취 결과서 · 상태: ${esc(o.statusLabel || "")}</p>
+  </div>`;
+}
+function riskDetailBodyHtml() {
+  const o = RISK.detail;
+  if (!o) {
+    if (RISK.detailErr) return `<div class="card rep-state is-err">${icon("alert")}<b>의견청취 기록을 불러오지 못했습니다</b><span>${esc(RISK.detailErr)}</span><button class="btn ghost sm" type="button" data-act="go" data-to="#/risk-voice">목록으로</button></div>`;
+    return `<div class="card empty">${icon("clock")}<b>의견청취 기록을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  }
+  const patrol = RISK.patrol;
+  const admin = isAdmin();
+  const s = o.status || "open";
+  return `<div class="fp-detail-head">
+      <div class="chips">${badge(o.statusLabel || RISK_STATUS_LABEL[s] || s, RISK_STATUS_TONE[s] || "neutral")}<span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}순회점검 #${o.patrolId}</span>` : ""}</div>
+      <h2 class="fp-dtitle">${esc(o.hazard)}</h2>
+      <div class="fp-dmeta">
+        <span class="fp-meta-i">${icon("user", "sm")}${esc(o.userName || "운영")}</span>
+        <span class="fp-meta-i">${icon("building", "sm")}${esc(o.deptPath || "-")}</span>
+        <span class="fp-meta-i">${icon("pin", "sm")}${esc(o.zone || "구역 미지정")}</span>
+        <span class="fp-meta-i">${icon("clock", "sm")}${esc(o.createdLabel || "")}</span>
+      </div>
+    </div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("alert", "sm")}유해·위험요인</div><div class="fp-sec-b">${esc(o.hazard || "")}</div></div></div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("chat", "sm")}근로자 의견</div><div class="fp-sec-b">${esc(o.opinion || "-")}</div></div></div>
+    ${o.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(o.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(o.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
+    ${o.patrolId ? `<a class="rv-patrol-link" href="#/patrol">${icon("walk", "sm")}<span>순회점검 #${o.patrolId}${patrol ? " · " + esc(patrol.zone) + " · " + esc(patrol.content) : ""}</span>${icon("chev", "sm")}</a>` : ""}
+    <div class="card pad">
+      <div class="fp-review">
+        <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}조치 결과 · 답변</div><div class="fp-sec-b">${esc(o.actionResult || "아직 조치 결과가 등록되지 않았습니다.")}</div></div>
+        <div class="fp-kv">
+          <div><span>조치자</span><b>${esc(o.actionBy || "-")}</b></div>
+          <div><span>조치일시</span><b>${esc(o.actionLabel || "-")}</b></div>
+        </div>
+        <div class="fp-sec"><div class="fp-sec-h">${icon("paperclip", "sm")}근로자 자필 서명</div>
+          <div class="fp-sign-box">${o.signatureData ? `<img src="${esc(o.signatureData)}" alt="근로자 자필 서명">` : ""}</div>
+        </div>
+        <div class="chips"><button class="btn ghost sm" type="button" data-act="print">${icon("print", "sm")}인쇄 / PDF 저장</button></div>
+      </div>
+    </div>
+    ${admin ? `<form class="card form-card rv-action-card" id="riskAdminForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("filter", "sm")}관리자 검토 · 조치</div>
+      <div class="fld-row">
+        <div class="fld"><label for="riskAdminStatus">상태</label><select class="select" id="riskAdminStatus">${["open", "linked", "resolved"].map(k => `<option value="${k}"${s === k ? " selected" : ""}>${RISK_STATUS_LABEL[k]}</option>`).join("")}</select></div>
+        <div class="fld"><label for="riskAdminPatrol">연계 순회점검</label><select class="select" id="riskAdminPatrol">${riskPatrolOptionsHtml(o.patrolId)}</select></div>
+      </div>
+      <div class="fld"><label for="riskAdminAction">조치 결과 · 답변</label><textarea class="input" id="riskAdminAction" rows="3" maxlength="2000" placeholder="조치 내용과 근로자에게 전달할 답변을 적어 주세요">${esc(o.actionResult || "")}</textarea></div>
+      <div class="form-msg" id="riskAdminMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(o.statusLabel || RISK_STATUS_LABEL[s] || s, RISK_STATUS_TONE[s] || "neutral", true)} 조치완료 시 조치 결과 입력이 필요합니다</span>
+        <button class="btn solid" id="riskAdminBtn" type="submit">${icon("check", "sm")}저장</button>
+      </div>
+    </form>` : ""}`;
+}
+function pageRiskDetail(id) {
+  const sid = String(id);
+  if (String(RISK.detailId) !== sid) { RISK.detailId = sid; RISK.detail = null; RISK.patrol = null; RISK.detailErr = ""; RISK.detailLoading = false; }
+  return `<div class="page fp-detail-page rv-detail-page" id="riskDetailPage">
+    <button class="backbtn" type="button" data-act="go" data-to="#/risk-voice">${icon("chev-l", "sm")}위험성평가 의견청취</button>
+    <div id="riskDetailBody">${riskDetailBodyHtml()}</div>
+    <div class="pd-print-wrap" id="riskPrintWrap">${RISK.detail ? riskPrintHtml(RISK.detail, RISK.patrol) : ""}</div>
+  </div>`;
+}
+function paintRiskDetail() {
+  const body = $("#riskDetailBody"); if (body) body.innerHTML = riskDetailBodyHtml();
+  const pw = $("#riskPrintWrap"); if (pw) pw.innerHTML = RISK.detail ? riskPrintHtml(RISK.detail, RISK.patrol) : "";
+}
+async function loadRiskDetail(id) {
+  RISK.detailId = String(id);
+  RISK.detailLoading = true; RISK.detailErr = ""; RISK.detailStatus = 0;
+  const body = $("#riskDetailBody"); if (body) body.innerHTML = riskDetailBodyHtml();
+  try {
+    const res = await api(`/api/risk-opinions/${encodeURIComponent(id)}`);
+    if (RISK.detailId !== String(id)) return;
+    RISK.detail = res.opinion || null; RISK.patrol = res.patrol || null;
+  } catch (err) {
+    if (RISK.detailId !== String(id)) return;
+    RISK.detail = null; RISK.patrol = null; RISK.detailErr = err.message || "의견청취 기록을 불러오지 못했습니다."; RISK.detailStatus = err.status || 0;
+  } finally {
+    if (RISK.detailId === String(id)) { RISK.detailLoading = false; paintRiskDetail(); }
+  }
+}
+async function onRiskSubmit() {
+  const val = id => (($("#" + id) && $("#" + id).value) || "").trim();
+  const zone = val("riskZone"), hazard = val("riskHazard"), opinion = val("riskOpinion");
+  const level = val("riskLevel") || RISK.form.level;
+  const patrolRaw = val("riskPatrol");
+  const msg = $("#riskMsg"), pmsg = $("#riskPadMsg"), btn = $("#riskSubmit");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!hazard) return showErr("유해·위험요인을 입력해 주세요.");
+  if (!RISK.pad.hasInk) { if (pmsg) { pmsg.textContent = "서명 칸에 손가락으로 먼저 서명해 주세요."; pmsg.classList.add("on"); } return toast("서명 칸에 손가락으로 먼저 서명해 주세요.", "alert"); }
+  const signatureData = tbmPadDataUrlGeneric(RISK.pad);
+  if (!signatureData) return showErr("서명을 인식하지 못했습니다. 다시 서명해 주세요.");
+  const f = ($("#riskPhoto") && $("#riskPhoto").files || [])[0];
+  if (btn) { btn.disabled = true; btn.textContent = "제출 중…"; }
+  try {
+    const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
+    const res = await api("/api/risk-opinions", { method: "POST", body: {
+      zone, hazard, level, opinion, photoAttachmentId, signatureData,
+      patrolId: patrolRaw ? Number(patrolRaw) : null
+    } });
+    toast("의견을 등록했습니다", "check");
+    RISK.pad.hasInk = false; RISK.form.level = "mid"; RISK.statusFilter = "all"; RISK.q = "";
+    refreshBootstrap().catch(() => {});
+    if (res && res.opinion && res.opinion.id) go("#/risk-voice/p/" + res.opinion.id);
+    else { RISK.loaded = false; loadRiskVoice(); }
+  } catch (err) {
+    showErr(err.message || "의견을 등록하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}의견 제출`; }
+  }
+}
+async function onRiskAdminSave() {
+  const o = RISK.detail; if (!o) return;
+  const val = id => (($("#" + id) && $("#" + id).value) || "").trim();
+  const status = val("riskAdminStatus") || o.status;
+  const patrolRaw = val("riskAdminPatrol");
+  const actionResult = (($("#riskAdminAction") && $("#riskAdminAction").value) || "").trim();
+  const msg = $("#riskAdminMsg"), btn = $("#riskAdminBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (status === "resolved" && !actionResult) return showErr("조치완료 처리 시 조치 결과·답변을 입력해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+  try {
+    await api(`/api/risk-opinions/${encodeURIComponent(o.id)}`, { method: "PATCH", body: {
+      status, actionResult, patrolId: patrolRaw ? Number(patrolRaw) : null
+    } });
+    toast("검토 결과를 저장했습니다", "check");
+    await loadRiskDetail(o.id);
+    refreshBootstrap().catch(() => {});
+    loadWorkSummary();
+  } catch (err) {
+    showErr(err.message || "검토 결과를 저장하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}저장`; }
+  }
+}
+
+/* ---------- 3) 안전지킴이 (#/keeper) ---------- */
+function keeperFormItemsHtml() {
+  const it = KEEPER.form.items;
+  return KEEPER_ITEMS.map((k, i) => `<div class="kp-irow">
+      <span class="kp-irow-n">${i + 1}</span>
+      <span class="kp-irow-lb">${esc(k.label)}</span>
+      <div class="seg" role="group" aria-label="${esc(k.label)}">
+        ${["ok", "warn", "bad"].map(s => `<button type="button" class="seg-btn is-${s}${it[k.key] === s ? " on" : ""}" data-act="keepItem" data-k="${k.key}" data-v="${s}" aria-pressed="${it[k.key] === s ? "true" : "false"}">${KEEPER_STATE_LABEL[s]}</button>`).join("")}
+      </div>
+    </div>`).join("");
+}
+function keeperStatHtml() {
+  const s = KEEPER.summary || { total: 0, pending: 0, confirmed: 0, today: 0 };
+  return `<div class="fp-stat-i t-brand"><span>전체 일지</span><b>${Number(s.total) || 0}</b></div>
+    <div class="fp-stat-i t-warn"><span>확인대기</span><b>${Number(s.pending) || 0}</b></div>
+    <div class="fp-stat-i t-ok"><span>확인완료</span><b>${Number(s.confirmed) || 0}</b></div>
+    <div class="fp-stat-i"><span>오늘</span><b>${Number(s.today) || 0}</b></div>`;
+}
+function keeperFilterChipsHtml() {
+  const s = KEEPER.summary || {};
+  const list = [
+    { k: "all", l: "전체", n: s.total || 0 },
+    { k: "pending", l: "확인대기", n: s.pending || 0 },
+    { k: "confirmed", l: "확인완료", n: s.confirmed || 0 }
+  ];
+  return list.map(f => `<button type="button" class="chip${KEEPER.statusFilter === f.k ? " on" : ""}" data-act="keepFilter" data-f="${f.k}">${f.l} <span class="n">${f.n}</span></button>`).join("");
+}
+function kpCardHtml(l) {
+  const it = l.items || {};
+  const issues = typeof l.issues === "number" ? l.issues : KEEPER_ITEMS.filter(k => it[k.key] === "warn" || it[k.key] === "bad").length;
+  return `<a class="card fp-card kp-card" href="#/keeper/p/${l.id}">
+    <div class="fp-card-top">
+      ${badge(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status, KEEPER_STATUS_TONE[l.status] || "neutral")}
+      <span class="pp-cat">${esc(l.shift || "근무조")}</span>
+      <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
+      <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>
+      <span class="fp-arrow">${icon("chev", "sm")}</span>
+    </div>
+    <div class="fp-card-title">${esc(l.userName || "지킴이")} · ${issues ? `주의·불량 ${issues}건` : "6대 항목 모두 양호"}</div>
+    <div class="kp-dots" aria-label="6대 점검항목 상태">${KEEPER_ITEMS.map(k => `<span class="kp-dot s-${it[k.key] || "ok"}" title="${esc(k.label)}"></span>`).join("")}</div>
+    <div class="fp-card-foot">
+      <span class="fp-meta-i">${icon("paperclip", "sm")}${esc((l.guidance || "계도·시정 없음").slice(0, 40))}</span>
+      ${l.signatureData ? `<span class="rv-sign-ok">${icon("checkc", "sm")}서명</span>` : ""}
+    </div>
+  </a>`;
+}
+function keeperListHtml() {
+  if (KEEPER.err) return `<div class="card rep-state is-err">${icon("alert")}<b>안전지킴이 일지를 불러오지 못했습니다</b><span>${esc(KEEPER.err)}</span><button class="btn ghost sm" type="button" data-act="keepRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  if (!KEEPER.loaded) return `<div class="card empty">${icon("clock")}<b>안전지킴이 일지를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (!KEEPER.items.length) {
+    const filtered = KEEPER.statusFilter !== "all" || KEEPER.dateFilter;
+    return `<div class="card"><div class="empty">${icon("shieldc")}<b>${filtered ? "조건에 맞는 활동일지가 없습니다" : "아직 제출된 활동일지가 없습니다"}</b><span>${filtered ? "다른 날짜·상태로 찾아보세요." : "위에서 첫 활동일지를 작성해 보세요."}</span></div></div>`;
+  }
+  return `<div class="fp-list">${KEEPER.items.map(kpCardHtml).join("")}</div>`;
+}
+function pageKeeper() {
+  const zones = patrolZones();
+  return `<div class="page fp-page kp-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("shieldc", "sm")}안전지킴이</div>
+        <h2 class="ptitle">안전지킴이</h2>
+        <p class="desc">현장 6대 점검항목을 원탭으로 확인하고 자필 서명으로 활동일지를 남깁니다.</p>
+      </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="keepCsvLink" href="/api/keeper-logs/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+    </div>
+    <div class="fp-stat" id="keepStat">${keeperStatHtml()}</div>
+    <form class="card form-card" id="keeperForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("plus", "sm")}활동일지 작성</div>
+      <div class="fld-row">
+        <div class="fld"><label for="keepDate">활동일</label><input class="input" id="keepDate" type="date" value="${kstTodayStr()}"></div>
+        <div class="fld"><label for="keepShift">근무조</label><select class="select" id="keepShift">${KEEPER_SHIFTS.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}</select></div>
+      </div>
+      <div class="fld"><label for="keepZone">구역 / 게이트</label><select class="select" id="keepZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
+      <div class="fld"><label>현장 6대 점검항목</label>
+        <div class="kp-items-form" id="keepItems">${keeperFormItemsHtml()}</div>
+      </div>
+      <div class="fld"><label for="keepGuidance">계도 · 시정 내용</label><textarea class="input" id="keepGuidance" rows="2" maxlength="1000" placeholder="예: 검색대 벨트 커버 이완 → 조치 안내"></textarea></div>
+      <div class="fld"><label for="keepNotes">특이사항</label><textarea class="input" id="keepNotes" rows="2" maxlength="1000" placeholder="현장 특이사항이 있으면 적어 주세요"></textarea></div>
+      <div class="fld"><label for="keepPhoto">사진 첨부 (선택)</label><input class="ps-file-input" id="keepPhoto" type="file" accept="image/*,.heic,.heif"></div>
+      <div class="fp-pad-card" id="keepPadCard">
+        <div class="fp-pad-lead">${icon("paperclip", "sm")} 아래 서명 칸에 지킴이 자필 서명을 해 주세요.</div>
+        <div class="tbm-pad-wrap">
+          <canvas class="tbm-pad" id="keepPad" aria-label="안전지킴이 자필 서명 패드"></canvas>
+          <span class="tbm-pad-line"></span>
+          <span class="tbm-pad-ph">여기에 서명</span>
+        </div>
+        <div class="chips" style="margin-top:8px"><button type="button" class="btn ghost sm" data-act="keepPadClear">${icon("refresh", "sm")}서명 지우기</button></div>
+        <div class="form-msg" id="keepPadMsg"></div>
+      </div>
+      <div class="form-msg" id="keepMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 제출 시 상태는 '확인대기'입니다</span>
+        <button class="btn solid" id="keepSubmit" type="submit">${icon("check", "sm")}활동일지 제출</button>
+      </div>
+    </form>
+    <div class="card fp-toolbar">
+      <div class="kp-datebar">
+        <label for="keepDateFilter">활동일</label>
+        <input class="input" id="keepDateFilter" type="date" value="${esc(KEEPER.dateFilter)}">
+        <button type="button" class="btn ghost sm" data-act="keepDateClear">전체</button>
+      </div>
+      <div class="chips fp-chips" id="keepChips">${keeperFilterChipsHtml()}</div>
+    </div>
+    <div class="fp-list" id="keepList">${keeperListHtml()}</div>
+  </div>`;
+}
+async function loadKeeper() {
+  KEEPER.loading = true; KEEPER.err = "";
+  try {
+    const qs = new URLSearchParams();
+    if (KEEPER.statusFilter && KEEPER.statusFilter !== "all") qs.set("status", KEEPER.statusFilter);
+    if (KEEPER.dateFilter) qs.set("date", KEEPER.dateFilter);
+    if (KEEPER.q) qs.set("q", KEEPER.q);
+    const res = await api("/api/keeper-logs" + (qs.toString() ? "?" + qs.toString() : ""));
+    KEEPER.items = res.logs || [];
+    KEEPER.summary = res.summary || null;
+    if (Array.isArray(res.items) && res.items.length) KEEPER.itemsMeta = res.items;
+    if (Array.isArray(res.statuses)) KEEPER.statuses = res.statuses;
+    KEEPER.loaded = true;
+  } catch (err) {
+    KEEPER.err = err.message || "안전지킴이 일지를 불러오지 못했습니다.";
+    KEEPER.items = []; KEEPER.loaded = true;
+  } finally {
+    KEEPER.loading = false;
+    const { segs } = parseHash();
+    if ((segs[0] || "") === "keeper" && !segs[1]) paintKeeper();
+  }
+}
+function paintKeeper() {
+  const list = $("#keepList"); if (list) list.innerHTML = keeperListHtml();
+  const chips = $("#keepChips"); if (chips) chips.innerHTML = keeperFilterChipsHtml();
+  const stat = $("#keepStat"); if (stat) stat.innerHTML = keeperStatHtml();
+}
+function initKeepPad() {
+  const cv = $("#keepPad");
+  if (!cv) return;
+  tbmPadSetup(KEEPER.pad, cv, "#keepPadCard .tbm-pad-ph", "#keepPadMsg");
+}
+function clearKeepPad() { tbmPadClearGeneric(KEEPER.pad, "#keepPadCard .tbm-pad-ph", "#keepPadMsg"); }
+function keeperPrintHtml(l) {
+  if (!l) return "";
+  return `<div class="pd-print">
+    <h1 class="pd-print-title">안전지킴이 활동일지</h1>
+    <p class="pd-print-sub">휴먼TSS 시설·안전 포털 — HS2 사업팀</p>
+    <table class="pd-print-meta">
+      <tr><th>활동일</th><td>${esc(l.logDate || "")}</td><th>근무조</th><td>${esc(l.shift || "-")}</td></tr>
+      <tr><th>구역</th><td>${esc(l.zone || "-")}</td><th>지킴이</th><td>${esc(l.userName || "")}</td></tr>
+      <tr><th>부서</th><td>${esc(l.deptPath || "-")}</td><th>제출일시</th><td>${esc(l.createdLabel || "")}</td></tr>
+    </table>
+    <h2 class="pd-print-h2">현장 6대 점검항목</h2>
+    <table class="pd-print-table">
+      ${KEEPER_ITEMS.map((k, i) => `<tr><th>${esc((i + 1) + ". " + k.label)}</th><td>${esc(KEEPER_STATE_LABEL[(l.items || {})[k.key]] || "-")}</td></tr>`).join("")}
+    </table>
+    <table class="pd-print-table" style="margin-top:8px">
+      <tr><th>계도 · 시정 내용</th><td>${esc(l.guidance || "-")}</td></tr>
+      <tr><th>특이사항</th><td>${esc(l.notes || "-")}</td></tr>
+      ${l.photoUrl ? `<tr><th>첨부 사진</th><td><img class="pd-print-photo" src="${esc(l.photoUrl)}" alt="첨부 사진"></td></tr>` : ""}
+      <tr><th>지킴이 자필 서명</th><td class="pd-print-center">${l.signatureData ? `<img class="pd-print-sign" src="${esc(l.signatureData)}" alt="지킴이 자필 서명">` : "-"}</td></tr>
+      <tr><th>확인 상태</th><td>${esc(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status || "")}</td></tr>
+      <tr><th>확인 코멘트</th><td>${esc(l.confirmComment || "-")}</td></tr>
+      <tr><th>확인자</th><td>${esc(l.confirmedBy || "-")}</td></tr>
+      <tr><th>확인일시</th><td>${esc(l.confirmedLabel || "-")}</td></tr>
+    </table>
+    <p class="pd-print-foot">휴먼TSS · HS2 사업팀 — 안전지킴이 활동일지</p>
+  </div>`;
+}
+function keeperDetailBodyHtml() {
+  const l = KEEPER.detail;
+  if (!l) {
+    if (KEEPER.detailErr) return `<div class="card rep-state is-err">${icon("alert")}<b>안전지킴이 일지를 불러오지 못했습니다</b><span>${esc(KEEPER.detailErr)}</span><button class="btn ghost sm" type="button" data-act="go" data-to="#/keeper">목록으로</button></div>`;
+    return `<div class="card empty">${icon("clock")}<b>안전지킴이 일지를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  }
+  const admin = isAdmin();
+  const it = l.items || {};
+  return `<div class="fp-detail-head">
+      <div class="chips">${badge(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status, KEEPER_STATUS_TONE[l.status] || "neutral")}<span class="pp-cat">${esc(l.shift || "근무조")}</span><span class="pp-cat">${esc(fpDateLabel(l.logDate))}</span></div>
+      <h2 class="fp-dtitle">${esc(l.userName || "지킴이")} · 안전지킴이 활동일지</h2>
+      <div class="fp-dmeta">
+        <span class="fp-meta-i">${icon("user", "sm")}${esc(l.userName || "")}</span>
+        <span class="fp-meta-i">${icon("building", "sm")}${esc(l.deptPath || "-")}</span>
+        <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
+        <span class="fp-meta-i">${icon("clock", "sm")}${esc(l.createdLabel || "")}</span>
+      </div>
+    </div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("shieldc", "sm")}현장 6대 점검항목</div>
+      <div class="kp-grid">${KEEPER_ITEMS.map((k, i) => { const st = it[k.key] || "ok"; return `<div class="kp-tile s-${st}"><b><i>${i + 1}</i>${esc(k.label)}</b><em>${esc(KEEPER_STATE_LABEL[st] || st)}</em></div>`; }).join("")}</div>
+    </div></div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("clip", "sm")}계도 · 시정 내용</div><div class="fp-sec-b">${esc(l.guidance || "-")}</div></div></div>
+    <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("info", "sm")}특이사항</div><div class="fp-sec-b">${esc(l.notes || "-")}</div></div></div>
+    ${l.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(l.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(l.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
+    <div class="card pad">
+      <div class="fp-review">
+        <div class="fp-sec"><div class="fp-sec-h">${icon("paperclip", "sm")}지킴이 자필 서명</div>
+          <div class="fp-sign-box">${l.signatureData ? `<img src="${esc(l.signatureData)}" alt="지킴이 자필 서명">` : ""}</div>
+        </div>
+        <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}관리자 확인</div><div class="fp-sec-b">${esc(l.confirmComment || (l.status === "confirmed" ? "확인 완료" : "아직 확인 전입니다."))}</div></div>
+        <div class="fp-kv">
+          <div><span>확인자</span><b>${esc(l.confirmedBy || "-")}</b></div>
+          <div><span>확인일시</span><b>${esc(l.confirmedLabel || "-")}</b></div>
+        </div>
+        <div class="chips"><button class="btn ghost sm" type="button" data-act="print">${icon("print", "sm")}인쇄 / PDF 저장</button></div>
+      </div>
+    </div>
+    ${admin && l.status !== "confirmed" ? `<form class="card form-card kp-confirm-card" id="keepConfirmForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("checkc", "sm")}일지 확인 처리</div>
+      <div class="fld"><label for="keepConfirmComment">확인 코멘트 (선택)</label><textarea class="input" id="keepConfirmComment" rows="2" maxlength="1000" placeholder="현장 점검 확인 의견을 남겨 주세요"></textarea></div>
+      <div class="form-msg" id="keepConfirmMsg"></div>
+      <div class="form-actions">
+        <span class="f-hint">${badge("확인대기", "warn", true)} 확인완료로 바꾸면 확인자·시각이 기록됩니다</span>
+        <button class="btn solid" id="keepConfirmBtn" type="submit">${icon("check", "sm")}확인완료 처리</button>
+      </div>
+    </form>` : (l.status === "confirmed" ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}확인 완료</div><div class="fp-sec-b">${esc(l.confirmedBy || "관리자")} · ${esc(l.confirmedLabel || "")}${l.confirmComment ? "\n" + esc(l.confirmComment) : ""}</div></div></div>` : "")}`;
+}
+function pageKeeperDetail(id) {
+  const sid = String(id);
+  if (String(KEEPER.detailId) !== sid) { KEEPER.detailId = sid; KEEPER.detail = null; KEEPER.detailErr = ""; KEEPER.detailLoading = false; }
+  return `<div class="page fp-detail-page kp-detail-page" id="keepDetailPage">
+    <button class="backbtn" type="button" data-act="go" data-to="#/keeper">${icon("chev-l", "sm")}안전지킴이</button>
+    <div id="keepDetailBody">${keeperDetailBodyHtml()}</div>
+    <div class="pd-print-wrap" id="keepPrintWrap">${KEEPER.detail ? keeperPrintHtml(KEEPER.detail) : ""}</div>
+  </div>`;
+}
+function paintKeeperDetail() {
+  const body = $("#keepDetailBody"); if (body) body.innerHTML = keeperDetailBodyHtml();
+  const pw = $("#keepPrintWrap"); if (pw) pw.innerHTML = KEEPER.detail ? keeperPrintHtml(KEEPER.detail) : "";
+}
+async function loadKeeperDetail(id) {
+  KEEPER.detailId = String(id);
+  KEEPER.detailLoading = true; KEEPER.detailErr = ""; KEEPER.detailStatus = 0;
+  const body = $("#keepDetailBody"); if (body) body.innerHTML = keeperDetailBodyHtml();
+  try {
+    const res = await api(`/api/keeper-logs/${encodeURIComponent(id)}`);
+    if (KEEPER.detailId !== String(id)) return;
+    KEEPER.detail = res.log || null;
+  } catch (err) {
+    if (KEEPER.detailId !== String(id)) return;
+    KEEPER.detail = null; KEEPER.detailErr = err.message || "안전지킴이 일지를 불러오지 못했습니다."; KEEPER.detailStatus = err.status || 0;
+  } finally {
+    if (KEEPER.detailId === String(id)) { KEEPER.detailLoading = false; paintKeeperDetail(); }
+  }
+}
+async function onKeeperSubmit() {
+  const val = id => (($("#" + id) && $("#" + id).value) || "").trim();
+  const logDate = val("keepDate") || kstTodayStr();
+  const shift = val("keepShift") || "주간";
+  const zone = val("keepZone");
+  const guidance = val("keepGuidance"), notes = val("keepNotes");
+  const msg = $("#keepMsg"), pmsg = $("#keepPadMsg"), btn = $("#keepSubmit");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (!zone) return showErr("구역을 선택해 주세요.");
+  if (!KEEPER.pad.hasInk) { if (pmsg) { pmsg.textContent = "서명 칸에 손가락으로 먼저 서명해 주세요."; pmsg.classList.add("on"); } return toast("서명 칸에 손가락으로 먼저 서명해 주세요.", "alert"); }
+  const signatureData = tbmPadDataUrlGeneric(KEEPER.pad);
+  if (!signatureData) return showErr("서명을 인식하지 못했습니다. 다시 서명해 주세요.");
+  const f = ($("#keepPhoto") && $("#keepPhoto").files || [])[0];
+  if (btn) { btn.disabled = true; btn.textContent = "제출 중…"; }
+  try {
+    const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
+    const res = await api("/api/keeper-logs", { method: "POST", body: {
+      logDate, shift, zone, items: KEEPER.form.items, guidance, notes, photoAttachmentId, signatureData
+    } });
+    toast("안전지킴이 활동일지를 제출했습니다", "check");
+    KEEPER.pad.hasInk = false;
+    KEEPER.form.items = { ppe: "ok", equip: "ok", floor: "ok", fire: "ok", exit: "ok", thermal: "ok" };
+    KEEPER.statusFilter = "all"; KEEPER.dateFilter = "";
+    refreshBootstrap().catch(() => {});
+    if (res && res.log && res.log.id) go("#/keeper/p/" + res.log.id);
+    else { KEEPER.loaded = false; loadKeeper(); }
+  } catch (err) {
+    showErr(err.message || "활동일지를 저장하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}활동일지 제출`; }
+  }
+}
+async function onKeeperConfirm() {
+  const l = KEEPER.detail; if (!l) return;
+  const comment = (($("#keepConfirmComment") && $("#keepConfirmComment").value) || "").trim();
+  const msg = $("#keepConfirmMsg"), btn = $("#keepConfirmBtn");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  if (btn) { btn.disabled = true; btn.textContent = "처리 중…"; }
+  try {
+    await api(`/api/keeper-logs/${encodeURIComponent(l.id)}/confirm`, { method: "PATCH", body: { comment } });
+    toast("일지를 확인완료 처리했습니다", "check");
+    await loadKeeperDetail(l.id);
+    refreshBootstrap().catch(() => {});
+    loadWorkSummary();
+  } catch (err) {
+    showErr(err.message || "일지를 확인 처리하지 못했습니다.");
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}확인완료 처리`; }
+  }
+}
+
 function titleFor(segs) {
   const first = segs[0] || "";
   if (!first) return "홈 · 휴먼TSS 시설·안전 포털";
@@ -4347,6 +5384,9 @@ function titleFor(segs) {
   if (first === "admin") return (segs[1] === "overview" ? "운영 현황·활동 이력" : "계정·직원 관리") + " · 휴먼TSS 시설·안전 포털";
   if (first === "search") return "통합 검색 · 시설보안 그룹 포털";
   if (first === "write") return "글쓰기 · 시설보안 그룹 포털";
+  if (first === "proposals") return (segs[1] === "p" ? "개선제안 상세" : "산안위 개선제안") + " · 휴먼TSS 시설·안전 포털";
+  if (first === "risk-voice") return (segs[1] === "p" ? "의견청취 상세" : "위험성평가 의견청취") + " · 휴먼TSS 시설·안전 포털";
+  if (first === "keeper") return (segs[1] === "p" ? "안전지킴이 일지" : "안전지킴이") + " · 휴먼TSS 시설·안전 포털";
   if (first === "about" && segs[1] === "org") return "조직도 · 휴먼TSS 시설·안전 포털";
   if (first === "about" && !segs[1]) return "HS2 사업팀 소개 · 휴먼TSS 시설·안전 포털";
   if (first === "reports") {
@@ -4373,8 +5413,22 @@ function hydrate(segs) {
   const first = segs[0] || "";
 
   if (!first) startHeroSlides();
+  if (!first) loadWorkSummary();
+  if (first === "menu") loadWorkSummary();
   if (!first || first === "live") startLiveComments();
   if (first === "patrol") hydratePatrol();
+  if (first === "proposals") {
+    if (segs[1] === "p" && segs[2]) loadProposalDetail(segs[2]);
+    else loadProposals();
+  }
+  if (first === "risk-voice") {
+    if (segs[1] === "p" && segs[2]) loadRiskDetail(segs[2]);
+    else { initRiskPad(); loadRiskVoice(); }
+  }
+  if (first === "keeper") {
+    if (segs[1] === "p" && segs[2]) loadKeeperDetail(segs[2]);
+    else { initKeepPad(); loadKeeper(); }
+  }
   if (first === "handover") loadHandovers(true);
   if (first === "about" && segs[1] === "org") loadOrg();
   if (first === "reports" && !segs[1]) hydrateReports();

@@ -47,6 +47,26 @@ let REPORT = {         // 보고서 · 통계 (#/reports) — 기간별 실제 D
 let SAFETY = {         // 안전자료실 (#/safety) — 분류 필터 · 실시간 키워드 검색 (자료는 /api/bootstrap posts kind=safety)
   cat: "", q: ""
 };
+let WORK = null;       // 홈 4대 실무 실시간 건수 (/api/bootstrap work · /api/work-summary)
+let PROPOSALS = {      // 산안위 개선제안 등급 심사 (#/proposals)
+  items: [], summary: null, statuses: [], categories: [], grades: ["S", "A", "B", "C", "보류"],
+  loaded: false, loading: false, err: "", statusFilter: "all", q: "",
+  detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0, reviewing: false
+};
+let RISK = {           // 위험성평가 근로자 의견청취 (#/risk-voice)
+  items: [], summary: null, statuses: [], levels: [],
+  loaded: false, loading: false, err: "", statusFilter: "all", q: "",
+  detail: null, patrol: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0, saving: false,
+  form: { level: "mid" },
+  pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+};
+let KEEPER = {         // 안전지킴이 활동일지 (#/keeper)
+  items: [], summary: null, statuses: [], itemsMeta: [], states: [],
+  loaded: false, loading: false, err: "", statusFilter: "all", dateFilter: "", q: "",
+  detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0, saving: false,
+  form: { items: { ppe: "ok", equip: "ok", floor: "ok", fire: "ok", exit: "ok", thermal: "ok" } },
+  pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
+};
 let AUTH = { user: null }; // 로그인한 사용자 (서버 /api/me)
 let SHIFT_CACHE = {};    // week -> { week, start, end, hasData, days, members, counts }
 let PATROL = { total: 0, done: 0, pct: 0, zones: [] };
@@ -74,6 +94,7 @@ function applyBootstrap(d) {
   READS = d.reads || {};
   NOTICE_STATS = d.noticeStats || {};
   TBM.pendingCount = Number(d.tbmPending || 0);
+  if (d.work) WORK = d.work;
   POSTS = d.posts || [];
   MEMBERS = d.members || [];
   GATES = d.gates || [];

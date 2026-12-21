@@ -679,6 +679,22 @@ function render() {
   else if (first === "safety" && segs[1] === "p" && segs[2]) view.innerHTML = pageDetail("safety", segs[2]);
   else if (first === "safety" && (!segs[1] || segs[1] === "list")) view.innerHTML = pageSafety();
   else if (first === "safety") view.innerHTML = page404();
+  // 현장 페이퍼리스 3종 (v29) — 개선제안 · 의견청취 · 안전지킴이
+  else if (first === "proposals") {
+    if (segs[1] === "p" && segs[2]) view.innerHTML = pageProposalDetail(segs[2]);
+    else if (!segs[1]) view.innerHTML = pageProposals();
+    else view.innerHTML = page404();
+  }
+  else if (first === "risk-voice") {
+    if (segs[1] === "p" && segs[2]) view.innerHTML = pageRiskDetail(segs[2]);
+    else if (!segs[1]) view.innerHTML = pageRiskVoice();
+    else view.innerHTML = page404();
+  }
+  else if (first === "keeper") {
+    if (segs[1] === "p" && segs[2]) view.innerHTML = pageKeeperDetail(segs[2]);
+    else if (!segs[1]) view.innerHTML = pageKeeper();
+    else view.innerHTML = page404();
+  }
   // 시안·데모 성격 메뉴(근무/출입/소개)는 가짜 샘플 데이터 대신 '준비 중' 화면을 보여 준다.
   else if (soonInfo(segs)) view.innerHTML = pageSoon(segs);
   else if (KIND[first]) {
@@ -706,7 +722,7 @@ function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
   const openIssues = ISSUES.filter(i => i.status === "open").length;
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper"].includes(cur);
   const items = [
     { key: "home", to: "#/", icon: "home", label: "홈", active: !cur },
     { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
@@ -789,6 +805,18 @@ function renderCrumb(segs) {
     } else parts.push({ t: "안전자료실" });
   }
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
+  else if (first === "proposals") {
+    parts.push({ t: "산안위 개선제안", to: "#/proposals" });
+    if (segs[1] === "p") parts.push({ t: "제안 상세" });
+  }
+  else if (first === "risk-voice") {
+    parts.push({ t: "위험성평가 의견청취", to: "#/risk-voice" });
+    if (segs[1] === "p") parts.push({ t: "의견 상세" });
+  }
+  else if (first === "keeper") {
+    parts.push({ t: "안전지킴이", to: "#/keeper" });
+    if (segs[1] === "p") parts.push({ t: "일지 상세" });
+  }
   else {
     const kd = KIND[first];
     if (!kd) { parts.push({ t: "페이지 없음" }); }

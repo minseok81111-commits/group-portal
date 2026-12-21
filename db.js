@@ -306,6 +306,87 @@ CREATE TABLE IF NOT EXISTS tbm_guest_signatures (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tbm_guest_uniq ON tbm_guest_signatures(tbm_id, emp_no, name);
 CREATE INDEX IF NOT EXISTS idx_tbm_guest_tbm ON tbm_guest_signatures(tbm_id, id);
+
+-- 산업안전보건위원회 개선제안 등급 심사 (#/proposals) — 근로자가 제안을 올리고 산안위(관리자)가 등급·점수·심사평을 남긴다.
+CREATE TABLE IF NOT EXISTS safety_proposals (
+  id                  ${ID},
+  title               TEXT NOT NULL,                 -- 제안 제목
+  category            TEXT NOT NULL DEFAULT '작업환경 개선', -- 분류(작업환경 개선·보호구·안전장비·시설·설비·절차·교육·아차사고 예방)
+  zone                TEXT NOT NULL DEFAULT '',      -- 구역/게이트
+  problem             TEXT NOT NULL DEFAULT '',      -- 현황/문제점
+  plan                TEXT NOT NULL DEFAULT '',      -- 개선방안
+  effect              TEXT NOT NULL DEFAULT '',      -- 기대효과
+  photo_attachment_id INTEGER,                       -- 첨부 사진 (attachments.id)
+  user_id             INTEGER NOT NULL,              -- 작성자 users.id
+  user_name           TEXT NOT NULL DEFAULT '',
+  dept_path           TEXT NOT NULL DEFAULT '',      -- 작성자 부서 경로 (예: 기흥1팀 > A1)
+  status              TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','reviewing','adopted','hold')),
+  grade               TEXT CHECK (grade IN ('S','A','B','C','보류')), -- 산안위 심사 등급 (미심사 NULL)
+  score               INTEGER,                       -- 심사점수 0~100
+  review              TEXT NOT NULL DEFAULT '',      -- 심사평
+  reward_plan         TEXT NOT NULL DEFAULT '',      -- 포상/적용계획
+  reviewer_id         INTEGER,                       -- 심사자 users.id
+  reviewer_name       TEXT NOT NULL DEFAULT '',
+  reviewed_at         TEXT,                          -- 심사일시(ISO)
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_proposals_status ON safety_proposals(status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_proposals_created ON safety_proposals(created_at DESC);
+
+-- 위험성평가 근로자 의견청취 (#/risk-voice) — 근로자 의견 + 자필 서명, 순회점검과 연계, 관리자 조치결과.
+CREATE TABLE IF NOT EXISTS risk_opinions (
+  id                  ${ID},
+  zone                TEXT NOT NULL DEFAULT '',
+  hazard              TEXT NOT NULL,                 -- 유해·위험요인
+  level               TEXT NOT NULL DEFAULT 'mid' CHECK (level IN ('high','mid','low')), -- 위험수준 상/중/하
+  opinion             TEXT NOT NULL DEFAULT '',      -- 근로자 의견(개선 요구)
+  photo_attachment_id INTEGER,
+  patrol_id           INTEGER,                       -- 연계 순회점검 patrol_inspections.id (선택)
+  signature_data      TEXT NOT NULL,                 -- 작성자 자필 서명 (canvas PNG DataURL)
+  user_id             INTEGER NOT NULL,
+  user_name           TEXT NOT NULL DEFAULT '',
+  dept_path           TEXT NOT NULL DEFAULT '',
+  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','linked','resolved')),
+  action_result       TEXT NOT NULL DEFAULT '',      -- 관리자 조치결과/답변
+  action_by           TEXT NOT NULL DEFAULT '',      -- 조치자 이름
+  action_by_id        INTEGER,
+  action_at           TEXT,                          -- 조치일시(ISO)
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_risk_status ON risk_opinions(status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_risk_patrol ON risk_opinions(patrol_id);
+
+-- 안전지킴이 활동일지 (#/keeper) — 현장 6대 점검항목 원탭(ok/warn/bad) + 자필 서명 + 관리자 확인.
+CREATE TABLE IF NOT EXISTS keeper_logs (
+  id                  ${ID},
+  log_date            TEXT NOT NULL,                 -- 활동일 YYYY-MM-DD
+  shift               TEXT NOT NULL DEFAULT '',      -- 근무조 (주간/야간/교대)
+  zone                TEXT NOT NULL DEFAULT '',      -- 구역
+  user_id             INTEGER NOT NULL,              -- 지킴이 users.id
+  user_name           TEXT NOT NULL DEFAULT '',
+  dept_path           TEXT NOT NULL DEFAULT '',
+  item_ppe            TEXT NOT NULL DEFAULT 'ok' CHECK (item_ppe IN ('ok','warn','bad')),     -- ① 개인보호구 착용
+  item_equip          TEXT NOT NULL DEFAULT 'ok' CHECK (item_equip IN ('ok','warn','bad')),   -- ② 검색대·장비 안전
+  item_floor          TEXT NOT NULL DEFAULT 'ok' CHECK (item_floor IN ('ok','warn','bad')),   -- ③ 통로·바닥 전도예방
+  item_fire           TEXT NOT NULL DEFAULT 'ok' CHECK (item_fire IN ('ok','warn','bad')),    -- ④ 화재·난방기구
+  item_exit           TEXT NOT NULL DEFAULT 'ok' CHECK (item_exit IN ('ok','warn','bad')),    -- ⑤ 비상구·소화기
+  item_thermal        TEXT NOT NULL DEFAULT 'ok' CHECK (item_thermal IN ('ok','warn','bad')), -- ⑥ 한랭·온열질환 예방
+  guidance            TEXT NOT NULL DEFAULT '',      -- 계도·시정 내용
+  notes               TEXT NOT NULL DEFAULT '',      -- 특이사항
+  photo_attachment_id INTEGER,
+  signature_data      TEXT NOT NULL,                 -- 지킴이 자필 서명 (canvas PNG DataURL)
+  status              TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','confirmed')),
+  confirm_comment     TEXT NOT NULL DEFAULT '',      -- 관리자 확인 코멘트
+  confirmed_by        TEXT NOT NULL DEFAULT '',      -- 확인자 이름
+  confirmed_by_id     INTEGER,
+  confirmed_at        TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_keeper_status ON keeper_logs(status, log_date DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_keeper_date ON keeper_logs(log_date DESC, id DESC);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -529,7 +610,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'keeper_logs', 'risk_opinions', 'safety_proposals', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -1529,7 +1610,10 @@ const ACTIVITY_CATEGORY_SQL = {
   handover: "a.action LIKE 'handover.%'",
   feedback: "a.action LIKE 'feedback.%'",
   tbm: "a.action LIKE 'tbm.%'",
-  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%' OR a.action LIKE 'tbm.%')"
+  proposal: "a.action LIKE 'proposal.%'",
+  risk: "a.action LIKE 'risk.%'",
+  keeper: "a.action LIKE 'keeper.%'",
+  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%' OR a.action LIKE 'tbm.%' OR a.action LIKE 'proposal.%' OR a.action LIKE 'risk.%' OR a.action LIKE 'keeper.%')"
 };
 const ACTIVITY_SELECT = `SELECT a.id, a.user_id,
     COALESCE(u.login_id, a.login_id) AS login_id, u.sabun, COALESCE(u.name, '') AS user_name,
@@ -1577,6 +1661,262 @@ async function adminActivityExport(opts = {}, max = 10000) {
   const w = activityWhere(opts);
   const rows = await all(`${ACTIVITY_SELECT} ${w.sql} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, [...w.params, max]);
   return rows.map(activityLogRow);
+}
+
+/* ============================================ 현장 페이퍼리스 3종 (v29)
+   · 산안위 개선제안 등급 심사 (#/proposals) → safety_proposals
+   · 위험성평가 근로자 의견청취 (#/risk-voice) → risk_opinions
+   · 안전지킴이 활동일지 (#/keeper) → keeper_logs
+   모두 SQLite·PostgreSQL 공통 SQL (? 자리표시자)만 쓴다. */
+
+/* ------------------------------------------------ safety_proposals */
+function proposalRow(r) {
+  return {
+    id: Number(r.id), title: r.title, category: r.category || '', zone: r.zone || '',
+    problem: r.problem || '', plan: r.plan || '', effect: r.effect || '',
+    photoAttachmentId: r.photo_attachment_id ? Number(r.photo_attachment_id) : null,
+    userId: Number(r.user_id), userName: r.user_name || '', deptPath: r.dept_path || '',
+    status: r.status, grade: r.grade || null,
+    score: r.score == null ? null : Number(r.score),
+    review: r.review || '', rewardPlan: r.reward_plan || '',
+    reviewerId: r.reviewer_id == null ? null : Number(r.reviewer_id),
+    reviewerName: r.reviewer_name || '', reviewedAt: r.reviewed_at || null,
+    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
+  };
+}
+function proposalWhere(opts = {}) {
+  const where = [];
+  const params = [];
+  if (opts.status) { where.push('status = ?'); params.push(String(opts.status)); }
+  if (opts.category) { where.push("category = ?"); params.push(String(opts.category)); }
+  if (opts.q) {
+    const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
+    where.push("(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(problem) LIKE ? ESCAPE '\\' OR LOWER(plan) LIKE ? ESCAPE '\\' OR LOWER(effect) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(zone,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(user_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(dept_path,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(grade,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like, like, like, like);
+  }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+async function listProposals(opts = {}) {
+  const w = proposalWhere(opts);
+  const limit = Math.min(500, Math.max(1, Number(opts.limit) || 200));
+  const rows = await all(`SELECT * FROM safety_proposals ${w.sql}
+    ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'adopted' THEN 2 ELSE 3 END, id DESC LIMIT ?`, [...w.params, limit]);
+  return rows.map(proposalRow);
+}
+async function getProposal(id) {
+  const r = await get('SELECT * FROM safety_proposals WHERE id = ?', [id]);
+  return r ? proposalRow(r) : null;
+}
+async function insertProposal(p) {
+  return insert(`INSERT INTO safety_proposals
+    (title, category, zone, problem, plan, effect, photo_attachment_id, user_id, user_name, dept_path, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [p.title, p.category, p.zone || '', p.problem || '', p.plan || '', p.effect || '', p.photo_attachment_id ?? null,
+      p.user_id, p.user_name || '', p.dept_path || '', p.status || 'submitted', p.created_at, p.updated_at || p.created_at]);
+}
+async function reviewProposal(id, f) {
+  return (await run(`UPDATE safety_proposals SET status = ?, grade = ?, score = ?, review = ?, reward_plan = ?,
+    reviewer_id = ?, reviewer_name = ?, reviewed_at = ?, updated_at = ? WHERE id = ?`,
+    [f.status, f.grade ?? null, f.score ?? null, f.review ?? '', f.reward_plan ?? '',
+      f.reviewer_id ?? null, f.reviewer_name ?? '', f.reviewed_at ?? null, f.updated_at, id])).changes;
+}
+async function deleteProposal(id) {
+  return (await run('DELETE FROM safety_proposals WHERE id = ?', [id])).changes;
+}
+async function listProposalsForExport(max = 20000) {
+  const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
+  const rows = await all(`SELECT p.*, u.login_id AS author_login_id, u.sabun AS author_sabun
+    FROM safety_proposals p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT ?`, [n]);
+  return rows.map(r => ({ ...proposalRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '' }));
+}
+async function proposalSummary() {
+  const r = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END) AS submitted,
+      SUM(CASE WHEN status = 'reviewing' THEN 1 ELSE 0 END) AS reviewing,
+      SUM(CASE WHEN status = 'adopted' THEN 1 ELSE 0 END) AS adopted,
+      SUM(CASE WHEN status = 'hold' THEN 1 ELSE 0 END) AS hold,
+      SUM(CASE WHEN grade = 'S' THEN 1 ELSE 0 END) AS g_s,
+      SUM(CASE WHEN grade = 'A' THEN 1 ELSE 0 END) AS g_a,
+      SUM(CASE WHEN grade = 'B' THEN 1 ELSE 0 END) AS g_b,
+      SUM(CASE WHEN grade = 'C' THEN 1 ELSE 0 END) AS g_c,
+      AVG(score) AS avg_score
+    FROM safety_proposals`);
+  return {
+    total: num(r && r.total), submitted: num(r && r.submitted), reviewing: num(r && r.reviewing),
+    adopted: num(r && r.adopted), hold: num(r && r.hold),
+    grades: { S: num(r && r.g_s), A: num(r && r.g_a), B: num(r && r.g_b), C: num(r && r.g_c) },
+    avgScore: r && r.avg_score != null ? Math.round(Number(r.avg_score)) : null
+  };
+}
+
+/* ------------------------------------------------ risk_opinions */
+function riskRow(r) {
+  return {
+    id: Number(r.id), zone: r.zone || '', hazard: r.hazard || '', level: r.level || 'mid', opinion: r.opinion || '',
+    photoAttachmentId: r.photo_attachment_id ? Number(r.photo_attachment_id) : null,
+    patrolId: r.patrol_id == null ? null : Number(r.patrol_id),
+    signatureData: r.signature_data || null,
+    userId: Number(r.user_id), userName: r.user_name || '', deptPath: r.dept_path || '',
+    status: r.status, actionResult: r.action_result || '', actionBy: r.action_by || '',
+    actionById: r.action_by_id == null ? null : Number(r.action_by_id), actionAt: r.action_at || null,
+    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
+  };
+}
+function riskWhere(opts = {}) {
+  const where = [];
+  const params = [];
+  if (opts.status) { where.push('status = ?'); params.push(String(opts.status)); }
+  if (opts.level) { where.push('level = ?'); params.push(String(opts.level)); }
+  if (opts.patrolId) { where.push('patrol_id = ?'); params.push(Number(opts.patrolId)); }
+  if (opts.q) {
+    const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
+    where.push("(LOWER(hazard) LIKE ? ESCAPE '\\' OR LOWER(opinion) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(zone,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(user_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(action_result,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like);
+  }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+async function listRiskOpinions(opts = {}) {
+  const w = riskWhere(opts);
+  const limit = Math.min(500, Math.max(1, Number(opts.limit) || 200));
+  const rows = await all(`SELECT * FROM risk_opinions ${w.sql}
+    ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'linked' THEN 1 ELSE 2 END,
+      CASE level WHEN 'high' THEN 0 WHEN 'mid' THEN 1 ELSE 2 END, id DESC LIMIT ?`, [...w.params, limit]);
+  return rows.map(riskRow);
+}
+async function getRiskOpinion(id) {
+  const r = await get('SELECT * FROM risk_opinions WHERE id = ?', [id]);
+  return r ? riskRow(r) : null;
+}
+async function insertRiskOpinion(o) {
+  return insert(`INSERT INTO risk_opinions
+    (zone, hazard, level, opinion, photo_attachment_id, patrol_id, signature_data, user_id, user_name, dept_path, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [o.zone || '', o.hazard, o.level, o.opinion || '', o.photo_attachment_id ?? null, o.patrol_id ?? null,
+      o.signature_data, o.user_id, o.user_name || '', o.dept_path || '', o.status || 'open', o.created_at, o.updated_at || o.created_at]);
+}
+async function updateRiskOpinion(id, f) {
+  return (await run(`UPDATE risk_opinions SET status = ?, action_result = ?, action_by = ?, action_by_id = ?, action_at = ?,
+    patrol_id = ?, updated_at = ? WHERE id = ?`,
+    [f.status, f.action_result ?? '', f.action_by ?? '', f.action_by_id ?? null, f.action_at ?? null,
+      f.patrol_id ?? null, f.updated_at, id])).changes;
+}
+async function deleteRiskOpinion(id) {
+  return (await run('DELETE FROM risk_opinions WHERE id = ?', [id])).changes;
+}
+async function listRiskOpinionsForExport(max = 20000) {
+  const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
+  const rows = await all(`SELECT r.*, u.login_id AS author_login_id, u.sabun AS author_sabun, p.zone AS patrol_zone, p.content AS patrol_content
+    FROM risk_opinions r LEFT JOIN users u ON u.id = r.user_id
+    LEFT JOIN patrol_inspections p ON p.id = r.patrol_id ORDER BY r.id DESC LIMIT ?`, [n]);
+  return rows.map(r => ({ ...riskRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '', patrolZone: r.patrol_zone || '', patrolContent: r.patrol_content || '' }));
+}
+async function riskSummary() {
+  const r = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+      SUM(CASE WHEN status = 'linked' THEN 1 ELSE 0 END) AS linked,
+      SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
+      SUM(CASE WHEN level = 'high' THEN 1 ELSE 0 END) AS high,
+      SUM(CASE WHEN level = 'mid' THEN 1 ELSE 0 END) AS mid,
+      SUM(CASE WHEN level = 'low' THEN 1 ELSE 0 END) AS low
+    FROM risk_opinions`);
+  return {
+    total: num(r && r.total), open: num(r && r.open), linked: num(r && r.linked), resolved: num(r && r.resolved),
+    high: num(r && r.high), mid: num(r && r.mid), low: num(r && r.low)
+  };
+}
+
+/* ------------------------------------------------ keeper_logs */
+const KEEPER_ITEMS = ['ppe', 'equip', 'floor', 'fire', 'exit', 'thermal'];
+const KEEPER_ITEM_LABEL = {
+  ppe: '개인보호구 착용', equip: '검색대·장비 안전', floor: '통로·바닥 전도예방',
+  fire: '화재·난방기구', exit: '비상구·소화기', thermal: '한랭·온열질환 예방'
+};
+function keeperRow(r) {
+  return {
+    id: Number(r.id), logDate: r.log_date, shift: r.shift || '', zone: r.zone || '',
+    userId: Number(r.user_id), userName: r.user_name || '', deptPath: r.dept_path || '',
+    items: { ppe: r.item_ppe, equip: r.item_equip, floor: r.item_floor, fire: r.item_fire, exit: r.item_exit, thermal: r.item_thermal },
+    guidance: r.guidance || '', notes: r.notes || '',
+    photoAttachmentId: r.photo_attachment_id ? Number(r.photo_attachment_id) : null,
+    signatureData: r.signature_data || null,
+    status: r.status, confirmComment: r.confirm_comment || '', confirmedBy: r.confirmed_by || '',
+    confirmedById: r.confirmed_by_id == null ? null : Number(r.confirmed_by_id), confirmedAt: r.confirmed_at || null,
+    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
+  };
+}
+function keeperWhere(opts = {}) {
+  const where = [];
+  const params = [];
+  if (opts.status) { where.push('status = ?'); params.push(String(opts.status)); }
+  if (opts.date) { where.push('log_date = ?'); params.push(String(opts.date)); }
+  if (opts.from) { where.push('log_date >= ?'); params.push(String(opts.from)); }
+  if (opts.to) { where.push('log_date <= ?'); params.push(String(opts.to)); }
+  if (opts.q) {
+    const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
+    where.push("(LOWER(COALESCE(zone,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(user_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(guidance,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(notes,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like);
+  }
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+async function listKeeperLogs(opts = {}) {
+  const w = keeperWhere(opts);
+  const limit = Math.min(500, Math.max(1, Number(opts.limit) || 200));
+  const rows = await all(`SELECT * FROM keeper_logs ${w.sql} ORDER BY log_date DESC, id DESC LIMIT ?`, [...w.params, limit]);
+  return rows.map(keeperRow);
+}
+async function getKeeperLog(id) {
+  const r = await get('SELECT * FROM keeper_logs WHERE id = ?', [id]);
+  return r ? keeperRow(r) : null;
+}
+async function insertKeeperLog(l) {
+  const it = l.items || {};
+  return insert(`INSERT INTO keeper_logs
+    (log_date, shift, zone, user_id, user_name, dept_path, item_ppe, item_equip, item_floor, item_fire, item_exit, item_thermal,
+     guidance, notes, photo_attachment_id, signature_data, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [l.log_date, l.shift || '', l.zone || '', l.user_id, l.user_name || '', l.dept_path || '',
+      it.ppe, it.equip, it.floor, it.fire, it.exit, it.thermal,
+      l.guidance || '', l.notes || '', l.photo_attachment_id ?? null, l.signature_data, l.status || 'pending',
+      l.created_at, l.updated_at || l.created_at]);
+}
+async function confirmKeeperLog(id, f) {
+  return (await run(`UPDATE keeper_logs SET status = ?, confirm_comment = ?, confirmed_by = ?, confirmed_by_id = ?, confirmed_at = ?, updated_at = ? WHERE id = ?`,
+    [f.status, f.confirm_comment ?? '', f.confirmed_by ?? '', f.confirmed_by_id ?? null, f.confirmed_at ?? null, f.updated_at, id])).changes;
+}
+async function deleteKeeperLog(id) {
+  return (await run('DELETE FROM keeper_logs WHERE id = ?', [id])).changes;
+}
+async function listKeeperLogsForExport(max = 20000) {
+  const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
+  const rows = await all(`SELECT k.*, u.login_id AS author_login_id, u.sabun AS author_sabun
+    FROM keeper_logs k LEFT JOIN users u ON u.id = k.user_id ORDER BY k.log_date DESC, k.id DESC LIMIT ?`, [n]);
+  return rows.map(r => ({ ...keeperRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '' }));
+}
+async function keeperSummary() {
+  const r = await get(`SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed
+    FROM keeper_logs`);
+  const today = kstDayOf(new Date().toISOString());
+  const t = await get('SELECT COUNT(*) AS n FROM keeper_logs WHERE log_date = ?', [today]);
+  return { total: num(r && r.total), pending: num(r && r.pending), confirmed: num(r && r.confirmed), today: num(t && t.n) };
+}
+
+// 홈 4대 실무 바로가기 카드의 실시간 건수 (#/ · #/menu)
+async function workSummary(userId) {
+  const [proposals, risk, keeper] = await Promise.all([proposalSummary(), riskSummary(), keeperSummary()]);
+  const tbm = await get("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open FROM tbm_sessions");
+  const mine = await get(`SELECT
+      (SELECT COUNT(*) FROM safety_proposals WHERE user_id = ?) AS proposals,
+      (SELECT COUNT(*) FROM risk_opinions WHERE user_id = ?) AS risk,
+      (SELECT COUNT(*) FROM keeper_logs WHERE user_id = ?) AS keeper`, [userId, userId, userId]);
+  return {
+    proposals: { ...proposals, mine: num(mine && mine.proposals),
+      pending: proposals.submitted + proposals.reviewing },
+    risk: { ...risk, mine: num(mine && mine.risk), pending: risk.open + risk.linked },
+    keeper: { ...keeper, mine: num(mine && mine.keeper) },
+    tbm: { total: num(tbm && tbm.total), open: num(tbm && tbm.open), pending: await countTbmPending(userId) }
+  };
 }
 
 /* ---------------------------------------------- 보고서 · 통계 (#/reports) */
@@ -1721,13 +2061,105 @@ async function reportSummary(opts = {}) {
     ? Math.round(recentNotices.reduce((s, x) => s + x.pct, 0) / recentNotices.length) : 0;
   const notices = { activeUsers, recent: recentNotices, recentCount: recentNotices.length, avgReadRate };
 
-  // 6) 팀별 활동 요약 — 활성 인원 · 순회점검 · 이슈 · TBM 참여(자필 서명)
+  // 7) 산안위 개선제안 등급 심사 — 기간 내 접수 건 · 상태별 · 등급별 · 채택률 · 평균 점수
+  const propRows = await all(`SELECT status, grade, score, category, user_id FROM safety_proposals
+    WHERE created_at >= ? AND created_at < ?`, [fromIso, toIso]);
+  let pSubmitted = 0, pReviewing = 0, pAdopted = 0, pHold = 0;
+  const pGrades = { S: 0, A: 0, B: 0, C: 0 };
+  let pScoreSum = 0, pScoreN = 0;
+  const pCatMap = new Map();
+  const propByTeam = new Map();
+  for (const r of propRows) {
+    if (r.status === 'adopted') pAdopted++; else if (r.status === 'reviewing') pReviewing++;
+    else if (r.status === 'hold') pHold++; else pSubmitted++;
+    if (r.grade && pGrades[r.grade] != null) pGrades[r.grade]++;
+    if (r.score != null) { pScoreSum += Number(r.score); pScoreN++; }
+    const cat = String(r.category || '').trim() || '미분류';
+    pCatMap.set(cat, (pCatMap.get(cat) || 0) + 1);
+    const tm = teamOf.get(Number(r.user_id)) || '';
+    propByTeam.set(tm, (propByTeam.get(tm) || 0) + 1);
+  }
+  const pTotal = propRows.length;
+  const proposals = {
+    total: pTotal, submitted: pSubmitted, reviewing: pReviewing, adopted: pAdopted, hold: pHold,
+    adoptRate: roundPct(pAdopted, pTotal), grades: pGrades,
+    avgScore: pScoreN ? Math.round(pScoreSum / pScoreN) : null,
+    byStatus: [
+      { key: 'adopted', label: '채택·시행', count: pAdopted, pct: roundPct(pAdopted, pTotal) },
+      { key: 'reviewing', label: '심사중', count: pReviewing, pct: roundPct(pReviewing, pTotal) },
+      { key: 'submitted', label: '접수대기', count: pSubmitted, pct: roundPct(pSubmitted, pTotal) },
+      { key: 'hold', label: '보류', count: pHold, pct: roundPct(pHold, pTotal) }
+    ],
+    byCategory: [...pCatMap.entries()].map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'ko'))
+  };
+
+  // 8) 위험성평가 근로자 의견청취 — 기간 내 접수 건 · 상태별 · 위험수준별 · 조치율
+  const riskRows = await all(`SELECT status, level, photo_attachment_id, patrol_id, user_id FROM risk_opinions
+    WHERE created_at >= ? AND created_at < ?`, [fromIso, toIso]);
+  let rOpen = 0, rLinked = 0, rResolved = 0, rHigh = 0, rMid = 0, rLow = 0, rPhotos = 0, rPatrol = 0;
+  const riskByTeam = new Map();
+  for (const r of riskRows) {
+    if (r.status === 'resolved') rResolved++; else if (r.status === 'linked') rLinked++; else rOpen++;
+    if (r.level === 'high') rHigh++; else if (r.level === 'low') rLow++; else rMid++;
+    if (r.photo_attachment_id != null) rPhotos++;
+    if (r.patrol_id != null) rPatrol++;
+    const tm = teamOf.get(Number(r.user_id)) || '';
+    riskByTeam.set(tm, (riskByTeam.get(tm) || 0) + 1);
+  }
+  const rTotal = riskRows.length;
+  const riskOpinions = {
+    total: rTotal, open: rOpen, linked: rLinked, resolved: rResolved,
+    resolveRate: roundPct(rResolved, rTotal), high: rHigh, mid: rMid, low: rLow,
+    photos: rPhotos, linkedPatrol: rPatrol,
+    byStatus: [
+      { key: 'resolved', label: '조치완료', count: rResolved, pct: roundPct(rResolved, rTotal) },
+      { key: 'linked', label: '순회점검 연계', count: rLinked, pct: roundPct(rLinked, rTotal) },
+      { key: 'open', label: '검토중', count: rOpen, pct: roundPct(rOpen, rTotal) }
+    ],
+    byLevel: [
+      { key: 'high', label: '상', count: rHigh, pct: roundPct(rHigh, rTotal) },
+      { key: 'mid', label: '중', count: rMid, pct: roundPct(rMid, rTotal) },
+      { key: 'low', label: '하', count: rLow, pct: roundPct(rLow, rTotal) }
+    ]
+  };
+
+  // 9) 안전지킴이 활동일지 — 실시일(log_date)이 기간 안인 일지 · 확인률 · 6대 점검항목 주의/불량
+  const keepRows = await all(`SELECT log_date, status, user_id, item_ppe, item_equip, item_floor, item_fire, item_exit, item_thermal
+    FROM keeper_logs WHERE log_date >= ? AND log_date <= ?`, [from, to]);
+  let kPending = 0, kConfirmed = 0, kWarn = 0, kBad = 0;
+  const kDays = new Set();
+  const kItem = new Map(KEEPER_ITEMS.map(k => [k, { key: k, label: KEEPER_ITEM_LABEL[k], warn: 0, bad: 0 }]));
+  const keepByTeam = new Map();
+  for (const r of keepRows) {
+    if (r.status === 'confirmed') kConfirmed++; else kPending++;
+    kDays.add(r.log_date);
+    const vals = { ppe: r.item_ppe, equip: r.item_equip, floor: r.item_floor, fire: r.item_fire, exit: r.item_exit, thermal: r.item_thermal };
+    for (const k of KEEPER_ITEMS) {
+      const c = kItem.get(k);
+      if (vals[k] === 'warn') { c.warn++; kWarn++; } else if (vals[k] === 'bad') { c.bad++; kBad++; }
+    }
+    const tm = teamOf.get(Number(r.user_id)) || '';
+    keepByTeam.set(tm, (keepByTeam.get(tm) || 0) + 1);
+  }
+  const kTotal = keepRows.length;
+  const keeperLogs = {
+    total: kTotal, pending: kPending, confirmed: kConfirmed, confirmRate: roundPct(kConfirmed, kTotal),
+    days: kDays.size, warn: kWarn, bad: kBad,
+    byItem: [...kItem.values()].map(c => ({ ...c, issueRate: roundPct(c.warn + c.bad, kTotal) })),
+    byStatus: [
+      { key: 'confirmed', label: '확인완료', count: kConfirmed, pct: roundPct(kConfirmed, kTotal) },
+      { key: 'pending', label: '확인대기', count: kPending, pct: roundPct(kPending, kTotal) }
+    ]
+  };
+
+  // 6) 팀별 활동 요약 — 활성 인원 · 순회점검 · 이슈 · TBM · 개선제안 · 의견청취 · 안전지킴이
   const teamsMap = new Map();
   const ensureTeam = tm => {
     if (!teamsMap.has(tm)) {
       teamsMap.set(tm, {
         team: tm || '미지정', members: teamMembers.get(tm) || 0,
-        patrols: 0, issues: 0, tbmSigned: 0, total: 0
+        patrols: 0, issues: 0, tbmSigned: 0, proposals: 0, risks: 0, keeper: 0, total: 0
       });
     }
     return teamsMap.get(tm);
@@ -1736,13 +2168,16 @@ async function reportSummary(opts = {}) {
   for (const [tm, n] of patrolByTeam) if (n > 0) ensureTeam(tm).patrols = n;
   for (const [tm, n] of issueByTeam) if (n > 0) ensureTeam(tm).issues = n;
   for (const [tm, n] of tbmByTeam) if (n > 0) ensureTeam(tm).tbmSigned = n;
+  for (const [tm, n] of propByTeam) if (n > 0) ensureTeam(tm).proposals = n;
+  for (const [tm, n] of riskByTeam) if (n > 0) ensureTeam(tm).risks = n;
+  for (const [tm, n] of keepByTeam) if (n > 0) ensureTeam(tm).keeper = n;
   const teams = [...teamsMap.values()]
-    .map(t => ({ ...t, total: t.patrols + t.issues + t.tbmSigned }))
+    .map(t => ({ ...t, total: t.patrols + t.issues + t.tbmSigned + t.proposals + t.risks + t.keeper }))
     .sort((a, b) => b.total - a.total || b.patrols - a.patrols || a.team.localeCompare(b.team, 'ko'));
 
   return {
     generatedAt: nowIso,
-    patrol, issues, tbm, handovers, notices, teams
+    patrol, issues, tbm, handovers, notices, proposals, riskOpinions, keeperLogs, teams
   };
 }
 
@@ -1772,5 +2207,10 @@ module.exports = {
   listIssues, getIssue, insertIssue, updateIssueStatus, deleteIssue, listIssuesForExport,
   getSetting, setSetting,
   insertAudit, listAudit, countAuditByAction, lastAuthSeenAt,
-  adminOverview, adminActivity, adminActivityExport, reportSummary, R2_QUOTA_BYTES, DB_QUOTA_BYTES
+  adminOverview, adminActivity, adminActivityExport, reportSummary, R2_QUOTA_BYTES, DB_QUOTA_BYTES,
+  KEEPER_ITEMS, KEEPER_ITEM_LABEL,
+  listProposals, getProposal, insertProposal, reviewProposal, deleteProposal, listProposalsForExport, proposalSummary,
+  listRiskOpinions, getRiskOpinion, insertRiskOpinion, updateRiskOpinion, deleteRiskOpinion, listRiskOpinionsForExport, riskSummary,
+  listKeeperLogs, getKeeperLog, insertKeeperLog, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
+  workSummary
 };

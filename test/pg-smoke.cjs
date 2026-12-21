@@ -314,6 +314,54 @@ function startServer(env, logFile) {
     else bad('2-7', `PG 조직도 이상: unauth=${unauth.status} org=${orgRes.status}/${oj.ok} skeleton=${skeletonOk} self=${selfOk} leak=${!noLeak} c=${cr.status}/${uid} placed=${placed && placed.path}/${placed && placed.m.empStatus} org2=${orgOk2} h1ids=${JSON.stringify(h1ids)} tbm=${tbmCr.status}/${invIds.length}`);
   }
 
+  // 2-8 v29 현장 페이퍼리스 3종 — PostgreSQL 모드에서 작성·자필 서명·심사·확인·work-summary·보고서 집계·백업
+  {
+    const loginAs = async (id, pw) => {
+      const r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pw, keep: false }) });
+      return (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie')]).filter(Boolean).map(x => x.split(';')[0]).join('; ');
+    };
+    const ca = await loginAs('kim.dh', 'Tss-admin-2026!');
+    const cs = await loginAs('ms.song', 'Tss-user-2026!');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const post = (url, cookie, body) => fetch(BASE + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body || {}) });
+    const patch = (url, cookie, body) => fetch(BASE + url, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body || {}) });
+    const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const pr = await post('/api/proposals', cs, { title: '[PG검증] 검색대 미끄럼 방지 매트', category: '시설·설비', zone: '검색대', problem: '미끄럼', plan: '매트 설치', effect: '전도 예방' });
+    const prJ = await pr.json().catch(() => ({}));
+    const pid = prJ.proposal && prJ.proposal.id;
+    const rev = await patch('/api/proposals/' + pid + '/review', ca, { status: 'adopted', grade: 'A', score: 90, review: '채택', rewardPlan: '포상' });
+    const revJ = await rev.json().catch(() => ({}));
+    const ins = await post('/api/patrol-inspections', cs, { zone: '검색대', content: '[PG검증] 의견청취 연계용 점검', sendMail: false });
+    const insJ = await ins.json().catch(() => ({}));
+    const inspId = insJ.inspection && insJ.inspection.id;
+    const rk = await post('/api/risk-opinions', cs, { zone: '검색대', hazard: '[PG검증] 벨트 커버 들뜸', level: 'high', opinion: '고정 조치 요청', patrolId: inspId, signatureData: png });
+    const rkJ = await rk.json().catch(() => ({}));
+    const rid = rkJ.opinion && rkJ.opinion.id;
+    const rkUp = await patch('/api/risk-opinions/' + rid, ca, { status: 'resolved', actionResult: '[PG검증] 커버 고정 완료' });
+    const rkUpJ = await rkUp.json().catch(() => ({}));
+    const kp = await post('/api/keeper-logs', cs, { logDate: todayKst, shift: '주간', zone: '검색대', items: { ppe: 'ok', equip: 'warn', floor: 'ok', fire: 'ok', exit: 'bad', thermal: 'ok' }, guidance: '[PG검증] 정비 요청', signatureData: png });
+    const kpJ = await kp.json().catch(() => ({}));
+    const kid = kpJ.log && kpJ.log.id;
+    const kpC = await patch('/api/keeper-logs/' + kid + '/confirm', ca, { comment: '[PG검증] 확인' });
+    const kpCJ = await kpC.json().catch(() => ({}));
+    const ws = await (await fetch(BASE + '/api/work-summary', { headers: { Cookie: cs } })).json().catch(() => ({}));
+    const rep = await (await fetch(BASE + '/api/reports/summary?start=' + todayKst + '&end=' + todayKst, { headers: { Cookie: cs } })).json().catch(() => ({}));
+    const csvRes = await fetch(BASE + '/api/proposals/export.csv', { headers: { Cookie: ca } });
+    const csvBuf = Buffer.from(await csvRes.arrayBuffer());
+    const csvBom = csvBuf[0] === 0xef && csvBuf[1] === 0xbb && csvBuf[2] === 0xbf;
+    const bkRes = await fetch(BASE + '/api/admin/backup.json', { headers: { Cookie: ca } });
+    const bk = await bkRes.json().catch(() => ({}));
+    const bc = (bk.meta && bk.meta.counts) || {};
+    const okAll = pr.status === 201 && pid && rev.status === 200 && revJ.proposal && revJ.proposal.grade === 'A' && revJ.proposal.score === 90
+      && rk.status === 201 && rid && rkJ.opinion.status === 'linked' && rkUp.status === 200 && rkUpJ.opinion.status === 'resolved' && rkUpJ.opinion.actionBy === '김도현'
+      && kp.status === 201 && kid && kpJ.log.issues === 2 && kpC.status === 200 && kpCJ.log.status === 'confirmed' && kpCJ.log.confirmedBy === '김도현'
+      && ws.ok && ws.proposals.total >= 1 && ws.risk.total >= 1 && ws.keeper.total >= 1 && ws.keeper.today >= 1 && typeof ws.tbm.pending === 'number'
+      && rep.proposals && rep.proposals.total >= 1 && rep.proposals.adopted >= 1 && rep.riskOpinions && rep.riskOpinions.resolved >= 1 && rep.keeperLogs && rep.keeperLogs.confirmed >= 1 && (rep.keeperLogs.byItem || []).length === 6
+      && csvRes.status === 200 && csvBom && bkRes.status === 200 && bc.safetyProposals >= 1 && bc.riskOpinions >= 1 && bc.keeperLogs >= 1 && (bk.riskOpinions || []).some(x => x.signatureData && x.signatureData.startsWith('data:image/png;base64,')) && !JSON.stringify(bk).includes('password_hash');
+    if (okAll) ok('2-8', `PG v29 현장 페이퍼리스 3종: 개선제안(id=${pid} A/90 심사) · 의견청취(id=${rid} 순회점검 #${inspId} 연계→조치완료) · 안전지킴이(id=${kid} 주의 1·불량 1→확인완료) · work-summary(제안 ${ws.proposals.total}·의견 ${ws.risk.total}·지킴이 ${ws.keeper.total}) · 보고서 집계·CSV BOM·백업(counts ${bc.safetyProposals}/${bc.riskOpinions}/${bc.keeperLogs})`);
+    else bad('2-8', `PG v29 이상: pr=${pr.status}/${pid} rev=${rev.status}/${revJ.proposal && revJ.proposal.grade}/${revJ.proposal && revJ.proposal.score} rk=${rk.status}/${rid}/${rkJ.opinion && rkJ.opinion.status} rkUp=${rkUp.status}/${rkUpJ.opinion && rkUpJ.opinion.status}/${rkUpJ.opinion && rkUpJ.opinion.actionBy} kp=${kp.status}/${kid}/${kpJ.log && kpJ.log.issues} kpC=${kpC.status}/${kpCJ.log && kpCJ.log.status} ws=${JSON.stringify(ws.proposals)} rep=${JSON.stringify(rep.proposals)}/${JSON.stringify(rep.riskOpinions)}/${rep.keeperLogs && rep.keeperLogs.total} csv=${csvRes.status}/${csvBom} bk=${JSON.stringify(bc)}`);
+  }
+
   console.log('\n=== 3. 첨부가 DB(bytea)에 저장되는지 ===');
   const cookieJar = path.join(work, 'pg.jar');
   const login = await fetch(BASE + '/api/login', {
@@ -432,8 +480,8 @@ function startServer(env, logFile) {
   let legacyServer = startServer(legacyEnv, logFile);
   if (!(await waitFor(BASE2 + '/api/health'))) { bad('6-0', '레거시 DB 서버 기동 실패'); }
   else {
-    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb, to_regclass('public.tbm_sessions') as ts, to_regclass('public.tbm_invites') as ti, to_regclass('public.tbm_guest_signatures') as tg");
-    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb && t.rows[0].ts && t.rows[0].ti && t.rows[0].tg) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks · tbm_sessions · tbm_invites · tbm_guest_signatures 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
+    const t = await dbLegacy.query("select to_regclass('public.live_comments') as lc, to_regclass('public.patrol_inspections') as pi, to_regclass('public.issues') as iss, to_regclass('public.app_settings') as st, to_regclass('public.notice_reads') as nr, to_regclass('public.handovers') as ho, to_regclass('public.feedbacks') as fb, to_regclass('public.tbm_sessions') as ts, to_regclass('public.tbm_invites') as ti, to_regclass('public.tbm_guest_signatures') as tg, to_regclass('public.safety_proposals') as sp, to_regclass('public.risk_opinions') as ro, to_regclass('public.keeper_logs') as kl");
+    if (t.rows[0].lc && t.rows[0].pi && t.rows[0].iss && t.rows[0].st && t.rows[0].nr && t.rows[0].ho && t.rows[0].fb && t.rows[0].ts && t.rows[0].ti && t.rows[0].tg && t.rows[0].sp && t.rows[0].ro && t.rows[0].kl) ok('6-1', '서버 재시작 시 live_comments · patrol_inspections · issues · app_settings · notice_reads · handovers · feedbacks · tbm_sessions · tbm_invites · tbm_guest_signatures · safety_proposals · risk_opinions · keeper_logs 테이블 자동 생성(CREATE TABLE IF NOT EXISTS)');
     else bad('6-1', '테이블 자동 생성 실패: ' + JSON.stringify(t.rows[0]));
     const tbmCols = await dbLegacy.query("select column_name from information_schema.columns where table_name = 'tbm_sessions' and column_name in ('share_code','allow_guest_sign')");
     const tbmLegacyRow = await dbLegacy.query("select share_code, allow_guest_sign from tbm_sessions where title = '[PG검증] 레거시 TBM'");
