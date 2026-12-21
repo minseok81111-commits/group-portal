@@ -1243,7 +1243,7 @@ function pageHome() {
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" data-mobile="${s.mobile || s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
-      <div class="home-hero-scrim"></div>
+      <div class="home-hero-scrim" aria-hidden="true"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
@@ -1265,7 +1265,9 @@ function stopHeroSlides() {
 }
 /* v31 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 와도 잘리지 않고 전체가 보이게.
    전면은 object-fit: contain, 배경은 같은 사진의 cover + blur. 높이는 사진 원본 비율에서 계산해
-   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다. */
+   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다.
+   v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
+   text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
 function syncHeroBgSrc() {
   if (!$(".home-hero.bleed")) return;
   $$(".home-hero .home-hero-bg").forEach((bg, i) => {

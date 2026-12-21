@@ -2292,7 +2292,7 @@ html, body { max-width: 100%; }
   position: relative; overflow: hidden; display: flex; align-items: flex-end;
   margin: 0 calc(var(--page-pad) * -1); width: calc(100% + var(--page-pad) * 2); max-width: none;
   aspect-ratio: auto; height: var(--hero-h, 340px); min-height: 0; max-height: none;
-  border: 0; border-radius: 0; box-shadow: none; background: #0b1220;
+  border: 0; border-radius: 0; box-shadow: none; background: var(--surface-2);
   isolation: isolate;
 }
 /* 홈에서는 히어로가 남는 공간을 모두 채운다. */
@@ -2302,7 +2302,9 @@ html, body { max-width: 100%; }
 .home-hero.bleed .home-hero-bg {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: 50% 42%;
-  filter: blur(24px) brightness(.66) saturate(1.08);
+  /* v32: 사진을 어둡게 누르지 않는다 — 원래 밝기에 가까운 brightness(.96) 로 부드럽게 블러만 처리 */
+  filter: blur(26px) brightness(.96) saturate(1.04);
+  box-shadow: none;
   /* 스크롤 성능: GPU 레이어로 올리고(translate3d·will-change) 합성 영역을 고정(contain: strict).
      비활성 슬라이드는 visibility: hidden 으로 블러 레이어 합성 비용을 아낀다(평소 활성 1장만). */
   transform: translate3d(0, 0, 0) scale(1.16);
@@ -2318,6 +2320,7 @@ html, body { max-width: 100%; }
   position: absolute; inset: 0;
   width: 100%; height: 100%; aspect-ratio: auto;
   transform: none;
+  box-shadow: none;
   object-fit: contain; object-position: 50% 50%;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent var(--fg-l, 0%), #000 calc(var(--fg-l, 0%) + var(--fg-f, 0%)), #000 calc(var(--fg-r, 100%) - var(--fg-f, 0%)), transparent var(--fg-r, 100%), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0%, transparent var(--fg-l, 0%), #000 calc(var(--fg-l, 0%) + var(--fg-f, 0%)), #000 calc(var(--fg-r, 100%) - var(--fg-f, 0%)), transparent var(--fg-r, 100%), transparent 100%);
@@ -2325,22 +2328,23 @@ html, body { max-width: 100%; }
 }
 .home-hero.bleed .home-hero-img.hero-slide.is-active { opacity: 1; visibility: visible; z-index: 2; }
 .home-hero.bleed .home-hero-img.hero-slide.is-prev { opacity: 1; visibility: visible; z-index: 1; }
-/* 그라데이션/페이드: 두 겹 위에 올려 경계를 잇고 인사 문구를 항상 또렷하게 만든다. */
+/* v32: 사진 위 어두운 그림자·비녜트·전면 어두운 막 제거.
+   사진 전체는 원래 밝기·색감 그대로 두고, 인사 문구가 놓이는 맨 아래 구간(약 25%)에만
+   아주 얇고 자연스러운 하단 페이드를 두어 글자 가독성만 받쳐 준다(위쪽 약 73% 는 완전히 투명). */
 .home-hero.bleed .home-hero-scrim {
   position: absolute; inset: 0; z-index: 3; pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(5,10,20,.14) 0%, rgba(5,10,20,.04) 30%, rgba(5,10,20,.46) 64%, rgba(5,10,20,.9) 100%),
-    linear-gradient(90deg, rgba(5,10,20,.42) 0%, rgba(5,10,20,0) 10%, rgba(5,10,20,0) 90%, rgba(5,10,20,.42) 100%);
+  background: linear-gradient(180deg, rgba(5,10,20,0) 0%, rgba(5,10,20,0) 73%, rgba(5,10,20,.48) 80%, rgba(5,10,20,.64) 90%, rgba(5,10,20,.72) 100%);
 }
 .home-hero.bleed .home-hero-txt { padding: 22px calc(var(--page-pad) + 4px) 22px; max-width: 100%; z-index: 4; }
 .home-hero.bleed .hh-kicker { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; }
 .home-hero.bleed .hh-kicker .ic { flex: none; }
-.home-hero.bleed .home-hero-txt h2 { text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+.home-hero.bleed .home-hero-txt h2 { text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.home-hero.bleed .hh-kicker { text-shadow: 0 1px 2px rgba(0,0,0,.5); }
 @media (prefers-reduced-motion: reduce) {
   .home-hero.bleed .home-hero-img.hero-slide, .home-hero.bleed .home-hero-bg { transition: none; }
   .home-hero.bleed .home-hero-bg { will-change: auto; }
 }
-.home-hero.bleed .hh-kicker { color: #CBE4FF; }
+.home-hero.bleed .hh-kicker { color: #FFFFFF; }
 .home-hero.bleed h2 { margin-top: 8px; font-size: clamp(22px, 6.4vw, 27px); line-height: 1.2; letter-spacing: var(--ls-tight); }
 .home-body { display: flex; flex-direction: column; gap: var(--sp-5); padding-top: var(--sp-5); padding-bottom: var(--sp-4); }
 
@@ -4153,8 +4157,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .home-hero.bleed .hh-kicker { font-size: 10px; }
   .home-hero.bleed h2 { margin-top: 5px; font-size: clamp(20px, 5.6vw, 24px); }
   .home-hero.bleed .home-hero-scrim { background:
-    linear-gradient(180deg, rgba(4,9,18,.12) 0%, rgba(4,9,18,.04) 30%, rgba(4,9,18,.5) 62%, rgba(4,9,18,.94) 100%),
-    linear-gradient(90deg, rgba(4,9,18,.36) 0%, rgba(4,9,18,0) 11%, rgba(4,9,18,0) 89%, rgba(4,9,18,.36) 100%); }
+    linear-gradient(180deg, rgba(4,9,18,0) 0%, rgba(4,9,18,0) 75%, rgba(4,9,18,.30) 81%, rgba(4,9,18,.50) 90%, rgba(4,9,18,.64) 100%); }
 }
 @media (min-width: 700px) {
   .view.is-home .home-hero.bleed {
@@ -7984,7 +7987,7 @@ function pageHome() {
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" data-mobile="${s.mobile || s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
-      <div class="home-hero-scrim"></div>
+      <div class="home-hero-scrim" aria-hidden="true"></div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
@@ -8006,7 +8009,9 @@ function stopHeroSlides() {
 }
 /* v31 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 와도 잘리지 않고 전체가 보이게.
    전면은 object-fit: contain, 배경은 같은 사진의 cover + blur. 높이는 사진 원본 비율에서 계산해
-   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다. */
+   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다.
+   v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
+   text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
 function syncHeroBgSrc() {
   if (!$(".home-hero.bleed")) return;
   $$(".home-hero .home-hero-bg").forEach((bg, i) => {
