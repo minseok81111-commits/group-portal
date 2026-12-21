@@ -1071,12 +1071,8 @@ function menuGroups() {
       { to: "#/handover", t: "구역별 교대 인수인계" },
       { to: "#/board", t: "공지 · 인수인계" }
     ] },
-    { k: "duty", title: "근무 · 출입 관리", items: [
-      { to: "#/shift/table", t: "주간 근무표", soon: true },
-      { to: "#/shift", t: "근무 현황", soon: true },
-      { to: "#/gates", t: "게이트 상태", soon: true },
-      { to: "#/access", t: "출입 · 보안", soon: true }
-    ] },
+    // v31: 사용하지 않는 준비중 메뉴 그룹 `근무 · 출입 관리`(주간 근무표 #/shift/table · 근무 현황 #/shift · 게이트 상태 #/gates · 출입 · 보안 #/access)는
+    // 전체메뉴에서 제거(숨김) — v30 순회/이슈와 같이 화면·라우트·코드는 그대로 두고 URL 직접 접근만 가능하다.
     { k: "safety", title: "안전 · 교육 자료", items: [
       { to: "#/safety", t: "안전자료실" },
       { to: "#/reports", t: "보고서 · 통계" }
@@ -1244,7 +1240,7 @@ function pageHome() {
   //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
+      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" data-mobile="${s.mobile || s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
       <div class="home-hero-scrim"></div>
@@ -1264,14 +1260,84 @@ function pageHome() {
 function stopHeroSlides() {
   if (state.heroTimer != null) { clearInterval(state.heroTimer); state.heroTimer = null; }
   if (state.heroFadeTimer != null) { clearTimeout(state.heroFadeTimer); state.heroFadeTimer = null; }
+  const hero = $(".home-hero.bleed");
+  if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
+}
+/* v31 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 와도 잘리지 않고 전체가 보이게.
+   전면은 object-fit: contain, 배경은 같은 사진의 cover + blur. 높이는 사진 원본 비율에서 계산해
+   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다. */
+function syncHeroBgSrc() {
+  if (!$(".home-hero.bleed")) return;
+  $$(".home-hero .home-hero-bg").forEach((bg, i) => {
+    const s = HOME_HERO_SLIDES[i];
+    if (!s) return;
+    const want = heroSrcFor(s, isMobileHero());
+    if (want && bg.getAttribute("data-fit-src") !== want) {
+      bg.setAttribute("data-fit-src", want);
+      bg.src = want;
+    }
+  });
+}
+function heroFit(img, animate) {
+  const hero = $(".home-hero.bleed");
+  if (!hero || !img || !img.naturalWidth || !img.naturalHeight) return;
+  const w = hero.clientWidth;
+  if (!w) return;
+  const mobile = isMobileHero();
+  const vh = window.innerHeight || document.documentElement.clientHeight || 844;
+  const cap = mobile ? vh * 0.44 : 400;
+  const floor = mobile ? 220 : 260;
+  const ar = img.naturalWidth / img.naturalHeight;
+  const h = Math.round(Math.max(floor, Math.min(cap, w / ar)) * 10) / 10;
+  // contain 으로 실제 그려지는 사진의 좌우 경계와 가장자리 페이드 폭(%)을 계산해 마스크에 넘긴다.
+  const cw = Math.min(w, h * ar);
+  const left = (w - cw) / 2;
+  const feather = Math.min(24, cw * 0.08);
+  hero.style.setProperty("--fg-l", (left / w * 100).toFixed(2) + "%");
+  hero.style.setProperty("--fg-r", ((left + cw) / w * 100).toFixed(2) + "%");
+  hero.style.setProperty("--fg-f", (feather / w * 100).toFixed(2) + "%");
+  const prev = hero._heroH;
+  const changed = prev == null || Math.abs(prev - h) > 1;
+  if (!changed) return;
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
+  hero.style.transition = (animate && prev != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
+  hero._heroH = h;
+  hero.style.setProperty("--hero-h", h + "px");
+  if (hero._heroFitTimer != null) clearTimeout(hero._heroFitTimer);
+  hero._heroFitTimer = setTimeout(() => { hero.style.transition = ""; hero._heroFitTimer = null; }, 520);
+}
+function heroFitActive(animate) {
+  const hero = $(".home-hero.bleed");
+  if (!hero) return;
+  const a = hero.querySelector(".hero-slide.is-active");
+  if (a) heroFit(a, animate);
+}
+function bindHeroFit(slides) {
+  slides.forEach(s => {
+    if (s._fitBound) return;
+    s._fitBound = true;
+    s.addEventListener("load", () => { if (s.classList.contains("is-active")) heroFit(s, true); });
+  });
+}
+function heroOnResize() {
+  if (!$(".home-hero.bleed")) return;
+  clearTimeout(heroOnResize._t);
+  heroOnResize._t = setTimeout(() => {
+    if (!$(".home-hero.bleed")) return;
+    syncHeroBgSrc();
+    heroFitActive(false);
+  }, 120);
 }
 function startHeroSlides() {
   stopHeroSlides();
   const slides = $$(".home-hero .hero-slide");
-  // 같은 사진의 블러 배경 레이어(모바일 세로 화면에서 레터박스 없이 화면을 채운다)도 함께 전환한다.
+  // 같은 사진의 블러 배경 레이어(박스 전체를 채우는 배경)도 함께 전환한다.
   const bgs = $$(".home-hero .home-hero-bg");
   const hasBgs = bgs.length === slides.length;
   if (slides.length < 2) return;
+  syncHeroBgSrc();
+  bindHeroFit(slides);
   let idx = slides.findIndex(s => s.classList.contains("is-active"));
   if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
   let prevStart = -1;
@@ -1284,6 +1350,7 @@ function startHeroSlides() {
   }
   try { sessionStorage.setItem("gp.heroStart", String(idx)); } catch (e) {}
   if (hasBgs) bgs.forEach((b, i) => b.classList.toggle("is-active", i === idx));
+  heroFitActive(false);
   const fadeMs = (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) ? 0 : 900;
   state.heroTimer = setInterval(() => {
     const prevIdx = idx;
@@ -1298,6 +1365,7 @@ function startHeroSlides() {
       bgs[prevIdx].classList.add("is-prev");
       bgs[idx].classList.add("is-active");
     }
+    heroFit(next, true);
     if (state.heroFadeTimer != null) clearTimeout(state.heroFadeTimer);
     state.heroFadeTimer = setTimeout(() => {
       slides.forEach((s, i) => { if (i !== idx) s.classList.remove("is-prev"); });
@@ -5545,7 +5613,7 @@ window.addEventListener("hashchange", () => { closeNotif(); closePanel(); render
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", () => { measureNav(); });
+  window.addEventListener("resize", () => { measureNav(); heroOnResize(); });
 })();
 boot();
 </script>
