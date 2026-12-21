@@ -130,7 +130,6 @@ const state = {
   openGroup: null,
   openAcc: null,
   accRoute: null,
-  prevHash: null,
   heroTimer: null,
   heroFadeTimer: null,
   timers: []
@@ -627,9 +626,6 @@ function render() {
   try { document.title = titleFor(segs); } catch (e) {}
   // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
   if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
-  // 상단바 ≡/✕ 버튼이 돌아갈 직전 화면(전체메뉴가 아닌 마지막 화면)을 기억한다.
-  if (first !== "menu") state.prevHash = location.hash || "#/";
-
   if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
   stopLoginChrome();
   // 첫 로그인(개인정보 미동의) 계정은 다른 화면으로 가기 전에 동의 카드만 보여 준다.
@@ -640,7 +636,6 @@ function render() {
   paintUser();
   updatePwBanner();
   renderNav();
-  paintMenuBtn(first === "menu");
   const view = $("#view");
   view.classList.toggle("is-home", !first);
 
@@ -718,22 +713,32 @@ function subCats(kind) {
   return Object.keys(map).map(k => ({ cat: k, n: map[k] }));
 }
 
+/* 하단 탭바 구성 — 이 배열 한 곳에서 관리한다.
+   v30: 순회사진 · 이슈 내비 제거 → 홈 · 실시간톡 · 전체메뉴 3개.
+   (2개로 줄일 때는 이 배열에서 항목 한 줄만 빼면 CSS 열 수·탭바 폭도 --tab-n 으로 자동으로 따라간다.) */
+const NAV_TABS = [
+  { key: "home", to: "#/", icon: "home", label: "홈" },
+  { key: "live", to: "#/live", icon: "chat", label: "실시간톡", badge: "live", tone: "ok" },
+  { key: "menu", to: "#/menu", icon: "list", label: "전체메뉴" }
+];
+
 function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
-  const openIssues = ISSUES.filter(i => i.status === "open").length;
   const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper"].includes(cur);
-  const items = [
-    { key: "home", to: "#/", icon: "home", label: "홈", active: !cur },
-    { key: "live", to: "#/live", icon: "chat", label: "실시간톡", active: cur === "live", badge: LIVE.items.length, badgeId: "tabLiveBadge", tone: "ok" },
-    { key: "patrol", to: "#/patrol", icon: "camera", label: "순회사진", active: cur === "patrol", badge: INSPECTIONS.length, badgeId: "tabPatrolBadge", tone: "info" },
-    { key: "issues", to: "#/issues", icon: "alert", label: "이슈", active: cur === "issues", badge: openIssues, badgeId: "tabIssueBadge", tone: openIssues ? "bad" : "ok" },
-    { key: "menu", to: "#/menu", icon: "list", label: "전체메뉴", active: menuActive }
-  ];
+  const items = NAV_TABS.map(t => {
+    const active = t.key === "home" ? !cur : t.key === "live" ? cur === "live" : menuActive;
+    if (t.badge === "live") return { ...t, active, badge: LIVE.items.length, badgeId: "tabLiveBadge" };
+    return { ...t, active };
+  });
   const html = items.map(it => `<a class="tab-item ${it.active ? "active" : ""}" href="${it.to}" data-act="go" data-to="${it.to}">
       <span class="tab-ic">${icon(it.icon, "sm")}${it.badgeId ? `<span class="tab-badge ${it.tone || ""}" id="${it.badgeId}" ${it.badge ? "" : "hidden"}>${Number(it.badge) || 0}</span>` : ""}</span>
       <span class="tab-lb">${esc(it.label)}</span></a>`).join("");
-  const nav = $("#nav"); if (nav) nav.innerHTML = html;
+  const nav = $("#nav");
+  if (nav) {
+    nav.innerHTML = html;
+    if (nav.style && typeof nav.style.setProperty === "function") nav.style.setProperty("--tab-n", String(items.length));
+  }
   measureNav();
 }
 
@@ -746,22 +751,6 @@ function measureNav() {
   const r = nav.getBoundingClientRect();
   const h = Math.round((window.innerHeight || 0) - r.top);
   if (h > 0 && h < 400) de.style.setProperty("--nav-h", h + "px");
-}
-
-/* 상단바 맨 왼쪽 버튼: 일반 화면은 ≡(전체메뉴 열기), 전체메뉴에서는 ✕(닫기). */
-function paintMenuBtn(open) {
-  const b = $("#menuBtn"); if (!b) return;
-  b.innerHTML = open ? icon("x") : icon("menu");
-  b.setAttribute("aria-label", open ? "메뉴 닫기" : "전체메뉴 열기");
-  b.setAttribute("aria-expanded", open ? "true" : "false");
-  b.setAttribute("title", open ? "메뉴 닫기" : "전체메뉴");
-}
-function menuToggleTarget() {
-  if ((parseHash().segs[0] || "") === "menu") {
-    const prev = state.prevHash;
-    return prev && prev !== "#/menu" ? prev : "#/";
-  }
-  return "#/menu";
 }
 
 /* ---------- 브레드크럼 ---------- */

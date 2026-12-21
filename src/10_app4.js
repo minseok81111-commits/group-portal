@@ -107,7 +107,6 @@ function showSheet(to) {
 /* ---------- 드롭다운 ---------- */
 function closeNotif() { const d = $("#notifDrop"); if (d) d.hidden = true; }
 function closePanel() { const p = $("#searchPanel"); if (p) p.hidden = true; }
-function closeNav() { const sb = $("#sidebar"); if (sb) sb.classList.remove("open"); const sc = $("#scrim"); if (sc) sc.classList.remove("on"); }
 
 /* ---------- 클릭 위임 ---------- */
 document.addEventListener("click", function (e) {
@@ -150,8 +149,6 @@ document.addEventListener("click", function (e) {
     }
 
     case "back": e.preventDefault(); back(); break;
-
-    case "menuToggle": e.preventDefault(); go(menuToggleTarget()); break;
 
     case "theme": toggleTheme(); break;
 
@@ -311,18 +308,6 @@ document.addEventListener("click", function (e) {
       }
       break;
     }
-
-    case "openNav": {
-      if (typeof window !== "undefined" && window.innerWidth > 920) {
-        const appEl = $("#app"); if (appEl) appEl.classList.toggle("nav-collapsed");
-      } else {
-        $("#sidebar").classList.add("open");
-        $("#scrim").classList.add("on");
-      }
-      break;
-    }
-
-    case "closeNav": closeNav(); break;
 
     case "liveDel": {
       const id = Number(el.dataset.id);
@@ -591,7 +576,7 @@ document.addEventListener("click", function (e) {
       resetLiveComments();
       ISSUES = []; INSPECTIONS = [];
       api("/api/logout", { method: "POST" }).catch(() => {}).finally(() => {
-        closeNav(); closeNotif();
+        closeNotif();
         if (location.hash === "#/login") render(); else location.hash = "#/login";
         toast("로그아웃했습니다", "out");
       });
@@ -666,7 +651,7 @@ document.addEventListener("keydown", function (e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); const q = $("#qInput"); if (q) { q.focus(); q.select(); }
   }
-  if (e.key === "Escape") { closePanel(); closeNotif(); closeNav(); closeInstallGuide(); closeNoticeReads(); closeTbmQrModal(); }
+  if (e.key === "Escape") { closePanel(); closeNotif(); closeInstallGuide(); closeNoticeReads(); closeTbmQrModal(); }
 });
 
 /* ---------- 검색 입력 ---------- */
@@ -1082,8 +1067,7 @@ function menuGroups() {
     ] },
     { k: "field", title: "현장 소통 · 점검", items: [
       { to: "#/live", t: "실시간 현장 톡" },
-      { to: "#/patrol", t: "순회점검 · 사진" },
-      { to: "#/issues", t: "이슈 · 조치" },
+      // v30: 순회점검(#/patrol) · 이슈(#/issues)는 내비게이션에서 숨김 — 화면·API·데이터는 그대로 두고 URL 직접 접근만 가능하다.
       { to: "#/handover", t: "구역별 교대 인수인계" },
       { to: "#/board", t: "공지 · 인수인계" }
     ] },
@@ -1256,7 +1240,8 @@ function pageHome() {
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
-  // 홈은 메인 사진(4.5초마다 자동 순환) + 회사·사업팀 인사 + 바로 아래 4대 실무 바로가기 카드만 둔다.
+  // 홈: 메인 사진(4.5초마다 자동 순환, 비중 축소) + 회사·사업팀 인사
+  //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
@@ -1271,6 +1256,7 @@ function pageHome() {
     <div class="home-shortcuts" id="homeShortcuts" aria-label="현장 페이퍼리스 4대 실무">
       <div class="hsc-grid">${homeShortcutCardsHtml()}</div>
     </div>
+    <div class="home-live" id="homeLive">${liveCardHtml({ compact: true })}</div>
   </div>`;
 }
 /* 홈 메인 사진 자동 슬라이드: 4.5초마다 다음 사진으로 0.9초 크로스페이드.
@@ -4957,7 +4943,7 @@ function riskDetailBodyHtml() {
     <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("alert", "sm")}유해·위험요인</div><div class="fp-sec-b">${esc(o.hazard || "")}</div></div></div>
     <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("chat", "sm")}근로자 의견</div><div class="fp-sec-b">${esc(o.opinion || "-")}</div></div></div>
     ${o.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(o.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(o.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
-    ${o.patrolId ? `<a class="rv-patrol-link" href="#/patrol">${icon("walk", "sm")}<span>순회점검 #${o.patrolId}${patrol ? " · " + esc(patrol.zone) + " · " + esc(patrol.content) : ""}</span>${icon("chev", "sm")}</a>` : ""}
+    ${o.patrolId ? `<span class="rv-patrol-link">${icon("walk", "sm")}<span>순회점검 #${o.patrolId}${patrol ? " · " + esc(patrol.zone) + " · " + esc(patrol.content) : ""}</span></span>` : ""}
     <div class="card pad">
       <div class="fp-review">
         <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}조치 결과 · 답변</div><div class="fp-sec-b">${esc(o.actionResult || "아직 조치 결과가 등록되지 않았습니다.")}</div></div>
@@ -5542,7 +5528,7 @@ async function boot() {
     showLogin();
   }
 }
-window.addEventListener("hashchange", () => { closeNotif(); closePanel(); closeNav(); render(); });
+window.addEventListener("hashchange", () => { closeNotif(); closePanel(); render(); });
 /* 스크롤 시 상단바를 얇게 (sticky 높이 최소화) */
 (function () {
   let ticking = false;
