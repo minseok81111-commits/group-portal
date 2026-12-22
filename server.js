@@ -24,6 +24,7 @@ const r2 = require('./r2');
 const { parseImportFile } = require('./user-import');
 const org = require('./org');
 const qr = require('./qr');
+const office = require('./office');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 const { SAFETY_CATEGORIES, SAFETY_SEED_KEY, SAFETY_KOSHA_KEY, LEGACY_CAT_FALLBACK, LEGACY_POST_CAT, SAFETY_DEFAULTS, SAFETY_KOSHA_DEFAULTS } = require('./safety-seed');
 
@@ -474,7 +475,20 @@ function tbmView(s) {
     createdBy: s.createdBy, createdByName: s.createdByName,
     status: s.status, statusLabel: TBM_STATUS_LABEL[s.status] || s.status, closed: s.status === 'closed',
     createdAt: s.createdAt, createdLabel: kstShort(s.createdAt),
-    shareCode: s.shareCode || '', allowGuestSign: s.allowGuestSign !== false
+    shareCode: s.shareCode || '', allowGuestSign: s.allowGuestSign !== false,
+    // v34 — 공식 양식 별첨3-8 TBM 회의록 · 별첨3-7 활동 현황
+    activityStart: s.activityStart || '', activityEnd: s.activityEnd || '',
+    targetPost: s.targetPost || '', cycle: s.cycle || '',
+    bizTeam: s.bizTeam || '', bizGroup: s.bizGroup || '', bizDept: s.bizDept || '',
+    hostOrg: s.hostOrg || '', hostPosition: s.hostPosition || '', hostName: s.hostName || '',
+    focusHazard: s.focusHazard || '', focusMeasure: s.focusMeasure || '',
+    preCheckNote: s.preCheckNote || '', postResultNote: s.postResultNote || '',
+    absenteeNote: s.absenteeNote || '', dailyChecks: parseDailyChecksJson(s.dailyChecksJson),
+    photo1AttachmentId: s.photo1AttachmentId == null ? null : Number(s.photo1AttachmentId),
+    photo2AttachmentId: s.photo2AttachmentId == null ? null : Number(s.photo2AttachmentId),
+    photo1Url: s.photo1AttachmentId ? `/api/attachments/${s.photo1AttachmentId}/view` : null,
+    photo2Url: s.photo2AttachmentId ? `/api/attachments/${s.photo2AttachmentId}/view` : null,
+    hasRecord: tbmHasRecord(s)
   };
 }
 function tbmGuestView(r) {
@@ -524,7 +538,9 @@ function tbmSummaryView(r, opts = {}) {
     id: Number(r.id), title: r.title, tbmDate: r.tbmDate, zone: r.zone,
     status: r.status, statusLabel: TBM_STATUS_LABEL[r.status] || r.status, closed: r.status === 'closed',
     createdByName: r.createdByName, createdAt: r.createdAt, createdLabel: kstShort(r.createdAt),
-    shareCode: r.shareCode || '', allowGuestSign: r.allowGuestSign !== false, guestCount
+    shareCode: r.shareCode || '', allowGuestSign: r.allowGuestSign !== false, guestCount,
+    activityStart: r.activityStart || '', activityEnd: r.activityEnd || '', targetPost: r.targetPost || '',
+    hasRecord: tbmHasRecord(r)
   };
   const my = {
     myInvited: !!r.myInvited, mySigned: !!r.mySigned,
@@ -658,6 +674,9 @@ function keeperView(r, user) {
     if (counts[v] != null) counts[v]++;
     if (v === 'warn' || v === 'bad') issues++;
   }
+  const photoUrlOf = id => (id ? `/api/attachments/${id}/view` : null);
+  const measures = parseJsonArray(r.measuresJson);
+  const proposal = parseJsonObject(r.proposalJson);
   return {
     ...r,
     statusLabel: KEEPER_STATUS_LABEL[r.status] || r.status,
@@ -667,7 +686,12 @@ function keeperView(r, user) {
     photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
     createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
     confirmedLabel: r.confirmedAt ? kstShort(r.confirmedAt) : null,
-    mine
+    mine,
+    sabun: r.sabun || r.authorSabun || '', position: r.position || r.authorPosition || '',
+    photoBefore1Url: photoUrlOf(r.photoBefore1), photoBefore2Url: photoUrlOf(r.photoBefore2),
+    photoAfter1Url: photoUrlOf(r.photoAfter1), photoAfter2Url: photoUrlOf(r.photoAfter2),
+    photoNear1Url: photoUrlOf(r.photoNear1), photoNear2Url: photoUrlOf(r.photoNear2),
+    measures, proposal, proposalLinked: !!r.proposalLinked
   };
 }
 function parsePhotoId(raw) {
@@ -2228,6 +2252,53 @@ app.post('/api/proposals', requireAuth, async (req, res) => {
   await audit(req, 'proposal.create', id, { title, category, zone, photo: photo.id });
   res.status(201).json({ ok: true, proposal: proposalView(await db.getProposal(id), req.user) });
 });
+
+/* ============================================================
+   v34 산안위 개선제안 문서 출력 (관리자) — 관리양식 엑셀 · 위원회/최종 심사표 워드 · 일괄 인쇄 데이터
+   ============================================================ */
+app.get('/api/proposals/export.xlsx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.dept = req.query.dept ? String(req.query.dept).trim() : '';
+  q.ids = parseIdsQuery(req);
+  const recs = await buildProposalExportRecords(req, q);
+  const buf = await proposalAdminWorkbook(recs, q);
+  await audit(req, 'proposal.export_xlsx', null, { count: recs.length, from: q.from, to: q.to, dept: q.dept });
+  sendDocFile(res, buf, `hs2-proposals-admin-${todayKstLabel().replace(/-/g, '')}.xlsx`, XLSX_MIME);
+});
+app.get('/api/proposals/export.docx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.dept = req.query.dept ? String(req.query.dept).trim() : '';
+  q.ids = parseIdsQuery(req);
+  const recs = await buildProposalExportRecords(req, q);
+  const buf = await office.proposalBulkDocx(recs);
+  await audit(req, 'proposal.export_docx', null, { count: recs.length, from: q.from, to: q.to, bulk: true });
+  sendDocFile(res, buf, `hs2-proposal-sheets-${todayKstLabel().replace(/-/g, '')}.docx`, DOCX_MIME);
+});
+app.get('/api/proposals/export-data', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.dept = req.query.dept ? String(req.query.dept).trim() : '';
+  q.ids = parseIdsQuery(req);
+  const items = await buildProposalExportRecords(req, q);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, from: q.from, to: q.to, count: items.length, items,
+    criteria: PROPOSAL_CRITERIA, totalMax: PROPOSAL_TOTAL_MAX, gradeBands: PROPOSAL_GRADE_BANDS, scopes: PROPOSAL_SCOPES, reviewRule: PROPOSAL_REVIEW_RULE });
+});
+app.get('/api/proposals/:id/export.docx', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const p = await db.getProposal(id);
+  if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const rvs = (await db.listProposalReviews(id)).map(rv => reviewView(rv));
+  const agg = proposalAggregate(rvs);
+  const rec = { ...proposalView(p, req.user, agg), reviews: rvs, aggregate: agg };
+  const buf = await office.proposalDocx(rec);
+  await audit(req, 'proposal.export_docx', id, { title: p.title, bulk: false });
+  sendDocFile(res, buf, `hs2-proposal-${id}-sheets.docx`, DOCX_MIME);
+});
+
 app.get('/api/proposals/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
@@ -2544,6 +2615,48 @@ app.post('/api/risk-opinions', requireAuth, async (req, res) => {
     ...(chk.summary ? { checklist: `양호 ${chk.summary.ok} · 불량 ${chk.summary.bad}` } : {}) });
   res.status(201).json({ ok: true, opinion: riskView(await db.getRiskOpinion(id), req.user) });
 });
+
+/* ============================================================
+   v34 위험요인 조사(사업장 순회점검) 문서 출력 (관리자) — 엑셀(요약+건별 21문항 시트) · 워드 · 인쇄 데이터
+   ============================================================ */
+app.get('/api/risk-opinions/export.xlsx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const recs = await buildRiskExportRecords(req, q);
+  const buf = await riskAdminWorkbook(recs, q);
+  await audit(req, 'risk.export_xlsx', null, { count: recs.length, from: q.from, to: q.to, zone: q.zone });
+  sendDocFile(res, buf, `hs2-risk-checklist-admin-${todayKstLabel().replace(/-/g, '')}.xlsx`, XLSX_MIME);
+});
+app.get('/api/risk-opinions/export.docx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const recs = await buildRiskExportRecords(req, q);
+  const buf = await office.riskBulkDocx(recs);
+  await audit(req, 'risk.export_docx', null, { count: recs.length, from: q.from, to: q.to, bulk: true });
+  sendDocFile(res, buf, `hs2-risk-checklist-${todayKstLabel().replace(/-/g, '')}.docx`, DOCX_MIME);
+});
+app.get('/api/risk-opinions/export-data', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const items = await buildRiskExportRecords(req, q);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, from: q.from, to: q.to, count: items.length, items, checklist: RISK_CHECKLIST, severityLabel: RISK_SEVERITY_LABEL });
+});
+app.get('/api/risk-opinions/:id/export.docx', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '의견 번호가 올바르지 않습니다.', 'VALIDATION');
+  const o = await db.getRiskOpinion(id);
+  if (!o) return err(res, 404, '의견청취 기록을 찾을 수 없습니다.', 'NOT_FOUND');
+  const full = (await db.listRiskOpinionsForExport(50000)).find(x => Number(x.id) === id);
+  const rec = { ...riskView(full || o, req.user), patrolZone: full ? full.patrolZone : '', patrolContent: full ? full.patrolContent : '' };
+  const buf = await office.riskDocx(rec);
+  await audit(req, 'risk.export_docx', id, { bulk: false });
+  sendDocFile(res, buf, `hs2-risk-checklist-${id}.docx`, DOCX_MIME);
+});
+
 app.get('/api/risk-opinions/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return err(res, 400, '의견 번호가 올바르지 않습니다.', 'VALIDATION');
@@ -2606,6 +2719,12 @@ app.get('/api/keeper-logs', requireAuth, async (req, res) => {
     status: status && status !== 'all' ? status : undefined, date: date || undefined,
     from: from || undefined, to: to || undefined, q: q || undefined, limit: 300
   });
+  const authorCache = new Map();
+  for (const r of rows) {
+    if (!authorCache.has(r.userId)) authorCache.set(r.userId, await db.findUserById(r.userId));
+    const u = authorCache.get(r.userId);
+    if (u) { r.sabun = u.sabun || ''; r.position = u.position || ''; }
+  }
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     ok: true, statuses: KEEPER_STATUS.map(k => ({ key: k, label: KEEPER_STATUS_LABEL[k] })),
@@ -2644,7 +2763,7 @@ app.post('/api/keeper-logs', requireAuth, async (req, res) => {
   if (!KEEPER_SHIFTS.includes(shift)) return err(res, 400, '근무조를 선택해 주세요(주간·야간·교대).', 'BAD_SHIFT');
   const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, 60);
   if (!zone) return err(res, 400, '구역을 선택해 주세요.', 'EMPTY_ZONE');
-  const rawItems = body.items;
+  const rawItems = body.items === undefined || body.items === null ? { ppe: 'ok', equip: 'ok', floor: 'ok', fire: 'ok', exit: 'ok', thermal: 'ok' } : body.items;
   if (!rawItems || typeof rawItems !== 'object' || Array.isArray(rawItems)) return err(res, 400, '6대 점검항목을 모두 선택해 주세요.', 'EMPTY_ITEMS');
   const items = {};
   for (const k of KEEPER_ITEMS) {
@@ -2661,23 +2780,82 @@ app.post('/api/keeper-logs', requireAuth, async (req, res) => {
   if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
   const sig = tbmSignError(body.signatureData);
   if (sig) return err(res, 400, sig.error, sig.code);
+  // v34 — 안전지킴이 활동보고서 통합양식 (Ⅰ~Ⅴ)
+  const v34 = await normalizeKeeperV34(body);
+  if (v34.error) return err(res, 400, v34.error, v34.code || 'VALIDATION');
   const now = nowIso();
   const id = await db.insertKeeperLog({
     log_date: logDate, shift, zone, user_id: req.user.id,
     user_name: req.user.name || req.user.login_id, dept_path: deptPathOf(req.user),
     items, guidance, notes, photo_attachment_id: photo.id, signature_data: String(body.signatureData).trim(),
-    status: 'pending', created_at: now, updated_at: now
+    status: 'pending', created_at: now, updated_at: now,
+    ...v34.fields
   });
-  await audit(req, 'keeper.create', id, { logDate, shift, zone, items, photo: photo.id });
-  res.status(201).json({ ok: true, log: keeperView(await db.getKeeperLog(id), req.user) });
+  let proposalId = null;
+  if (v34.proposal && v34.proposal.linked) {
+    proposalId = await createProposalFromKeeper(v34.proposal, { zone, user: req.user, now });
+    await db.updateKeeperLogProposal(id, proposalId, v34.fields.proposal_json);
+  }
+  await audit(req, 'keeper.create', id, { logDate, shift, zone, items, photo: photo.id,
+    risk: v34.fields.risk_score ? `${v34.fields.likelihood}×${v34.fields.severity}=${v34.fields.risk_score} (${v34.fields.risk_level})` : '',
+    proposal: proposalId || '' });
+  const savedLog = await attachKeeperAuthor(await db.getKeeperLog(id));
+  res.status(201).json({ ok: true, log: keeperView(savedLog, req.user), proposalId });
 });
+
+/* ============================================================
+   v34 안전지킴이 활동보고서 문서 출력 (관리자) — 엑셀 · 워드(건당 1페이지) · 인쇄 데이터
+   ============================================================ */
+app.get('/api/keeper-logs/export.xlsx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const recs = await buildKeeperExportRecords(req, q);
+  const buf = await keeperAdminWorkbook(recs, q);
+  await audit(req, 'keeper.export_xlsx', null, { count: recs.length, from: q.from, to: q.to, zone: q.zone });
+  sendDocFile(res, buf, `hs2-keeper-reports-${todayKstLabel().replace(/-/g, '')}.xlsx`, XLSX_MIME);
+});
+app.get('/api/keeper-logs/export.docx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const recs = await buildKeeperExportRecords(req, q);
+  if (recs.length <= 40) { for (const rec of recs) await attachKeeperPhotos(rec); }
+  const buf = await office.keeperBulkDocx(recs);
+  await audit(req, 'keeper.export_docx', null, { count: recs.length, from: q.from, to: q.to, bulk: true });
+  sendDocFile(res, buf, `hs2-keeper-reports-${todayKstLabel().replace(/-/g, '')}.docx`, DOCX_MIME);
+});
+app.get('/api/keeper-logs/export-data', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const items = await buildKeeperExportRecords(req, q);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, from: q.from, to: q.to, count: items.length, items,
+    riskLevels: office.KEEPER_RISK_LEVELS, measureDefs: office.KEEPER_MEASURES });
+});
+app.get('/api/keeper-logs/:id/export.docx', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  const l = await db.getKeeperLog(id);
+  if (!l) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  await attachKeeperAuthor(l);
+  const rec = keeperView(l, req.user);
+  await attachKeeperPhotos(rec);
+  const buf = await office.keeperDocx(rec);
+  await audit(req, 'keeper.export_docx', id, { bulk: false });
+  sendDocFile(res, buf, `hs2-keeper-report-${id}.docx`, DOCX_MIME);
+});
+
 app.get('/api/keeper-logs/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
   const l = await db.getKeeperLog(id);
   if (!l) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  await attachKeeperAuthor(l);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, log: keeperView(l, req.user), items: KEEPER_ITEMS.map(k => ({ key: k, label: KEEPER_ITEM_LABEL[k] })) });
+  res.json({ ok: true, log: keeperView(l, req.user), items: KEEPER_ITEMS.map(k => ({ key: k, label: KEEPER_ITEM_LABEL[k] })),
+    riskLevels: office.KEEPER_RISK_LEVELS, measureDefs: office.KEEPER_MEASURES });
 });
 app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
@@ -2695,7 +2873,7 @@ app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
     confirmed_at: now, updated_at: now
   });
   await audit(req, 'keeper.confirm', id, { logDate: existing.logDate, by: req.user.login_id, hasComment: !!comment });
-  res.json({ ok: true, log: keeperView(await db.getKeeperLog(id), req.user) });
+  res.json({ ok: true, log: keeperView(await attachKeeperAuthor(await db.getKeeperLog(id)), req.user) });
 });
 
 /* ------------------------------------------- 홈 4대 실무 실시간 건수 */
@@ -2932,7 +3110,7 @@ function tbmSignError(sig) {
 function tbmDetailPayload(session, invites, user, guests = []) {
   const admin = isAdmin(user);
   const mine = invites.find(x => Number(x.userId) === Number(user.id)) || null;
-  const base = { ok: true, isAdmin: admin, tbm: tbmView(session) };
+  const base = { ok: true, isAdmin: admin, tbm: admin ? { ...tbmView(session), hostSignatureData: session.hostSignatureData || '' } : tbmView(session) };
   if (admin) {
     const guestList = (guests || []).map(tbmGuestView);
     return {
@@ -2960,6 +3138,611 @@ function isUniqueViolation(e) {
 function tbmShareCodeOf(raw) {
   const code = String(raw || '').trim().toUpperCase();
   return /^[A-Z0-9]{4,16}$/.test(code) ? code : '';
+}
+
+
+/* ============================================================
+   v34 — TBM 회의록(별첨3-8·3-7) · 안전지킴이 활동보고서 · 4대 실무 문서 일괄 출력
+   ============================================================ */
+const KEEPER_MEASURE_KEYS = ['1', '2', '3', '4'];
+const KEEPER_PROPOSAL_KINDS = ['안전보건', '운영', '경영'];
+const KEEPER_PROPOSAL_GRADES = ['가', '나', '다'];
+const KEEPER_PROPOSAL_CAT = { '안전보건': '작업환경 개선', '운영': '절차·교육', '경영': '절차·교육' };
+const KEEPER_PHOTO_INPUTS = [
+  ['photoBefore1', 'photo_before_1', '개선 전 사진 1'],
+  ['photoBefore2', 'photo_before_2', '개선 전 사진 2'],
+  ['photoAfter1', 'photo_after_1', '개선 후 사진 1'],
+  ['photoAfter2', 'photo_after_2', '개선 후 사진 2'],
+  ['photoNear1', 'photo_near_1', '아차사고 사진 1'],
+  ['photoNear2', 'photo_near_2', '아차사고 사진 2']
+];
+const TBM_RECORD_TEXT_INPUTS = [
+  ['targetPost', 'target_post', 120, '대상 Post'],
+  ['cycle', 'cycle', 80, '주기 구분'],
+  ['bizTeam', 'biz_team', 80, '사업팀'],
+  ['bizGroup', 'biz_group', 80, '그룹'],
+  ['bizDept', 'biz_dept', 80, '부서명'],
+  ['hostOrg', 'host_org', 120, '활동주관 소속'],
+  ['hostPosition', 'host_position', 40, '활동주관 직책'],
+  ['hostName', 'host_name', 40, '활동주관 성명'],
+  ['focusHazard', 'focus_hazard', 1000, '중점위험요인'],
+  ['focusMeasure', 'focus_measure', 1000, '중점위험요인 대책'],
+  ['preCheckNote', 'pre_check_note', 2000, '작업 전 안전점검 메모'],
+  ['postResultNote', 'post_result_note', 2000, '작업 후 결과 메모'],
+  ['absenteeNote', 'absentee_note', 1000, '미참자 전달·숙지 여부 메모'],
+  ['hazards', 'hazards', 1000, '잠재위험요인'],
+  ['safetyMeasures', 'safety_measures', 1000, '잠재위험요인 대책'],
+  ['workContent', 'work_content', 1000, '주요작업']
+];
+function parseJsonObject(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try { const o = JSON.parse(raw); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; }
+}
+function parseJsonArray(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try { const o = JSON.parse(raw); return Array.isArray(o) ? o : []; } catch (e) { return []; }
+}
+function parseDailyChecksJson(raw) {
+  const o = parseJsonObject(raw) || {};
+  const out = {};
+  for (const k of ['riskAssessment', 'fitness', 'ppe', 'sop', 'hazardAware']) out[k] = (o[k] === 'Y' || o[k] === 'N') ? o[k] : '';
+  return out;
+}
+function tbmHasRecord(s) {
+  if (!s) return false;
+  return !!(s.focusHazard || s.focusMeasure || s.preCheckNote || s.postResultNote || s.absenteeNote || s.hostSignatureData
+    || s.photo1AttachmentId || s.photo2AttachmentId || s.activityStart || s.activityEnd || s.hostOrg || s.hostPosition
+    || s.cycle || s.targetPost || (s.dailyChecksJson && String(s.dailyChecksJson) !== '' && String(s.dailyChecksJson) !== '{}'));
+}
+function kstDayOfIso(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return kstDate(d);
+}
+function inDateRange(day, from, to) {
+  if (!from && !to) return true;
+  if (!day) return false;
+  if (from && day < from) return false;
+  if (to && day > to) return false;
+  return true;
+}
+function parseRangeQuery(req) {
+  const from = req.query.from ? String(req.query.from).trim() : '';
+  const to = req.query.to ? String(req.query.to).trim() : '';
+  if (from && !validKstDateStr(from)) return { error: '기간 시작일(from)은 YYYY-MM-DD 형식이어야 합니다.' };
+  if (to && !validKstDateStr(to)) return { error: '기간 종료일(to)는 YYYY-MM-DD 형식이어야 합니다.' };
+  if (from && to && from > to) return { error: '기간 시작일이 종료일보다 늦습니다.' };
+  return { from, to };
+}
+function rangeLabel(from, to) {
+  if (!from && !to) return '전체 기간';
+  return `${from || '처음'} ~ ${to || '오늘'}`;
+}
+function todayKstLabel() { return kstDate(new Date()); }
+function sendDocFile(res, buf, filename, mime) {
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Length', String(buf.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(buf);
+}
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+async function attachmentDataUrl(aid) {
+  if (!aid) return null;
+  try {
+    const a = await db.getAttachment(aid);
+    if (!a) return null;
+    const buf = await fetchAttachmentBuffer(a);
+    if (!buf || !buf.length) return null;
+    const mime = a.mime || PHOTO_MIME[('.' + String(a.ext || '').toLowerCase()).replace(/^\.\./, '.')] || 'image/jpeg';
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch (e) { return null; }
+}
+
+/* ---------- TBM 회의록 입력 정리 (생성·보완 공용) ---------- */
+async function normalizeTbmRecordInput(body, req, opts = {}) {
+  const b = body || {};
+  const partial = !!opts.partial;
+  const has = k => Object.prototype.hasOwnProperty.call(b, k);
+  const fields = {};
+  for (const [ck, col, max, label] of TBM_RECORD_TEXT_INPUTS) {
+    if (partial && !has(ck)) continue;
+    const v = String(b[ck] == null ? '' : b[ck]).replace(/\r\n/g, '\n').trim();
+    if (v.length > max) return { error: `${label}은(는) ${max}자 이하로 입력해 주세요.`, code: 'TOO_LONG' };
+    fields[col] = v;
+  }
+  if (opts.forCreate) {
+    // 계정 정보로 자동 채움 (비어 있으면)
+    const u = req.user || {};
+    if (!fields.biz_team) fields.biz_team = u.team || '';
+    if (!fields.biz_dept) fields.biz_dept = u.part || '';
+    if (!fields.host_org) fields.host_org = deptPathOf(u);
+    if (!fields.host_position) fields.host_position = u.position || '';
+    if (!fields.host_name) fields.host_name = u.name || u.login_id || '';
+    if (!fields.target_post) fields.target_post = opts.zone || '';
+  }
+  for (const [ck, col, label] of [['activityStart', 'activity_start', '활동 시작 시각'], ['activityEnd', 'activity_end', '활동 종료 시각']]) {
+    if (partial && !has(ck)) continue;
+    const v = String(b[ck] == null ? '' : b[ck]).trim();
+    if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return { error: `${label}은(는) HH:MM 형식이어야 합니다.`, code: 'BAD_TIME' };
+    fields[col] = v;
+  }
+  if (fields.activity_start !== undefined && fields.activity_end !== undefined && fields.activity_start && fields.activity_end && fields.activity_end < fields.activity_start) {
+    return { error: '활동 종료 시각은 시작 시각보다 늦어야 합니다.', code: 'BAD_TIME' };
+  }
+  if (!partial || has('dailyChecks')) {
+    if (b.dailyChecks !== undefined) {
+      const dc = parseDailyChecksJson(b.dailyChecks);
+      if (b.dailyChecks && typeof b.dailyChecks === 'object') {
+        for (const k of Object.keys(b.dailyChecks)) {
+          if (!['riskAssessment', 'fitness', 'ppe', 'sop', 'hazardAware'].includes(k)) continue;
+          const raw = String(b.dailyChecks[k] == null ? '' : b.dailyChecks[k]).trim().toUpperCase();
+          if (raw && raw !== 'Y' && raw !== 'N') return { error: 'Daily 점검사항은 Y 또는 N이어야 합니다.', code: 'BAD_CHECK' };
+          dc[k] = raw;
+        }
+      }
+      fields.daily_checks_json = Object.values(dc).some(Boolean) ? JSON.stringify(dc) : '';
+    }
+  }
+  if (!partial || has('hostSignatureData')) {
+    if (b.hostSignatureData !== undefined || opts.forCreate) {
+      const raw = b.hostSignatureData == null ? '' : String(b.hostSignatureData).trim();
+      if (raw) {
+        const bad = tbmSignError(raw);
+        if (bad) return { error: '활동주관 서명 : ' + bad.error, code: bad.code };
+      }
+      fields.host_signature_data = raw;
+    }
+  }
+  for (const [ck, col, label] of [['photo1AttachmentId', 'photo1_attachment_id', '활동 사진 1'], ['photo2AttachmentId', 'photo2_attachment_id', '활동 사진 2']]) {
+    if (partial && !has(ck)) continue;
+    if (partial && (b[ck] === undefined || b[ck] === null || b[ck] === '')) { fields[col] = null; continue; }
+    const ph = parsePhotoId(b[ck]);
+    if (ph.error) return { error: `${label} : ${ph.error}`, code: 'VALIDATION' };
+    const pe = await checkPhotoAttachment(ph.id);
+    if (pe) return { error: `${label} : ${pe}`, code: 'BAD_PHOTO' };
+    fields[col] = ph.id;
+  }
+  return { error: null, fields };
+}
+
+/* ---------- TBM 내보내기 레코드 ---------- */
+async function listTbmForExport(q) {
+  const rows = await db.listTbmSessions();
+  const idSet = q.ids && q.ids.length ? new Set(q.ids.map(Number)) : null;
+  return rows.filter(s => inDateRange(s.tbmDate, q.from, q.to)
+    && (!q.zone || q.zone === 'all' || String(s.zone || '') === q.zone)
+    && (!idSet || idSet.has(Number(s.id))));
+}
+async function tbmExportRecordOf(s, opts = {}) {
+  let invites = [], guests = [];
+  if (opts.detail !== false) {
+    const [inv, gst] = await Promise.all([db.listTbmInvites(s.id), db.listTbmGuestSignatures(s.id)]);
+    invites = inv.map(tbmInviteView);
+    guests = gst.map(tbmGuestView);
+  }
+  const signedInv = invites.filter(i => i.signed).length;
+  const rec = {
+    ...s,
+    ...tbmView(s),
+    hostSignatureData: s.hostSignatureData || '',
+    weekday: weekdayKr(s.tbmDate || ''),
+    createdByName: s.createdByName || '',
+    invites, guests,
+    counts: {
+      invite: invites.length, signedInvite: signedInv, guest: guests.length,
+      target: invites.length + guests.length, attend: signedInv + guests.length,
+      absent: Math.max(0, invites.length - signedInv)
+    },
+    hasRecord: tbmHasRecord(s)
+  };
+  if (opts.withPhotos) {
+    rec.photo1DataUrl = await attachmentDataUrl(rec.photo1AttachmentId);
+    rec.photo2DataUrl = await attachmentDataUrl(rec.photo2AttachmentId);
+  }
+  return rec;
+}
+function tbmActivityWorkbook(rows, q) {
+  const header = ['NO', '사업팀', '그룹', '부서명', '활동일자', '활동시간', '대상 Post', '대상자', '참석자', '미참자', 'TBM 주관', '사진1', '사진2', '회의록 작성(Y/N)', '비고'];
+  const widths = [6, 13, 12, 16, 12, 14, 18, 8, 8, 8, 20, 14, 14, 12, 30];
+  const data = rows.map((s, i) => {
+    const invite = Number(s.inviteCount || 0), signed = Number(s.signedCount || 0), guest = Number(s.guestCount || 0);
+    const target = invite + guest, attend = signed + guest, absent = Math.max(0, invite - signed);
+    const host = [s.hostName || s.createdByName || '', s.hostPosition || ''].filter(Boolean).join(' · ') || '-';
+    const time = (s.activityStart || s.activityEnd) ? `${s.activityStart || '--:--'} ~ ${s.activityEnd || '--:--'}` : '';
+    const p1 = s.photo1AttachmentId ? `촬영 ${s.tbmDate}` : '';
+    const p2 = s.photo2AttachmentId ? `촬영 ${s.tbmDate}` : '';
+    const note = [
+      s.absenteeNote ? `미참자: ${s.absenteeNote}` : '',
+      s.cycle ? `주기: ${s.cycle}` : '',
+      s.closed ? '마감' : ''
+    ].filter(Boolean).join(' / ');
+    return [
+      { v: i + 1, align: 'center' },
+      s.bizTeam || '', s.bizGroup || '', s.bizDept || '',
+      { v: s.tbmDate || '', align: 'center' },
+      { v: time, align: 'center' },
+      s.targetPost || s.zone || '',
+      { v: target, align: 'center' },
+      { v: attend, align: 'center' },
+      { v: absent, align: 'center', bold: absent > 0 },
+      host,
+      { v: p1, align: 'center' },
+      { v: p2, align: 'center' },
+      { v: tbmHasRecord(s) ? 'Y' : 'N', align: 'center', bold: true, fill: tbmHasRecord(s) ? 'FFE6F5EE' : 'FFFDF2E3' },
+      note
+    ];
+  });
+  const totalAttend = rows.reduce((n, s) => n + Number(s.signedCount || 0) + Number(s.guestCount || 0), 0);
+  const totalTarget = rows.reduce((n, s) => n + Number(s.inviteCount || 0) + Number(s.guestCount || 0), 0);
+  return office.xlsxBuffer([{
+    name: '활동현황',
+    title: '(HS2 사업팀) 사업장 TBM활동 현황',
+    subtitle: `기간 ${rangeLabel(q.from, q.to)} · 총 ${rows.length}건 · 참석 ${totalAttend}/${totalTarget}명 · 출력일 ${todayKstLabel()}`,
+    header, widths, rows: data,
+    rowHeights: undefined,
+    footerNote: "※ 미참자(초대 후 미서명)는 회의록 전달·숙지 여부를 비고에 기록합니다. · 사진1·사진2는 촬영일자(활동일)를 표기합니다.",
+    autoFilter: true
+  }]);
+}
+
+/* ---------- 개선제안 내보내기 레코드 ---------- */
+async function buildProposalExportRecords(req, q) {
+  const [props, reviews] = await Promise.all([db.listProposalsForExport(50000), db.listAllProposalReviews(20000)]);
+  const byPid = new Map();
+  for (const rv of reviews) { const k = Number(rv.proposalId); if (!byPid.has(k)) byPid.set(k, []); byPid.get(k).push(rv); }
+  const idSet = q.ids && q.ids.length ? new Set(q.ids.map(Number)) : null;
+  const out = [];
+  for (const p of props) {
+    if (!inDateRange(kstDayOfIso(p.createdAt), q.from, q.to)) continue;
+    if (q.dept && q.dept !== 'all' && !String(p.deptPath || '').toLowerCase().includes(String(q.dept).toLowerCase())) continue;
+    if (idSet && !idSet.has(Number(p.id))) continue;
+    const rvs = (byPid.get(Number(p.id)) || []).map(rv => reviewView(rv));
+    const agg = proposalAggregate(rvs);
+    out.push({ ...proposalView(p, req.user, agg), reviews: rvs, aggregate: agg, authorSabun: p.authorSabun || '', authorLoginId: p.authorLoginId || '' });
+  }
+  return out;
+}
+function proposalAdminWorkbook(recs, q) {
+  const crit = PROPOSAL_CRITERIA;
+  const allReviews = recs.reduce((a, p) => a.concat(p.reviews || []), []);
+  const validRevs = allReviews.filter(r => !r.excluded);
+  const totals = recs.map(p => (p.aggregate && p.aggregate.total != null ? Number(p.aggregate.total) : null)).filter(v => v != null);
+  const gradeCount = k => recs.filter(p => (p.adjustedGrade || (p.aggregate && p.aggregate.grade) || '') === k).length;
+  const statusCount = k => recs.filter(p => p.status === k).length;
+  const summaryRows = [
+    ['총 제안', { v: recs.length, bold: true, align: 'right' }],
+    ['접수대기', { v: statusCount('submitted'), align: 'right' }],
+    ['심사중', { v: statusCount('reviewing'), align: 'right' }],
+    ['채택·시행', { v: statusCount('adopted'), align: 'right' }],
+    ['보류', { v: statusCount('hold'), align: 'right' }],
+    ['가 등급', { v: gradeCount('가'), align: 'right' }],
+    ['나 등급', { v: gradeCount('나'), align: 'right' }],
+    ['다 등급', { v: gradeCount('다'), align: 'right' }],
+    ['라 등급', { v: gradeCount('라'), align: 'right' }],
+    ['등급 미정', { v: recs.filter(p => !(p.adjustedGrade || (p.aggregate && p.aggregate.grade))).length, align: 'right' }],
+    ['위원회 심사표', `${allReviews.length}건 (유효 ${validRevs.length} · 제척 ${allReviews.length - validRevs.length})`],
+    ['절사평균 총점 평균', totals.length ? (Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10) + ` / ${PROPOSAL_TOTAL_MAX}` : '-'],
+    ['기간', rangeLabel(q.from, q.to)],
+    ['추출일시', todayKstLabel()]
+  ];
+  const listHeader = ['번호', '접수일시', '상태', '분류', '구역', '제목', '작성자', '사번', '부서', '현황·문제점', '개선방안', '기대효과',
+    '위원(유효/제척)', '절사평균 총점', '자동 등급', '최종 등급', '적용 범위', '검토 의견', '심사위원장', '최종 심사일'];
+  const listWidths = [6, 14, 10, 14, 10, 26, 10, 9, 16, 32, 32, 24, 12, 12, 9, 9, 12, 28, 10, 12];
+  const listRows = recs.map(p => {
+    const agg = p.aggregate || {};
+    const finalGrade = p.adjustedGrade || agg.grade || '';
+    return [
+      { v: p.id, align: 'center' }, { v: p.createdLabel || kstShort(p.createdAt), align: 'center' }, p.statusLabel || '',
+      p.category || '', p.zone || '', { v: p.title || '', bold: true }, p.userName || '', p.authorSabun || '', p.deptPath || '',
+      p.problem || '', p.plan || '', p.effect || '',
+      { v: agg.validCount ? `${agg.validCount}/${agg.excludedCount || 0}` : '-', align: 'center' },
+      { v: agg.total != null ? agg.total : '-', align: 'center', bold: true },
+      { v: agg.grade ? agg.grade + ' 등급' : '-', align: 'center' },
+      { v: finalGrade ? finalGrade + ' 등급' : '-', align: 'center', bold: true, fill: finalGrade ? 'FFE6F5EE' : undefined },
+      p.appliedScope || '', p.reviewOpinion || '', p.chairName || '', p.finalDate || ''
+    ];
+  });
+  const committeeHeader = ['번호', '제목', '심사일', '심사위원', '제척 여부', '제척 사유', ...crit.map(c => `${c.label}(${c.max})`), `총점(${PROPOSAL_TOTAL_MAX})`, '메모'];
+  const committeeWidths = [6, 26, 12, 12, 9, 16, ...crit.map(() => 8), 10, 26];
+  const committeeRows = [];
+  for (const p of recs) {
+    for (const rv of (p.reviews || [])) {
+      committeeRows.push([
+        { v: p.id, align: 'center' }, p.title || '', { v: rv.reviewDate || '', align: 'center' }, rv.reviewerName || '',
+        { v: rv.excluded ? '제외' : '유효', align: 'center', fill: rv.excluded ? 'FFFDF2E3' : undefined },
+        rv.excluded ? (rv.excludedReason || '') : '',
+        ...crit.map(c => ({ v: !rv.excluded && rv.scores && rv.scores[c.key] != null ? rv.scores[c.key] : '', align: 'center' })),
+        { v: rv.excluded ? '' : rv.total, align: 'center', bold: true }, rv.memo || ''
+      ]);
+    }
+  }
+  const finalHeader = ['번호', '최종 심사일', '심사위원장', '제목', ...crit.map(c => `${c.label} 평균(${c.max})`), `총점(${PROPOSAL_TOTAL_MAX})`, '자동 등급', '조정 등급', '적용 등급', '적용 범위', '검토 의견', '유효 위원', '제척 위원', '평균 방식'];
+  const finalWidths = [6, 12, 11, 26, ...crit.map(() => 10), 10, 9, 9, 9, 12, 28, 9, 9, 22];
+  const finalRows = recs.map(p => {
+    const agg = p.aggregate || {};
+    const finalGrade = p.adjustedGrade || agg.grade || '';
+    return [
+      { v: p.id, align: 'center' }, p.finalDate || '', p.chairName || '', p.title || '',
+      ...crit.map(c => ({ v: agg.scores && agg.scores[c.key] != null ? agg.scores[c.key] : '-', align: 'center' })),
+      { v: agg.total != null ? agg.total : '-', align: 'center', bold: true },
+      { v: agg.grade ? agg.grade + ' 등급' : '-', align: 'center' },
+      { v: p.adjustedGrade ? p.adjustedGrade + ' 등급' : '-', align: 'center' },
+      { v: finalGrade ? finalGrade + ' 등급' : '-', align: 'center', bold: true },
+      p.appliedScope || '', p.reviewOpinion || '',
+      { v: agg.validCount || 0, align: 'center' }, { v: agg.excludedCount || 0, align: 'center' }, agg.methodLabel || ''
+    ];
+  });
+  return office.xlsxBuffer([
+    { name: '요약', title: '산안위 개선제안 관리양식 — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [24, 46], rows: summaryRows, landscape: false, autoFilter: false },
+    { name: '제안 목록', title: '산안위 안전보건 개선제안 목록', subtitle: `총 ${recs.length}건 · 기간 ${rangeLabel(q.from, q.to)}`, header: listHeader, widths: listWidths, rows: listRows, autoFilter: true },
+    { name: '위원회 심사표', title: '산업안전보건위원회 개선제안 등급 심사표 (위원회 심사)', subtitle: `심사표 ${allReviews.length}건 (유효 ${validRevs.length} · 제척 ${allReviews.length - validRevs.length})`, header: committeeHeader, widths: committeeWidths, rows: committeeRows, footerNote: '※ 심사위원이 해당 파트, 팀 소속 부서장/동료인 경우는 심사 제외(제척). 총점 120점.' },
+    { name: '최종 심사표', title: '산업안전보건위원회 개선제안 등급 심사표 (최종 심사)', subtitle: `총 ${recs.length}건 · 유효 위원 3명 이상이면 최고점·최하점 위원을 뺀 절사평균`, header: finalHeader, widths: finalWidths, rows: finalRows, footerNote: "※ 가 등급(101점 이상, 전사/일부 확대 검토) · 나 등급(86~100) · 다 등급(71~85) · 라 등급(70점 이하)" }
+  ]);
+}
+
+/* ---------- 위험요인 조사 내보내기 레코드 ---------- */
+async function buildRiskExportRecords(req, q) {
+  const rows = await db.listRiskOpinionsForExport(50000);
+  const out = [];
+  for (const r of rows) {
+    const rec = riskView(r, req.user);
+    const day = rec.checklist && rec.checklist.date ? rec.checklist.date : kstDayOfIso(r.createdAt);
+    if (!inDateRange(day, q.from, q.to)) continue;
+    if (q.zone && q.zone !== 'all' && String(r.zone || '') !== q.zone) continue;
+    if (q.ids && q.ids.length && !q.ids.map(Number).includes(Number(r.id))) continue;
+    out.push({ ...rec, authorSabun: r.authorSabun || '', authorLoginId: r.authorLoginId || '', patrolZone: r.patrolZone || '', patrolContent: r.patrolContent || '' });
+  }
+  return out;
+}
+function riskAdminWorkbook(recs, q) {
+  const SEV = { high: '상', mid: '중', low: '하' };
+  const sheet = [];
+  let totalOk = 0, totalBad = 0, sevHigh = 0, sevMid = 0, sevLow = 0;
+  for (const o of recs) {
+    const ck = o.checklist;
+    if (ck) {
+      for (const it of ck.items) {
+        if (it.answer === 'ok') totalOk++;
+        else if (it.answer === 'bad') { totalBad++; if (it.severity === 'high') sevHigh++; else if (it.severity === 'mid') sevMid++; else if (it.severity === 'low') sevLow++; }
+      }
+    }
+  }
+  const summaryRows = [
+    ['총 조사 건수', { v: recs.length, bold: true, align: 'right' }],
+    ['21문항 점검표 작성', { v: recs.filter(o => o.checklist && o.checklist.items.length).length, align: 'right' }],
+    ['양호 / 불량 응답', `${totalOk} / ${totalBad}`],
+    ['불량 위험정도 (상/중/하)', `${sevHigh} / ${sevMid} / ${sevLow}`],
+    ['조치 상태 (검토중/연계/조치완료)', `${recs.filter(o => o.status === 'open').length} / ${recs.filter(o => o.status === 'linked').length} / ${recs.filter(o => o.status === 'resolved').length}`],
+    ['기간', rangeLabel(q.from, q.to)],
+    ['추출일시', todayKstLabel()]
+  ];
+  sheet.push({ name: '요약', title: '위험요인 조사(사업장 순회점검) — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [28, 46], rows: summaryRows, landscape: false });
+  const L = v => ({ v, bold: true, fill: 'FFEFF4FA' });
+  const HEAD = v => ({ v, bold: true, color: 'FFFFFFFF', fill: 'FF0F3F73', align: 'center' });
+  for (const o of recs) {
+    const ck = o.checklist;
+    const hasCk = !!(ck && ck.items && ck.items.length);
+    const rows = [];
+    rows.push([L('점검일'), { v: hasCk && ck.date ? `${ck.date}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-' }, L('소속'), { v: o.orgPath || '-', span: 2 }]);
+    rows.push([L('조사 업무 또는\n점검 장소'), { v: (hasCk && ck.place) || '-', span: 2 }, L('근로자 성명'), { v: o.workerName || o.userName || '-' }]);
+    rows.push([L('기록 번호'), { v: `#${o.id}` }, L('상태'), { v: o.statusLabel || '-', span: 2 }]);
+    if (hasCk) {
+      rows.push([HEAD('구분'), HEAD('점검내용'), HEAD('양호/불량'), HEAD('문제점/개선방향'), HEAD('위험정도')]);
+      const byNo = new Map(ck.items.map(it => [it.no, it]));
+      for (const qq of RISK_CHECKLIST) {
+        const it = byNo.get(qq.no);
+        const ans = it ? it.answer : '';
+        const bad = ans === 'bad';
+        rows.push([
+          { v: qq.no, align: 'center' }, qq.official,
+          { v: ans === 'ok' ? '양호' : bad ? '불량' : '미선택', align: 'center', fill: bad ? 'FFFBE9EB' : undefined, bold: bad },
+          bad ? (it.problem || '') : '',
+          { v: bad ? (SEV[it.severity] || '-') : '-', align: 'center' }
+        ]);
+      }
+      rows.push([{ v: "※ 조사 내용이 '불량' 인 경우 문제점과 개선방향을 작성하고 유해·위험 정도(상/중/하)를 체크합니다.", italic: true, size: 9, span: 5 }]);
+    }
+    rows.push([L('구역 / 위험수준'), { v: `${o.zone || '-'} / ${o.levelLabel || '-'}`, span: 2 }, L('작성자 / 부서'), { v: `${o.userName || '-'} / ${o.deptPath || '-'}` }]);
+    rows.push([L('유해·위험요인'), { v: o.hazard || '-', span: 4 }]);
+    rows.push([L('근로자 의견'), { v: o.opinion || '-', span: 4 }]);
+    rows.push([L('연계 순회점검'), { v: o.patrolId ? `#${o.patrolId} ${o.patrolZone || ''}${o.patrolContent ? ' · ' + o.patrolContent : ''}` : '연계 없음', span: 4 }]);
+    rows.push([L('조치 결과·답변'), { v: o.actionResult || '-', span: 4 }]);
+    rows.push([L('조치자 / 일시'), { v: `${o.actionBy || '-'} / ${o.actionLabel || '-'}`, span: 2 }, L('등록일시'), { v: o.createdLabel || '-' }]);
+    sheet.push({
+      name: `조사 #${o.id}`,
+      title: '위험요인 조사(사업장 순회점검)',
+      subtitle: `위험성평가 근로자 의견청취 · 조사 #${o.id}`,
+      widths: [7, 50, 12, 20, 11],
+      rows, freeze: false, autoFilter: false
+    });
+  }
+  return office.xlsxBuffer(sheet);
+}
+
+/* ---------- 안전지킴이 내보내기 레코드 ---------- */
+async function buildKeeperExportRecords(req, q) {
+  const rows = await db.listKeeperLogsForExport(50000);
+  return rows.filter(r => inDateRange(r.logDate, q.from, q.to) && (!q.zone || q.zone === 'all' || String(r.zone || '') === q.zone)
+    && (!q.ids || !q.ids.length || q.ids.map(Number).includes(Number(r.id))))
+    .map(r => keeperView(r, req.user));
+}
+async function attachKeeperPhotos(rec) {
+  const pairs = [
+    ['photoBefore1DataUrl', rec.photoBefore1], ['photoBefore2DataUrl', rec.photoBefore2],
+    ['photoAfter1DataUrl', rec.photoAfter1], ['photoAfter2DataUrl', rec.photoAfter2],
+    ['photoNear1DataUrl', rec.photoNear1], ['photoNear2DataUrl', rec.photoNear2]
+  ];
+  for (const [key, aid] of pairs) rec[key] = await attachmentDataUrl(aid);
+  rec.photoBefore1DataUrl = rec.photoBefore1DataUrl || null;
+  return rec;
+}
+function keeperAdminWorkbook(recs, q) {
+  const lvOf = (score, stored) => {
+    const lv = office.KEEPER_RISK_LEVELS.find(x => x.label === stored || x.key === stored) || office.keeperRiskLevelOf(score);
+    return lv ? lv.label : (stored || '');
+  };
+  const measureLabel = key => (office.KEEPER_MEASURES.find(m => m.key === String(key)) || {}).label || String(key);
+  const header = ['번호', '활동일', '근무조', '구역', '성명', '사번', '소속(팀/파트)', '직책', '입사일자', '활동기간', '제출일시',
+    'Ⅱ 유해·위험요인 조사 결과', 'Ⅱ 개선 조치내용', 'Ⅱ 조치 요청 사항', 'Ⅱ 아차사고 사례 공유',
+    'Ⅲ 위험요인', 'Ⅲ 주요 유형', 'Ⅲ 가능성', 'Ⅲ 중대성', 'Ⅲ 위험성 크기', 'Ⅲ 관리 수준',
+    'Ⅲ 개선 후 가능성', 'Ⅲ 개선 후 중대성', 'Ⅲ 개선 후 크기', 'Ⅲ 개선 후 수준', 'Ⅲ 개선대책 우선순위',
+    'Ⅳ 사진 수', 'Ⅳ 사진 위치·설명', 'Ⅴ 개선제안 연계', 'Ⅴ 연계 제안번호', 'Ⅴ 제안 주제', 'Ⅴ 희망등급', '확인상태', '확인자', '확인일시'];
+  const widths = [6, 11, 8, 10, 9, 9, 16, 9, 11, 12, 14, 28, 28, 24, 20, 22, 12, 8, 8, 10, 12, 10, 10, 10, 12, 20, 8, 20, 11, 10, 22, 9, 10, 9, 14];
+  const rows = recs.map((l, i) => {
+    const score = l.riskScore != null ? l.riskScore : (Number(l.likelihood) > 0 && Number(l.severity) > 0 ? Number(l.likelihood) * Number(l.severity) : null);
+    const afterScore = l.afterScore != null ? l.afterScore : (Number(l.afterLikelihood) > 0 && Number(l.afterSeverity) > 0 ? Number(l.afterLikelihood) * Number(l.afterSeverity) : null);
+    const measures = parseJsonArray(l.measuresJson).map(measureLabel).join(', ');
+    const pj = l.proposal || {};
+    const photoCount = [l.photoBefore1, l.photoBefore2, l.photoAfter1, l.photoAfter2, l.photoNear1, l.photoNear2].filter(Boolean).length;
+    return [
+      { v: i + 1, align: 'center' }, { v: l.logDate || '', align: 'center' }, l.shift || '', l.zone || '',
+      { v: l.userName || '', bold: true }, l.sabun || '', l.deptPath || '', l.position || '', l.hireDate || '', l.activityPeriod || '',
+      { v: l.createdLabel || '', align: 'center' },
+      l.surveyResult || '', l.actionContent || '', l.requestContent || '', l.nearMissShare || '',
+      l.hazardFactor || '', l.hazardType || '',
+      { v: l.likelihood == null ? '' : l.likelihood, align: 'center' }, { v: l.severity == null ? '' : l.severity, align: 'center' },
+      { v: score == null ? '' : score, align: 'center', bold: true, fill: score >= 15 ? 'FFFBE9EB' : undefined },
+      lvOf(score, l.riskLevel),
+      { v: l.afterLikelihood == null ? '' : l.afterLikelihood, align: 'center' }, { v: l.afterSeverity == null ? '' : l.afterSeverity, align: 'center' },
+      { v: afterScore == null ? '' : afterScore, align: 'center' },
+      lvOf(afterScore, l.afterLevel), measures,
+      { v: photoCount, align: 'center' }, l.photoNote || '',
+      { v: l.proposalLinked ? 'Y' : 'N', align: 'center', bold: true, fill: l.proposalLinked ? 'FFE6F5EE' : undefined },
+      l.proposalId || '', pj.topic || '', pj.grade || '',
+      l.statusLabel || '', l.confirmedBy || '', l.confirmedLabel || ''
+    ];
+  });
+  const summaryRows = [
+    ['총 활동보고서', { v: recs.length, bold: true, align: 'right' }],
+    ['확인대기 / 확인완료', `${recs.filter(l => l.status === 'pending').length} / ${recs.filter(l => l.status === 'confirmed').length}`],
+    ['위험성평가 작성', { v: recs.filter(l => l.riskScore != null).length, align: 'right' }],
+    ['허용 불가·중대한 (15점 이상)', { v: recs.filter(l => Number(l.riskScore) >= 15).length, align: 'right' }],
+    ['개선제안 연계', { v: recs.filter(l => l.proposalLinked).length, align: 'right' }],
+    ['기간', rangeLabel(q.from, q.to)],
+    ['추출일시', todayKstLabel()]
+  ];
+  return office.xlsxBuffer([
+    { name: '요약', title: '안전지킴이 활동보고서 — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [28, 46], rows: summaryRows, landscape: false },
+    { name: '활동보고서', title: '안전지킴이 활동보고서 (통합양식)', subtitle: `총 ${recs.length}건 · 위험성 크기 = 가능성(1~5) × 중대성(1~4) · 출력일 ${todayKstLabel()}`, header, widths, rows, autoFilter: true, footerNote: '※ 근거 : 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호, 2026.11.4.) · 아차사고 포함(제10조제3항)' }
+  ]);
+}
+
+/* ---------- 안전지킴이 v34 입력 검증 ---------- */
+async function normalizeKeeperV34(body) {
+  const b = body || {};
+  const fields = {};
+  const str = (key, max, label) => {
+    const v = String(b[key] == null ? '' : b[key]).replace(/\r\n/g, '\n').trim();
+    if (v.length > max) return `${label}은(는) ${max}자 이하로 입력해 주세요.`;
+    return null;
+  };
+  const textDefs = [
+    ['hireDate', 'hire_date', 20, '입사일자'], ['activityPeriod', 'activity_period', 40, '활동기간'],
+    ['surveyResult', 'survey_result', 2000, '유해·위험요인 조사 결과'], ['actionContent', 'action_content', 2000, '개선 조치내용'],
+    ['requestContent', 'request_content', 2000, '조치 요청 사항'], ['nearMissShare', 'near_miss_share', 2000, '아차사고 사례 공유'],
+    ['hazardFactor', 'hazard_factor', 300, '위험요인'], ['hazardType', 'hazard_type', 100, '주요 유형'],
+    ['photoNote', 'photo_note', 500, '사진 위치·설명']
+  ];
+  for (const [ck, col, max, label] of textDefs) {
+    const err = str(ck, max, label);
+    if (err) return { error: err, code: 'TOO_LONG' };
+    fields[col] = String(b[ck] == null ? '' : b[ck]).replace(/\r\n/g, '\n').trim();
+  }
+  if (fields.hire_date && !/^\d{4}-\d{2}-\d{2}$/.test(fields.hire_date)) return { error: '입사일자는 YYYY-MM-DD 형식이어야 합니다.', code: 'BAD_HIRE_DATE' };
+  if (fields.hire_date && !validKstDateStr(fields.hire_date)) return { error: '입사일자가 올바른 날짜가 아닙니다.', code: 'BAD_HIRE_DATE' };
+  // Ⅲ 위험성평가 — 가능성(1~5) × 중대성(1~4)
+  const intOrNull = v => (v === undefined || v === null || v === '' ? null : Number(v));
+  const lik = intOrNull(b.likelihood), sev = intOrNull(b.severity);
+  if (lik != null || sev != null) {
+    if (!Number.isInteger(lik) || lik < 1 || lik > 5) return { error: '가능성은 1~5 중 선택해 주세요.', code: 'BAD_LIKELIHOOD' };
+    if (!Number.isInteger(sev) || sev < 1 || sev > 4) return { error: '중대성은 1~4 중 선택해 주세요.', code: 'BAD_SEVERITY' };
+    const score = lik * sev;
+    fields.likelihood = lik; fields.severity = sev; fields.risk_score = score; fields.risk_level = (office.keeperRiskLevelOf(score) || {}).label || '';
+  } else { fields.likelihood = null; fields.severity = null; fields.risk_score = null; fields.risk_level = ''; }
+  const aLik = intOrNull(b.afterLikelihood), aSev = intOrNull(b.afterSeverity);
+  if (aLik != null || aSev != null) {
+    if (!Number.isInteger(aLik) || aLik < 1 || aLik > 5) return { error: '개선 후 가능성은 1~5 중 선택해 주세요.', code: 'BAD_AFTER_LIKELIHOOD' };
+    if (!Number.isInteger(aSev) || aSev < 1 || aSev > 4) return { error: '개선 후 중대성은 1~4 중 선택해 주세요.', code: 'BAD_AFTER_SEVERITY' };
+    const sc = aLik * aSev;
+    fields.after_likelihood = aLik; fields.after_severity = aSev; fields.after_score = sc; fields.after_level = (office.keeperRiskLevelOf(sc) || {}).label || '';
+  } else { fields.after_likelihood = null; fields.after_severity = null; fields.after_score = null; fields.after_level = ''; }
+  // 개선대책 우선순위 (다중 선택)
+  if (b.measures !== undefined) {
+    if (!Array.isArray(b.measures)) return { error: '개선대책 우선순위 형식이 올바르지 않습니다.', code: 'BAD_MEASURES' };
+    const ms = [...new Set(b.measures.map(String).filter(k => KEEPER_MEASURE_KEYS.includes(k)))];
+    if (ms.length !== b.measures.length) return { error: '개선대책 우선순위는 1~4 중에서 선택해 주세요.', code: 'BAD_MEASURES' };
+    fields.measures_json = JSON.stringify(ms);
+  } else fields.measures_json = '';
+  // Ⅳ 활동 사진 6칸
+  for (const [ck, col, label] of KEEPER_PHOTO_INPUTS) {
+    const ph = parsePhotoId(b[ck]);
+    if (ph.error) return { error: `${label} : ${ph.error}`, code: 'VALIDATION' };
+    const pe = await checkPhotoAttachment(ph.id);
+    if (pe) return { error: `${label} : ${pe}`, code: 'BAD_PHOTO' };
+    fields[col] = ph.id;
+  }
+  // Ⅴ 개선제안 연계
+  const rawP = b.proposal && typeof b.proposal === 'object' && !Array.isArray(b.proposal) ? b.proposal : null;
+  const linked = !!(rawP && (rawP.linked === true || rawP.linked === 'true' || rawP.linked === 1 || rawP.linked === '1'));
+  let proposal = null;
+  if (rawP && (linked || rawP.topic || rawP.problem || rawP.plan)) {
+    const kind = String(rawP.kind == null ? '' : rawP.kind).trim();
+    const topic = String(rawP.topic == null ? '' : rawP.topic).trim();
+    const purpose = String(rawP.purpose == null ? '' : rawP.purpose).replace(/\r\n/g, '\n').trim();
+    const current = String(rawP.current == null ? '' : rawP.current).replace(/\r\n/g, '\n').trim();
+    const problem = String(rawP.problem == null ? '' : rawP.problem).replace(/\r\n/g, '\n').trim();
+    const plan = String(rawP.plan == null ? '' : rawP.plan).replace(/\r\n/g, '\n').trim();
+    const effect = String(rawP.effect == null ? '' : rawP.effect).replace(/\r\n/g, '\n').trim();
+    const grade = String(rawP.grade == null ? '' : rawP.grade).trim();
+    if (linked) {
+      if (!KEEPER_PROPOSAL_KINDS.includes(kind)) return { error: '개선제안 구분을 선택해 주세요(안전보건·운영·경영).', code: 'BAD_PROPOSAL_KIND' };
+      if (!topic) return { error: '개선제안 주제를 입력해 주세요.', code: 'EMPTY_PROPOSAL_TOPIC' };
+      if (topic.length > 160) return { error: '개선제안 주제는 160자 이하로 입력해 주세요.', code: 'TOO_LONG' };
+      if (!problem) return { error: '개선제안 문제점을 입력해 주세요.', code: 'EMPTY_PROPOSAL_PROBLEM' };
+      if (!plan) return { error: '개선제안 개선방안을 입력해 주세요.', code: 'EMPTY_PROPOSAL_PLAN' };
+      if (grade && !KEEPER_PROPOSAL_GRADES.includes(grade)) return { error: '희망등급은 가·나·다 중 하나여야 합니다.', code: 'BAD_PROPOSAL_GRADE' };
+      if (problem.length > 2000 || plan.length > 2000) return { error: '문제점·개선방안은 2000자 이하로 입력해 주세요.', code: 'TOO_LONG' };
+    }
+    const ph = parsePhotoId(rawP.photoAttachmentId);
+    if (ph.error) return { error: '개선제안 사진 : ' + ph.error, code: 'VALIDATION' };
+    const pe = await checkPhotoAttachment(ph.id);
+    if (pe) return { error: '개선제안 사진 : ' + pe, code: 'BAD_PHOTO' };
+    proposal = { linked, kind, topic, purpose, current, problem, plan, effect, grade, photoAttachmentId: ph.id };
+    fields.proposal_json = JSON.stringify(proposal);
+  } else {
+    fields.proposal_json = '';
+  }
+  fields.proposal_linked = 0;
+  return { error: null, fields, proposal };
+}
+async function createProposalFromKeeper(pj, ctx) {
+  const now = ctx.now || nowIso();
+  const title = pj.topic.slice(0, 160);
+  const problem = `[현행]\n${pj.current || '-'}\n\n[문제점]\n${pj.problem}`.slice(0, 2000);
+  const plan = pj.plan.slice(0, 2000);
+  const effect = `[목적]\n${pj.purpose || '-'}\n\n[기대효과]\n${pj.effect || '-'}${pj.grade ? `\n\n[희망등급] ${pj.grade} 등급` : ''}`.slice(0, 1000);
+  return db.insertProposal({
+    title, category: KEEPER_PROPOSAL_CAT[pj.kind] || '작업환경 개선', zone: ctx.zone || '',
+    problem, plan, effect, photo_attachment_id: pj.photoAttachmentId ?? null,
+    user_id: ctx.user.id, user_name: ctx.user.name || ctx.user.login_id, dept_path: deptPathOf(ctx.user),
+    status: 'submitted', created_at: now, updated_at: now
+  });
+}
+async function attachKeeperAuthor(log) {
+  if (!log) return log;
+  if (!log.sabun || !log.position) {
+    try {
+      const u = await db.findUserById(log.userId);
+      if (u) { log.sabun = log.sabun || u.sabun || ''; log.position = log.position || u.position || ''; }
+    } catch (e) {}
+  }
+  return log;
 }
 
 // 초대 대상자 후보(활성 사용자) — 관리자 개설 화면의 체크리스트·소속/근무조 필터용
@@ -3032,6 +3815,9 @@ app.post('/api/tbm', requireAdmin, async (req, res) => {
   if (hazards.length > 1000) return err(res, 400, '위험요인은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
   if (!safetyMeasures) return err(res, 400, '안전대책을 입력해 주세요.', 'EMPTY_SAFETY_MEASURES');
   if (safetyMeasures.length > 1000) return err(res, 400, '안전대책은 1000자 이하로 입력해 주세요.', 'TOO_LONG');
+  // v34 — 공식 양식 별첨3-8 회의록 필드 (모두 선택 · 기존 개설 요청은 그대로 동작)
+  const recInput = await normalizeTbmRecordInput(body, req, { forCreate: true, zone });
+  if (recInput.error) return err(res, 400, recInput.error, recInput.code);
   const rawInv = body.inviteUserIds !== undefined ? body.inviteUserIds : body.invitees;
   if (!Array.isArray(rawInv) || !rawInv.length) return err(res, 400, '초대 대상자를 한 명 이상 선택해 주세요.', 'EMPTY_INVITEES');
   const ids = [...new Set(rawInv.map(Number).filter(n => Number.isInteger(n) && n > 0))];
@@ -3047,7 +3833,8 @@ app.post('/api/tbm', requireAdmin, async (req, res) => {
     const newId = await db.insertTbmSession({
       title, tbm_date: tbmDate, zone, work_content: workContent, hazards, safety_measures: safetyMeasures,
       created_by: req.user.id, created_by_name: req.user.name || req.user.login_id, status: 'open', created_at: createdAt,
-      allow_guest_sign: allowRaw ? 1 : 0
+      allow_guest_sign: allowRaw ? 1 : 0,
+      ...recInput.fields
     });
     await db.addTbmInvites(newId, ids);
     return newId;
@@ -3056,6 +3843,77 @@ app.post('/api/tbm', requireAdmin, async (req, res) => {
   const saved = await db.getTbmSession(id);
   const invites = await db.listTbmInvites(id);
   res.status(201).json({ ...tbmDetailPayload(saved, invites, req.user, []), created: true });
+});
+
+
+/* ============================================================
+   v34 TBM 문서 출력 (관리자) — 별첨3-7 활동 현황 · 별첨3-8 회의록
+   ============================================================ */
+// TBM 회의록 보완(관리자) — 전달한 필드만 갱신
+app.patch('/api/tbm/:id/record', requireAdmin, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getTbmSession(id);
+  if (!existing) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const input = await normalizeTbmRecordInput(req.body || {}, req, { partial: true });
+  if (input.error) return err(res, 400, input.error, input.code);
+  if (!Object.keys(input.fields).length) return err(res, 400, '보완할 내용이 없습니다.', 'EMPTY');
+  await db.updateTbmRecord(id, input.fields);
+  await audit(req, 'tbm.record_update', id, { fields: Object.keys(input.fields) });
+  const saved = await db.getTbmSession(id);
+  const [invites, guests] = await Promise.all([db.listTbmInvites(id), db.listTbmGuestSignatures(id)]);
+  res.json(tbmDetailPayload(saved, invites, req.user, guests));
+});
+function parseIdsQuery(req) {
+  const raw = req.query.ids ? String(req.query.ids) : '';
+  return raw.split(',').map(x => Number(x.trim())).filter(n => Number.isInteger(n) && n > 0).slice(0, 500);
+}
+// 별첨3-7 사업장 TBM 활동 현황 — .xlsx
+app.get('/api/tbm/export.xlsx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  const rows = await listTbmForExport(q);
+  const buf = await tbmActivityWorkbook(rows, q);
+  await audit(req, 'tbm.export_xlsx', null, { count: rows.length, from: q.from, to: q.to, zone: q.zone });
+  sendDocFile(res, buf, `hs2-tbm-activity-status-${todayKstLabel().replace(/-/g, '')}.xlsx`, XLSX_MIME);
+});
+// 별첨3-8 TBM 회의록 — 일괄 .docx (건당 1페이지)
+app.get('/api/tbm/export.docx', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  q.ids = parseIdsQuery(req);
+  const rows = await listTbmForExport(q);
+  const withPhotos = rows.length <= 30;
+  const recs = [];
+  for (const s of rows) recs.push(await tbmExportRecordOf(s, { withPhotos }));
+  const buf = await office.tbmBulkDocx(recs);
+  await audit(req, 'tbm.export_docx', null, { count: recs.length, from: q.from, to: q.to, bulk: true });
+  sendDocFile(res, buf, `hs2-tbm-minutes-${todayKstLabel().replace(/-/g, '')}.docx`, DOCX_MIME);
+});
+// TBM 일괄 PDF 인쇄용 데이터
+app.get('/api/tbm/export-data', requireAdmin, async (req, res) => {
+  const q = parseRangeQuery(req);
+  if (q.error) return err(res, 400, q.error, 'BAD_DATE');
+  q.zone = req.query.zone ? String(req.query.zone).trim() : '';
+  q.ids = parseIdsQuery(req);
+  const rows = await listTbmForExport(q);
+  const items = [];
+  for (const s of rows) items.push(await tbmExportRecordOf(s, { detail: true }));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, from: q.from, to: q.to, count: items.length, items });
+});
+// 건별 TBM 회의록 — .docx (활동 사진 포함)
+app.get('/api/tbm/:id/export.docx', requireAdmin, async (req, res) => {
+  const id = tbmId(req.params.id);
+  if (!id) return err(res, 400, 'TBM 번호가 올바르지 않습니다.', 'VALIDATION');
+  const session = await db.getTbmSession(id);
+  if (!session) return err(res, 404, 'TBM을 찾을 수 없습니다.', 'NOT_FOUND');
+  const rec = await tbmExportRecordOf(session, { withPhotos: true });
+  const buf = await office.tbmDocx(rec);
+  await audit(req, 'tbm.export_docx', id, { title: session.title, bulk: false });
+  sendDocFile(res, buf, `hs2-tbm-minute-${id}.docx`, DOCX_MIME);
 });
 
 // TBM 상세 — 관리자는 초대자 전원(자필 서명 이미지·서명시각·미서명자)+현장 서명, 일반은 본인 초대/서명 정보(비초대 403)

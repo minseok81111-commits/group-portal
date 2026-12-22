@@ -279,7 +279,27 @@ CREATE TABLE IF NOT EXISTS tbm_sessions (
   status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   created_at      TEXT NOT NULL,
   share_code      TEXT,                              -- 고유 8자리 영숫자 공유 코드 (QR·링크 현장 서명)
-  allow_guest_sign INTEGER NOT NULL DEFAULT 1        -- 1=비로그인 QR/링크 서명 허용
+  allow_guest_sign INTEGER NOT NULL DEFAULT 1,       -- 1=비로그인 QR/링크 서명 허용
+  -- v34: 공식 양식 별첨3-8 TBM 회의록 · 별첨3-7 활동 현황
+  activity_start      TEXT NOT NULL DEFAULT '',      -- 활동 시작 시각 HH:MM
+  activity_end        TEXT NOT NULL DEFAULT '',      -- 활동 종료 시각 HH:MM
+  target_post         TEXT NOT NULL DEFAULT '',      -- 대상 Post
+  cycle               TEXT NOT NULL DEFAULT '',      -- 주기 가이드(고위험 Post 매일 · 저위험 Post 매주)
+  biz_team            TEXT NOT NULL DEFAULT '',      -- 사업팀
+  biz_group           TEXT NOT NULL DEFAULT '',      -- 그룹
+  biz_dept            TEXT NOT NULL DEFAULT '',      -- 부서명
+  host_org            TEXT NOT NULL DEFAULT '',      -- 활동주관 소속
+  host_position       TEXT NOT NULL DEFAULT '',      -- 활동주관 직책
+  host_name           TEXT NOT NULL DEFAULT '',      -- 활동주관 성명
+  host_signature_data TEXT NOT NULL DEFAULT '',      -- 활동주관 자필 서명 (PNG DataURL)
+  focus_hazard        TEXT NOT NULL DEFAULT '',      -- 중점위험요인
+  focus_measure       TEXT NOT NULL DEFAULT '',      -- 중점위험요인 대책
+  pre_check_note      TEXT NOT NULL DEFAULT '',      -- 작업 전 안전점검 메모
+  post_result_note    TEXT NOT NULL DEFAULT '',      -- 작업 후 결과 메모
+  absentee_note       TEXT NOT NULL DEFAULT '',      -- 미참자 전달·숙지 여부 메모
+  daily_checks_json   TEXT NOT NULL DEFAULT '',      -- Daily 점검사항 5항목 Y/N JSON
+  photo1_attachment_id INTEGER,                      -- 활동 사진 1
+  photo2_attachment_id INTEGER                       -- 활동 사진 2
 );
 CREATE INDEX IF NOT EXISTS idx_tbm_sessions_date ON tbm_sessions(tbm_date DESC, id DESC);
 -- 공유 코드 고유 인덱스는 migrateTbmColumns() 에서 컬럼 보장 후 만든다(구버전 DB 호환).
@@ -413,6 +433,34 @@ CREATE TABLE IF NOT EXISTS keeper_logs (
   confirmed_by        TEXT NOT NULL DEFAULT '',      -- 확인자 이름
   confirmed_by_id     INTEGER,
   confirmed_at        TEXT,
+  -- v34: 안전지킴이 활동보고서 통합양식 (Ⅰ 기본정보 · Ⅱ 활동내용 · Ⅲ 위험성평가 · Ⅳ 활동사진 · Ⅴ 개선제안 연계)
+  hire_date           TEXT NOT NULL DEFAULT '',      -- 입사일자
+  activity_period     TEXT NOT NULL DEFAULT '',      -- 활동기간 (예: 2026년 12월)
+  survey_result       TEXT NOT NULL DEFAULT '',      -- Ⅱ 유해·위험요인 조사 결과
+  action_content      TEXT NOT NULL DEFAULT '',      -- Ⅱ 개선 조치내용
+  request_content     TEXT NOT NULL DEFAULT '',      -- Ⅱ 조치 요청 사항
+  near_miss_share     TEXT NOT NULL DEFAULT '',      -- Ⅱ 아차사고 사례 공유
+  hazard_factor       TEXT NOT NULL DEFAULT '',      -- Ⅲ 위험요인
+  hazard_type         TEXT NOT NULL DEFAULT '',      -- Ⅲ 주요 유형
+  likelihood          INTEGER,                       -- Ⅲ 가능성 (1~5)
+  severity            INTEGER,                       -- Ⅲ 중대성 (1~4)
+  risk_score          INTEGER,                       -- Ⅲ 위험성 크기 = 가능성 × 중대성
+  risk_level          TEXT NOT NULL DEFAULT '',      -- Ⅲ 관리 기준 (허용 불가 · 중대한 · 상당한 · 경미한 · 허용 가능한 · 수용 가능한)
+  after_likelihood    INTEGER,                       -- Ⅲ 개선 후 가능성
+  after_severity      INTEGER,                       -- Ⅲ 개선 후 중대성
+  after_score         INTEGER,                       -- Ⅲ 개선 후 위험성 크기
+  after_level         TEXT NOT NULL DEFAULT '',      -- Ⅲ 개선 후 관리 기준
+  measures_json       TEXT NOT NULL DEFAULT '',      -- Ⅲ 개선대책 우선순위 JSON (1 본질적 · 2 공학적 · 3 관리적 · 4 개인 보호구)
+  photo_before_1      INTEGER,
+  photo_before_2      INTEGER,
+  photo_after_1       INTEGER,
+  photo_after_2       INTEGER,
+  photo_near_1        INTEGER,
+  photo_near_2        INTEGER,
+  photo_note          TEXT NOT NULL DEFAULT '',      -- Ⅳ 사진 위치·설명
+  proposal_linked     INTEGER NOT NULL DEFAULT 0,    -- Ⅴ 산안위 개선제안 함께 등록 여부
+  proposal_id         INTEGER,                       -- Ⅴ 자동 생성된 safety_proposals.id
+  proposal_json       TEXT NOT NULL DEFAULT '',      -- Ⅴ 개선제안 입력값 JSON
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL
 );
@@ -453,6 +501,7 @@ async function init(opts = {}) {
     await migrateUserColumns(state);
     await migrateTbmColumns(state);
     await migrateFpV33Columns(state);
+    await migrateV34Columns(state);
     return state;
   }
   const Database = (() => {
@@ -472,7 +521,82 @@ async function init(opts = {}) {
   await migrateUserColumns(state);
   await migrateTbmColumns(state);
   await migrateFpV33Columns(state);
+  await migrateV34Columns(state);
   return state;
+}
+
+/* ------------------------------------------------- v34 TBM 회의록 · 안전지킴이 활동보고서 무중단 마이그레이션
+   이미 운영 중인 DB(로컬 SQLite · 클라우드 PostgreSQL)에 컬럼을 안전하게 보탠다.
+   · tbm_sessions : 활동시간·대상 Post·주기·조직·활동주관·중점위험요인·메모·Daily 점검·활동사진 2장
+   · keeper_logs  : 활동보고서 통합양식 Ⅰ~Ⅴ (기본정보·활동내용·위험성평가·활동사진·개선제안 연계)
+   이미 있는 컬럼은 건드리지 않으며 기존 레코드는 기본값('')으로 유지된다. */
+async function migrateV34Columns(s) {
+  const plan = {
+    tbm_sessions: [
+      ['activity_start', "TEXT NOT NULL DEFAULT ''"],
+      ['activity_end', "TEXT NOT NULL DEFAULT ''"],
+      ['target_post', "TEXT NOT NULL DEFAULT ''"],
+      ['cycle', "TEXT NOT NULL DEFAULT ''"],
+      ['biz_team', "TEXT NOT NULL DEFAULT ''"],
+      ['biz_group', "TEXT NOT NULL DEFAULT ''"],
+      ['biz_dept', "TEXT NOT NULL DEFAULT ''"],
+      ['host_org', "TEXT NOT NULL DEFAULT ''"],
+      ['host_position', "TEXT NOT NULL DEFAULT ''"],
+      ['host_name', "TEXT NOT NULL DEFAULT ''"],
+      ['host_signature_data', "TEXT NOT NULL DEFAULT ''"],
+      ['focus_hazard', "TEXT NOT NULL DEFAULT ''"],
+      ['focus_measure', "TEXT NOT NULL DEFAULT ''"],
+      ['pre_check_note', "TEXT NOT NULL DEFAULT ''"],
+      ['post_result_note', "TEXT NOT NULL DEFAULT ''"],
+      ['absentee_note', "TEXT NOT NULL DEFAULT ''"],
+      ['daily_checks_json', "TEXT NOT NULL DEFAULT ''"],
+      ['photo1_attachment_id', 'INTEGER'],
+      ['photo2_attachment_id', 'INTEGER']
+    ],
+    keeper_logs: [
+      ['hire_date', "TEXT NOT NULL DEFAULT ''"],
+      ['activity_period', "TEXT NOT NULL DEFAULT ''"],
+      ['survey_result', "TEXT NOT NULL DEFAULT ''"],
+      ['action_content', "TEXT NOT NULL DEFAULT ''"],
+      ['request_content', "TEXT NOT NULL DEFAULT ''"],
+      ['near_miss_share', "TEXT NOT NULL DEFAULT ''"],
+      ['hazard_factor', "TEXT NOT NULL DEFAULT ''"],
+      ['hazard_type', "TEXT NOT NULL DEFAULT ''"],
+      ['likelihood', 'INTEGER'],
+      ['severity', 'INTEGER'],
+      ['risk_score', 'INTEGER'],
+      ['risk_level', "TEXT NOT NULL DEFAULT ''"],
+      ['after_likelihood', 'INTEGER'],
+      ['after_severity', 'INTEGER'],
+      ['after_score', 'INTEGER'],
+      ['after_level', "TEXT NOT NULL DEFAULT ''"],
+      ['measures_json', "TEXT NOT NULL DEFAULT ''"],
+      ['photo_before_1', 'INTEGER'],
+      ['photo_before_2', 'INTEGER'],
+      ['photo_after_1', 'INTEGER'],
+      ['photo_after_2', 'INTEGER'],
+      ['photo_near_1', 'INTEGER'],
+      ['photo_near_2', 'INTEGER'],
+      ['photo_note', "TEXT NOT NULL DEFAULT ''"],
+      ['proposal_linked', 'INTEGER NOT NULL DEFAULT 0'],
+      ['proposal_id', 'INTEGER'],
+      ['proposal_json', "TEXT NOT NULL DEFAULT ''"]
+    ]
+  };
+  if (s.kind === 'sqlite') {
+    for (const [table, cols] of Object.entries(plan)) {
+      const have = new Set(s.sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+      for (const [name, def] of cols) {
+        if (!have.has(name)) s.sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
+      }
+    }
+    return;
+  }
+  for (const [table, cols] of Object.entries(plan)) {
+    for (const [name, def] of cols) {
+      await s.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${name} ${def}`);
+    }
+  }
 }
 
 /* ------------------------------------------------- v33 공식 양식 2종 무중단 마이그레이션
@@ -1183,7 +1307,18 @@ function tbmRow(r) {
     createdBy: Number(r.created_by), createdByName: r.created_by_name || '',
     status: r.status, createdAt: r.created_at,
     shareCode: r.share_code || '',
-    allowGuestSign: r.allow_guest_sign === undefined || r.allow_guest_sign === null ? true : Number(r.allow_guest_sign) === 1
+    allowGuestSign: r.allow_guest_sign === undefined || r.allow_guest_sign === null ? true : Number(r.allow_guest_sign) === 1,
+    // v34 공식 양식 회의록·활동현황
+    activityStart: r.activity_start || '', activityEnd: r.activity_end || '',
+    targetPost: r.target_post || '', cycle: r.cycle || '',
+    bizTeam: r.biz_team || '', bizGroup: r.biz_group || '', bizDept: r.biz_dept || '',
+    hostOrg: r.host_org || '', hostPosition: r.host_position || '', hostName: r.host_name || '',
+    hostSignatureData: r.host_signature_data || '',
+    focusHazard: r.focus_hazard || '', focusMeasure: r.focus_measure || '',
+    preCheckNote: r.pre_check_note || '', postResultNote: r.post_result_note || '',
+    absenteeNote: r.absentee_note || '', dailyChecksJson: r.daily_checks_json || '',
+    photo1AttachmentId: r.photo1_attachment_id == null ? null : Number(r.photo1_attachment_id),
+    photo2AttachmentId: r.photo2_attachment_id == null ? null : Number(r.photo2_attachment_id)
   };
 }
 function tbmGuestRow(r) {
@@ -1249,10 +1384,31 @@ async function insertTbmSession(t) {
     if (!shareCode) shareCode = randomTbmShareCode() + randomTbmShareCode().slice(0, 2);
   }
   const allowGuest = t.allow_guest_sign === undefined ? 1 : (Number(t.allow_guest_sign) ? 1 : 0);
-  return insert(`INSERT INTO tbm_sessions (title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status, created_at, share_code, allow_guest_sign)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  return insert(`INSERT INTO tbm_sessions (title, tbm_date, zone, work_content, hazards, safety_measures, created_by, created_by_name, status, created_at, share_code, allow_guest_sign,
+      activity_start, activity_end, target_post, cycle, biz_team, biz_group, biz_dept, host_org, host_position, host_name, host_signature_data,
+      focus_hazard, focus_measure, pre_check_note, post_result_note, absentee_note, daily_checks_json, photo1_attachment_id, photo2_attachment_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [t.title, t.tbm_date, t.zone, t.work_content, t.hazards, t.safety_measures,
-      t.created_by, t.created_by_name, t.status || 'open', t.created_at, shareCode, allowGuest]);
+      t.created_by, t.created_by_name, t.status || 'open', t.created_at, shareCode, allowGuest,
+      t.activity_start || '', t.activity_end || '', t.target_post || '', t.cycle || '',
+      t.biz_team || '', t.biz_group || '', t.biz_dept || '', t.host_org || '', t.host_position || '', t.host_name || '', t.host_signature_data || '',
+      t.focus_hazard || '', t.focus_measure || '', t.pre_check_note || '', t.post_result_note || '', t.absentee_note || '',
+      t.daily_checks_json || '', t.photo1_attachment_id ?? null, t.photo2_attachment_id ?? null]);
+}
+// v34 — TBM 회의록 보완(관리자): 전달한 필드만 갱신한다.
+const TBM_RECORD_COLS = ['activity_start', 'activity_end', 'target_post', 'cycle', 'biz_team', 'biz_group', 'biz_dept',
+  'host_org', 'host_position', 'host_name', 'host_signature_data', 'focus_hazard', 'focus_measure',
+  'pre_check_note', 'post_result_note', 'absentee_note', 'daily_checks_json', 'photo1_attachment_id', 'photo2_attachment_id',
+  'hazards', 'safety_measures', 'work_content', 'title', 'zone'];
+async function updateTbmRecord(id, f) {
+  const sets = [];
+  const params = [];
+  for (const c of TBM_RECORD_COLS) {
+    if (Object.prototype.hasOwnProperty.call(f, c)) { sets.push(`${c} = ?`); params.push(f[c] === undefined ? null : f[c]); }
+  }
+  if (!sets.length) return 0;
+  params.push(id);
+  return (await run(`UPDATE tbm_sessions SET ${sets.join(', ')} WHERE id = ?`, params)).changes;
 }
 async function setTbmAllowGuestSign(id, allow) {
   return (await run('UPDATE tbm_sessions SET allow_guest_sign = ? WHERE id = ?', [Number(allow) ? 1 : 0, id])).changes;
@@ -1973,6 +2129,7 @@ const KEEPER_ITEM_LABEL = {
   fire: '화재·난방기구', exit: '비상구·소화기', thermal: '한랭·온열질환 예방'
 };
 function keeperRow(r) {
+  const numOrNull = v => (v == null || v === '' ? null : Number(v));
   return {
     id: Number(r.id), logDate: r.log_date, shift: r.shift || '', zone: r.zone || '',
     userId: Number(r.user_id), userName: r.user_name || '', deptPath: r.dept_path || '',
@@ -1982,7 +2139,22 @@ function keeperRow(r) {
     signatureData: r.signature_data || null,
     status: r.status, confirmComment: r.confirm_comment || '', confirmedBy: r.confirmed_by || '',
     confirmedById: r.confirmed_by_id == null ? null : Number(r.confirmed_by_id), confirmedAt: r.confirmed_at || null,
-    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
+    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at,
+    // v34 안전지킴이 활동보고서 통합양식
+    hireDate: r.hire_date || '', activityPeriod: r.activity_period || '',
+    surveyResult: r.survey_result || '', actionContent: r.action_content || '',
+    requestContent: r.request_content || '', nearMissShare: r.near_miss_share || '',
+    hazardFactor: r.hazard_factor || '', hazardType: r.hazard_type || '',
+    likelihood: numOrNull(r.likelihood), severity: numOrNull(r.severity), riskScore: numOrNull(r.risk_score),
+    riskLevel: r.risk_level || '',
+    afterLikelihood: numOrNull(r.after_likelihood), afterSeverity: numOrNull(r.after_severity),
+    afterScore: numOrNull(r.after_score), afterLevel: r.after_level || '',
+    measuresJson: r.measures_json || '',
+    photoBefore1: numOrNull(r.photo_before_1), photoBefore2: numOrNull(r.photo_before_2),
+    photoAfter1: numOrNull(r.photo_after_1), photoAfter2: numOrNull(r.photo_after_2),
+    photoNear1: numOrNull(r.photo_near_1), photoNear2: numOrNull(r.photo_near_2),
+    photoNote: r.photo_note || '',
+    proposalLinked: Number(r.proposal_linked) === 1, proposalId: numOrNull(r.proposal_id), proposalJson: r.proposal_json || ''
   };
 }
 function keeperWhere(opts = {}) {
@@ -2013,12 +2185,27 @@ async function insertKeeperLog(l) {
   const it = l.items || {};
   return insert(`INSERT INTO keeper_logs
     (log_date, shift, zone, user_id, user_name, dept_path, item_ppe, item_equip, item_floor, item_fire, item_exit, item_thermal,
-     guidance, notes, photo_attachment_id, signature_data, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     guidance, notes, photo_attachment_id, signature_data, status, created_at, updated_at,
+     hire_date, activity_period, survey_result, action_content, request_content, near_miss_share,
+     hazard_factor, hazard_type, likelihood, severity, risk_score, risk_level,
+     after_likelihood, after_severity, after_score, after_level, measures_json,
+     photo_before_1, photo_before_2, photo_after_1, photo_after_2, photo_near_1, photo_near_2, photo_note,
+     proposal_linked, proposal_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [l.log_date, l.shift || '', l.zone || '', l.user_id, l.user_name || '', l.dept_path || '',
       it.ppe, it.equip, it.floor, it.fire, it.exit, it.thermal,
       l.guidance || '', l.notes || '', l.photo_attachment_id ?? null, l.signature_data, l.status || 'pending',
-      l.created_at, l.updated_at || l.created_at]);
+      l.created_at, l.updated_at || l.created_at,
+      l.hire_date || '', l.activity_period || '', l.survey_result || '', l.action_content || '', l.request_content || '', l.near_miss_share || '',
+      l.hazard_factor || '', l.hazard_type || '', l.likelihood ?? null, l.severity ?? null, l.risk_score ?? null, l.risk_level || '',
+      l.after_likelihood ?? null, l.after_severity ?? null, l.after_score ?? null, l.after_level || '', l.measures_json || '',
+      l.photo_before_1 ?? null, l.photo_before_2 ?? null, l.photo_after_1 ?? null, l.photo_after_2 ?? null,
+      l.photo_near_1 ?? null, l.photo_near_2 ?? null, l.photo_note || '',
+      l.proposal_linked ? 1 : 0, l.proposal_json || '']);
+}
+async function updateKeeperLogProposal(id, proposalId, proposalJson) {
+  return (await run('UPDATE keeper_logs SET proposal_linked = 1, proposal_id = ?, proposal_json = ?, updated_at = ? WHERE id = ?',
+    [proposalId, proposalJson || '', new Date().toISOString(), id])).changes;
 }
 async function confirmKeeperLog(id, f) {
   return (await run(`UPDATE keeper_logs SET status = ?, confirm_comment = ?, confirmed_by = ?, confirmed_by_id = ?, confirmed_at = ?, updated_at = ? WHERE id = ?`,
@@ -2029,9 +2216,9 @@ async function deleteKeeperLog(id) {
 }
 async function listKeeperLogsForExport(max = 20000) {
   const n = Math.min(Math.max(1, Number(max) || 20000), 50000);
-  const rows = await all(`SELECT k.*, u.login_id AS author_login_id, u.sabun AS author_sabun
+  const rows = await all(`SELECT k.*, u.login_id AS author_login_id, u.sabun AS author_sabun, u.position AS author_position
     FROM keeper_logs k LEFT JOIN users u ON u.id = k.user_id ORDER BY k.log_date DESC, k.id DESC LIMIT ?`, [n]);
-  return rows.map(r => ({ ...keeperRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '' }));
+  return rows.map(r => ({ ...keeperRow(r), authorLoginId: r.author_login_id || '', authorSabun: r.author_sabun || '', authorPosition: r.author_position || '' }));
 }
 async function keeperSummary() {
   const r = await get(`SELECT COUNT(*) AS total,
@@ -2338,7 +2525,7 @@ module.exports = {
   recordNoticeRead, countActiveUsers, noticeReadCounts, getNoticeReadStat, getNoticeReadSummary, listAllNoticeReads,
   listHandovers, getHandover, insertHandover, ackHandover,
   listFeedbacks, getFeedback, insertFeedback, updateFeedbackStatus, feedbackSummary,
-  listTbmSessions, listTbmForUser, getTbmSession, getTbmSessionByShareCode, insertTbmSession, addTbmInvites, listTbmInvites, getTbmInvite,
+  listTbmSessions, listTbmForUser, getTbmSession, getTbmSessionByShareCode, insertTbmSession, updateTbmRecord, addTbmInvites, listTbmInvites, getTbmInvite,
   signTbmInvite, getTbmProgress, setTbmStatus, setTbmAllowGuestSign, countTbmPending, findActiveUserIds, listAllTbmInvites,
   listTbmGuestSignatures, countTbmGuestSignatures, findTbmGuestSignature, insertTbmGuestSignature, listAllTbmGuestSignatures,
   insertShift, insertShiftsBulk, getShiftsBetween,
@@ -2354,6 +2541,6 @@ module.exports = {
   updateProposalFinal, updateProposalStatus,
   listProposalReviews, listAllProposalReviews, getProposalReview, findProposalReviewByName, insertProposalReview, updateProposalReview, deleteProposalReview, deleteProposalReviewsOfProposal,
   listRiskOpinions, getRiskOpinion, insertRiskOpinion, updateRiskOpinion, deleteRiskOpinion, listRiskOpinionsForExport, riskSummary,
-  listKeeperLogs, getKeeperLog, insertKeeperLog, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
+  listKeeperLogs, getKeeperLog, insertKeeperLog, updateKeeperLogProposal, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
   workSummary
 };

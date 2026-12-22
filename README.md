@@ -87,6 +87,7 @@ projects/group-portal/
 ├─ org.js             트리형 조직도 — 기본 부서 골격(HS2사업팀 등)·부서 경로(`>`) 파싱·계층 트리 생성
 ├─ mailer.js          순회점검·이슈 사진/내용 자동 메일 발송 (Brevo → Resend, HTTPS API)
 ├─ r2.js              Cloudflare R2(S3 호환) 오브젝트 스토리지 — Node 내장 crypto 로 SigV4 서명(외부 패키지 0)
+├─ office.js          (v34) 공식 양식 문서 생성기 — 엑셀(.xlsx, ExcelJS)·워드(.docx, docx) · TBM 회의록(별첨3-8)·TBM 활동현황(별첨3-7)·안전지킴이 활동보고서(통합양식)·개선제안 심사표·위험요인 조사 21문항·위험성평가 6단계/우선순위 상수
 ├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
 ├─ seed-data.json     기존 데모에서 추출한 원본 데이터 (scripts/extract-demo-data.mjs 로 재생성 가능)
 ├─ safety-seed.js     안전자료실(#/safety) 기본 자료 5건(v27)·기존 데모 안전자료 4분류 정리·체크리스트 CSV·KOSHA 공식 자료 3건(v28) — server.js ensureSafetyLibrary() · ensureSafetyLibraryKosha() 가 각각 1회 적용
@@ -117,6 +118,7 @@ projects/group-portal/
 │  ├─ verify-v31.py         v31 홈 히어로 사진 자동 맞춤 실브라우저 점검(잘림 0·contain/cover+blur 두 겹·비율 자동 높이·크로스페이드 높이 튐 0·문구 여백·전체메뉴 4그룹) + 스크린샷
 │  ├─ verify-v32.py         v32 홈 히어로 그림자·비녜트 제거 실브라우저 점검(box-shadow 0·배경 blur+원래 밝기·하단 얇은 페이드만·7장 문구 대비 AA 실측·v31 회귀) + 스크린샷
 │  ├─ verify-v33.py         v33 공식 양식 2종(위험요인 조사 21문항 4카테고리·양호/불량·조건부 입력·인쇄/CSV · 산안위 위원회/최종 심사표 6항목 120점·절사평균·등급·적용 범위) 실브라우저 점검 + 스크린샷
+│  ├─ verify-v34.py         (v34) 대회 제출급 무결점 점검 — TBM 회의록·안전지킴이 활동보고서·4대 실무 문서 일괄 출력(엑셀·워드·PDF·선택 인쇄) · CLS/깜빡임 0 · 360/390/1280 가로 넘침 0 · 44px 터치/대비 AA · 실제 파일 openpyxl/XML 무결성 · 더블클릭 방지 + 스크린샷
 │  ├─ backup.js       백업 스크립트
 │  └─ set-password.js 샘플 계정 비밀번호 변경(관리용)
 ├─ uploads/           첨부 저장소 (정적 공개 X, .gitignore)
@@ -245,9 +247,23 @@ projects/group-portal/
 | GET | `/api/risk-opinions/export-checklist.csv` | 관리자·최고관리자(일반 403) | (v33) 공식 양식 「위험요인 조사(사업장 순회점검)」 21문항 CSV(UTF-8 BOM · `hs2-risk-checklist.csv`) — 번호·점검일·소속·조사 업무 또는 점검 장소·근로자 성명·구분·점검내용(공식 원문)·양호/불량·문제점/개선방향·위험정도·작성자·상태 (기록당 21행) |
 | GET | `/api/keeper-logs?status=&date=&from=&to=&q=` | 로그인 | 안전지킴이 활동일지 목록(`keeper_logs`) — 상태(`pending` 확인대기/`confirmed` 확인완료)·활동일(`date=YYYY-MM-DD`)·기간·검색, `summary{total,pending,confirmed,today}`, `items`(현장 6대 점검항목 메타)·`states`·`statuses` |
 | POST | `/api/keeper-logs` | 로그인 | 활동일지 제출 — `logDate`(기본 오늘 KST)·`shift`(주간/야간/교대)·`zone`·`items{ppe,equip,floor,fire,exit,thermal}`(각 `ok` 양호/`warn` 주의/`bad` 불량, 빠진 항목은 `ok`)·`guidance`(계도·시정)·`notes`·`photoAttachmentId`·`signatureData`(지킴이 자필 서명 PNG DataURL), 상태 `pending`, 감사로그 `keeper.create`. 검증 400 `BAD_DATE`·`BAD_SHIFT`·`EMPTY_ZONE`·`BAD_ITEM`·`EMPTY_SIGNATURE`·`BAD_SIGNATURE`·`BAD_PHOTO` |
+| POST | `/api/keeper-logs` (v34 확장) | 로그인 | 통합양식 필드 추가 허용 — `hireDate`·`activityPeriod`·`surveyResult`·`actionContent`·`requestContent`·`nearMissShare`·`hazardFactor`·`hazardType`·`likelihood`(1~5)·`severity`(1~4)·`afterLikelihood`·`afterSeverity`·`measures`(1~4 다중)·`photoBefore1~2`·`photoAfter1~2`·`photoNear1~2`·`photoNote`·`proposal{linked,kind,topic,purpose,current,problem,plan,effect,grade}` → 위험성 크기 자동 계산(6단계 라벨) · `proposal.linked=true` 면 `safety_proposals` 자동 생성 후 `proposal_id` 연결(기존 6대 항목·서명 필수 검증 유지)
 | GET | `/api/keeper-logs/:id` | 로그인 | 활동일지 상세, 없으면 404 |
 | PATCH | `/api/keeper-logs/:id/confirm` | 관리자·최고관리자(일반 403) | 관리자 일지 확인 — `comment`(확인 코멘트), 확인자·확인일시 기록(이미 확인된 일지는 `unchanged:true`), 감사로그 `keeper.confirm` |
 | GET | `/api/keeper-logs/export.csv` | 관리자·최고관리자(일반 403) | 안전지킴이 CSV(UTF-8 BOM · `hs2-keeper-logs.csv` · 23열: 번호·활동일·근무조·구역·지킴이·아이디·사번·부서·①~⑥ 6대 항목(양호/주의/불량)·계도·시정 내용·특이사항·사진·자필서명(제출)·확인상태·확인 코멘트·확인자·확인일시·제출일시), 감사로그 `keeper.export` |
+| PATCH | `/api/tbm/:id/record` | 관리자·최고관리자(일반 403) | (v34) TBM 회의록 보완(별첨3-8) — `activityStart`·`activityEnd`(HH:MM)·`targetPost`·`focusHazard`·`focusMeasure`·`preCheckNote`·`postResultNote`·`absenteeNote`·`dailyChecks{riskAssessment,fitness,ppe,sop,hazardAware}`(Y/N)·`hostSignatureData`(PNG DataURL)·`photo1AttachmentId`·`photo2AttachmentId`. 보낸 필드만 수정, 없으면 400 `EMPTY` |
+| GET | `/api/tbm/export.xlsx?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 별첨3-7 「사업장 TBM 활동 현황」 엑셀 — 열 순서 `NO·사업팀·그룹·부서명·활동일자·활동시간·대상 Post·대상자·참석자·미참자·TBM 주관·사진1·사진2·회의록 작성(Y/N)·비고` · 파일명 `hs2-tbm-activity-status-YYYYMMDD.xlsx` |
+| GET | `/api/tbm/export.docx?from=&to=&zone=` · `/api/tbm/:id/export.docx` | 관리자·최고관리자(일반 403) | (v34) TBM 회의록(별첨3-8) 워드 — 일괄은 건당 1페이지(페이지 나눔) · 건별 `hs2-tbm-minute-ID.docx` |
+| GET | `/api/tbm/export-data?from=&to=&zone=&ids=` | 관리자·최고관리자(일반 403) | (v34) TBM 일괄 PDF 인쇄용 JSON(회의록 필드·참석자 서명·사진 URL 포함) |
+| GET | `/api/proposals/export.xlsx?from=&to=&dept=` | 관리자·최고관리자(일반 403) | (v34) 개선제안 관리양식 엑셀 4시트 — `요약`·`제안 목록`·`위원회 심사표`·`최종 심사표`(절사평균·등급·적용 범위·검토 의견) |
+| GET | `/api/proposals/export.docx?from=&to=&dept=` · `/api/proposals/:id/export.docx` | 관리자·최고관리자(일반 403) | (v34) 위원회/최종 심사표 워드 — 일괄 페이지 나눔 · 건별 `hs2-proposal-ID-sheets.docx` |
+| GET | `/api/proposals/export-data?from=&to=&ids=` | 관리자·최고관리자(일반 403) | (v34) 개선제안 일괄 PDF 인쇄용 JSON(선택 `ids` 지원) |
+| GET | `/api/risk-opinions/export.xlsx?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 위험요인 조사 관리 엑셀 — `요약` 시트 + 건별 21문항 시트(`조사 #id` · 공식 5열: 구분·점검내용·양호/불량·문제점/개선방향·위험정도) |
+| GET | `/api/risk-opinions/export.docx?from=&to=&zone=` · `/api/risk-opinions/:id/export.docx` | 관리자·최고관리자(일반 403) | (v34) 위험요인 조사 21문항 워드 — 일괄 페이지 나눔 · 건별 `hs2-risk-checklist-ID.docx` |
+| GET | `/api/risk-opinions/export-data?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 위험요인 조사 일괄 PDF 인쇄용 JSON(21문항·서명·요약) |
+| GET | `/api/keeper-logs/export.xlsx?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 안전지킴이 활동보고서 엑셀 — `요약`·`활동보고서`(35열: 기본정보·활동내용·위험성 크기/수준·개선 후·우선순위·사진·개선제안 연계) |
+| GET | `/api/keeper-logs/export.docx?from=&to=&zone=` · `/api/keeper-logs/:id/export.docx` | 관리자·최고관리자(일반 403) | (v34) 안전지킴이 활동보고서(통합양식 Ⅰ~Ⅴ) 워드 — 일괄 페이지 나눔 · 건별 `hs2-keeper-report-ID.docx` |
+| GET | `/api/keeper-logs/export-data?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 안전지킴이 일괄 PDF 인쇄용 JSON(6단계 `riskLevels`·우선순위 `measureDefs` 포함) |
 | GET | `/api/work-summary` | 로그인 | 홈 4대 실무 바로가기 카드 실시간 건수 — `proposals{total,pending}`, `risk{total,pending}`, `keeper{total,today,pending}`, `tbm{total,open,pending}`(내 미서명). `GET /api/bootstrap` 응답에도 `work` 로 포함 |
 | GET | `/api/reports/summary?range=week|month|30d` | 로그인 | 보고서·통계 집계(가짜 샘플 0 · 실제 테이블 `patrol_inspections`·`issues`·`tbm_sessions`·`tbm_invites`·`tbm_guest_signatures`·`handovers`·`posts`·`notice_reads`·`users`). `range=month`(이번 달 1일~말일, 기본)·`week`(이번 주 월~일)·`30d`(오늘 포함 최근 30일) 또는 `start`·`end`(YYYY-MM-DD, KST · 최대 366일). 응답: `range`, `patrol{total,flagged,needsAction,resolved,daily,byZone}`, `issues{total,open,doing,done,doneRate,byStatus}`, `tbm{sessions,closed,invites,signed,signRate,guests}`, `handovers{total,acked,ackRate}`, `notices{activeUsers,recent,avgReadRate}(최근 발행 공지 5건)`, `teams[{team,members,patrols,issues,tbmSigned}]`. 잘못된 기간 400 `BAD_RANGE`·`BAD_DATE` |
 | GET | `/api/reports/summary.csv?range=…` | 로그인 | 보고서 CSV(UTF-8 BOM · CRLF · `hs2-report-<range>-<from>_<to>.csv`) — 핵심 지표·순회점검 일자별/구역별·이슈 현황·모바일 TBM·인수인계·공지 열람률·팀별 활동 요약, 감사로그 `report.export`(보고서 CSV 내보내기) |
@@ -298,6 +314,10 @@ projects/group-portal/
 - `proposal_reviews`(v33): id, proposal_id, reviewer_name, reviewer_id, review_date, excluded(1=제척), excluded_reason, scores_json(항목별 득점), total(0~120), memo, created_at, updated_at — 제척 제외 유효 위원 3명 이상이면 최고점·최하점 위원을 뺀 절사평균, 2명 이하면 전체 평균
 - `risk_opinions`(v33 추가 컬럼 · 무중단 자동 추가): org_path(소속), worker_name(근로자 성명), checklist_json(점검일·요일·장소·21문항 {no, answer(ok/bad), problem, severity(high/mid/low)})
 - `safety_proposals`(v33 추가 컬럼 · 무중단 자동 추가): chair_name, final_date, applied_scope, review_opinion, adjusted_grade, final_by, final_by_id, final_at
+
+- `tbm_sessions`(v34 추가 컬럼 · SQLite `PRAGMA table_info` / PostgreSQL `ADD COLUMN IF NOT EXISTS` 자동): activity_start, activity_end, target_post, cycle, biz_team, biz_group, biz_dept, host_org, host_position, host_name, host_signature_data, focus_hazard, focus_measure, pre_check_note, post_result_note, absentee_note, daily_checks_json, photo1_attachment_id, photo2_attachment_id
+- `keeper_logs`(v34 추가 컬럼 · 자동): hire_date, activity_period, survey_result, action_content, request_content, near_miss_share, hazard_factor, hazard_type, likelihood, severity, risk_score, risk_level, after_likelihood, after_severity, after_score, after_level, measures_json, photo_before_1, photo_before_2, photo_after_1, photo_after_2, photo_near_1, photo_near_2, photo_note, proposal_linked, proposal_id, proposal_json
+- 문서 생성 패키지(v34): `exceljs@4.4.0`(서버 .xlsx) · `docx@9.19.0`(서버 .docx) — Render 512MB 환경에서 표·테두리·여백을 서버에서 가볍게 생성하고, PDF 는 한글 폰트/OOM 없이 클라이언트 `@media print` A4 공식 양식(`window.print()` → 인쇄 / PDF 저장, 일괄은 건당 1페이지)으로 출력
 
 **주민등록번호 칼럼은 없습니다.** 개인정보 처리방침 초안은 `downloads/privacy-kit/` 를 그대로 쓰세요(이 프로젝트에서 새로 만들지 않음).
 
@@ -466,6 +486,14 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
 - **750명 성능**: 일괄 등록의 초기 비밀번호(사번) 해시는 비동기 cost 8·100명 묶음으로 처리해(초기 비번은 첫 로그인 후 변경) 몇 초 안에 끝나며, 개별 추가·본인 변경 비번은 cost 10으로 저장합니다. 계정 INSERT는 50개씩 다중행으로 넣어 SQLite·PostgreSQL 모두 빠릅니다. 화면 목록은 80명씩 더 보기로 불러옵니다.
 
 ## 10. 변경 이력
+- 2026-12-22: **v34 모바일 TBM 공식 회의록(별첨3-8) · 안전지킴이 활동보고서 통합양식 · 4대 실무 원클릭 엑셀/워드/PDF 일괄 출력 · SW v34**
+  현장은 폰으로 몇 번 탭해 끝내고 → 데이터는 DB 한곳에 쌓이고 → 관리자는 버튼 한 번으로 제출용 엑셀·워드·PDF를 뽑는 구조를 완성했습니다.
+  ① **`#/tbm`** — 빠른 시간 칩(주간 06:55~07:00 / 야간 17:55~18:00 / 직접 입력)·주기 가이드 칩(고위험 Post 매일 / 저위험 Post 매주)·권장 4~10명 안내, 대상 Post, 활동주관(소속·직책·성명 자동 채움 + 자필 서명 패드), 잠재위험요인↔대책·중점위험요인↔대책, Daily 점검 5항목(Y/N), 작업 전 안전점검·작업 후 결과·미참자 전달 숙지 메모, 활동 사진 1~2장(촬영일자 자동 표기). 상세에 회의록 카드 + 관리자 '회의록 보완' 폼(`PATCH /api/tbm/:id/record`), 별첨3-7 활동현황 `.xlsx`(공식 15열)·회의록 `.docx`·인쇄/PDF(회의록+서명부 2페이지). QR 비로그인 현장 서명 유지.
+  ② **`#/keeper`** — 통합양식 Ⅰ 기본정보(계정 자동 채움·입사일자·활동기간) / Ⅱ 주요 활동 4칸 / Ⅲ 위험성평가(근거 「사업장 위험성평가에 관한 지침」 고용노동부고시 제2026-73호 · 아차사고 포함 제10조제3항, 가능성 1~5 × 중대성 1~4 곱셈법 자동 계산 → 20~16 허용 불가 · 15 중대한 · 12~9 상당한 · 8~6 경미한 · 5~4 허용 가능한 · 3~1 수용 가능한 6단계 배지 점등, 개선 후 전/후 비교, 개선대책 우선순위 4종 다중 선택) / Ⅳ 활동 사진(개선 전·후 최대 2쌍 + 아차사고 2장 + 위치·설명) / Ⅴ 개선 제안 연계 아코디언(구분·주제·목적·현행·문제점·개선방안·기대효과·희망등급 + 토글 켜고 제출 시 `safety_proposals` 자동 생성 연결).
+  ③ **4대 실무 문서 일괄 출력** — 모든 목록 화면 상단 `문서 일괄 출력` 카드(기간 from/to·구역/부서 필터·이번 달/전체 빠른 선택)로 `.xlsx`·`.docx` 다운로드 + `PDF 일괄 인쇄`(선택 건/필터 전체, 건당 1페이지 `@media print` A4 공식 양식, `#/proposals`는 목록 선택 상자로 고른 건만 인쇄). `office.js`(ExcelJS/docx)가 서버에서 헤더 배경색·테두리·열 너비·줄바꿈·요약 시트를 만들고, 파일명은 ASCII(`hs2-*.xlsx|docx`).
+  ④ **안정성** — 저장·제출·PDF 버튼 로딩/disabled 상태 + 더블클릭 중복 요청 차단(일괄 PDF export-data 1회·회의록 PATCH 1회), 신규 컨트롤 44px 터치, 다크/라이트·360/390/1280에서 가로 넘침 0.
+  ⑤ **검증** — `test/verify-curl.sh` [27] v34 API 6항(개설·보완·검증 오류 코드·4대 실무 엑셀/워드 실제 openpyxl·XML 검증·권한 403), `test/smoke.mjs` v34 화면/인쇄 스펙, `npm test` PASS(API 229 + 라우트 31 + 메일 42 + R2 28 + 압축 31), `npm run test:pg` 전체 PASS, `scripts/verify-v34.py` 대회 제출급 무결점 점검 전체 통과(CLS·깜빡임 0, 라우트 23개 × 4환경 가로 넘침/잘림/깨진 이미지 0, 실제 다운로드 파일 12/12 무결성, 일괄 PDF 4종 + PDF 저장, UI 엑셀/워드 다운로드, 더블클릭 방지). SW 캐시 `htss-portal-v34`.
+
 - 2026-12-22: **v33 공식 양식 2종 — 위험요인 조사(사업장 순회점검) 21문항 · 산안위 안전보건 개선제안 등급 심사표(위원회 심사 · 최종 심사) · SW v33** —
   사용자가 회사 공식 양식 DOCX 3종을 올리며 그대로 하지 말고 깔끔하게 가공해서 반영해 달라고 지시한 것을 반영했습니다. ① **`#/risk-voice` 위험요인 조사 21문항** — 기존 입력칸(구역·순회점검 연계·유해·위험요인·의견·사진·자필 서명)은 그대로 두고, 상단 메타(점검일·요일 자동, 소속, 조사 업무/점검 장소, 근로자 성명)와 21문항을 4개 카테고리 아코디언(① 작업환경·위치 1–4 ② 고소·장비·끼임 5–9 ③ 화학·전기·낙하 10–16 ④ 인적·보호구·비상대응 17–21)으로 묶어 추가했습니다. 문항은 짧은 핵심 문장 + 작은 보조 캡션으로 다듬고 인쇄/CSV에는 공식 원문을 그대로 씁니다. `전체 양호` 원탭, 카테고리별 양호/불량/미체크 배지, 44px+ 양호/불량 버튼, 불량 선택 시에만 조건부 `문제점·개선방향` + `상/중/하`(최고 정도를 대표 위험수준에 자동 반영), 미체크·누락 시 제출 차단. 상세는 21문항 카드, 인쇄는 공식 열 순서(구분·점검내용·양호/불량·문제점/개선방향·위험정도) 21행, 관리자용 공식 양식 21문항 CSV 추가(`/api/risk-opinions/export-checklist.csv`).
   ② **`#/proposals` 산안위 등급 심사표** — 6개 항목(타당성 15·창의성 20·효율성 25·기여도 25·지속성 20·노력 정도 15 = 120점)을 모던 채점 카드로 구성(5단계 버튼: 최고/보통/최저 프리셋 + 중간 2칸 직접 입력 0.1 단위, 실시간 총점 프로그레스·예상 등급). `proposal_reviews` 에 위원별 심사표 저장(제척 포함), 유효 위원 3명 이상이면 최고점·최하점을 뺀 절사평균·2명 이하면 전체 평균, 항목별 평균·총점·가(101+)/나(86~100)/다(71~85)/라(70 이하) 등급 자동 산출. 최종 심사표에서 심사위원장·심사일·등급 조정·적용(확대) 범위 5지선다(`전 그룹`·`일부 그룹` 선택 시 `대표이사 시상 대상` 배지)·검토 의견을 확정하면 상태가 채택·시행으로 바뀝니다. 인쇄는 위원회 심사표(유효 위원별) + 최종 심사표를 공식 표로 출력, CSV 2종(`/api/proposals/export-reviews.csv`, `/api/proposals/export-final.csv`·`/:id/export-final.csv`) 추가.

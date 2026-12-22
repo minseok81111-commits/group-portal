@@ -2349,6 +2349,195 @@ PY
 check "26-4" "ok|ok" "$(echo "$bk_v33" | cut -d'|' -f1-2)" "전체 백업 v33: proposalReviews $(echo "$bk_v33" | cut -d'|' -f3)건 · 최종 심사 필드(적용 범위·심사일) · 위험요인 조사 21문항·소속·성명 포함"
 
 
+
+echo "=== [27] v34 — TBM 회의록(별첨3-8) · 안전지킴이 활동보고서 · 4대 실무 문서 일괄 출력 ==="
+# 27-1 TBM v34 개설·보완·검증 — 활동시간·Daily·활동주관 서명·중점위험요인·작업 전/후·미참자 메모
+python3 - "$WORK" "$PNG_DATAURL" "$TODAY_KST" <<'PY'
+import json,sys
+w,png,today=sys.argv[1],sys.argv[2],sys.argv[3]
+base={"title":"[검증] v34 TBM 회의록","tbmDate":today,"zone":"검색대","workContent":"출입통제","hazards":"차량 동선","safetyMeasures":"유도선 보행","inviteUserIds":[2],"activityStart":"06:55","activityEnd":"07:00","targetPost":"정문 검색대","cycle":"고위험 Post · 매일","bizTeam":"HS2 사업팀","bizGroup":"1그룹","bizDept":"검색대파트","focusHazard":"바닥 결빙","focusMeasure":"제설 실시","preCheckNote":"[검증] 작업 전 점검 완료","postResultNote":"[검증] 이상 없음","absenteeNote":"[검증] 미참자 전달 완료","dailyChecks":{"riskAssessment":"Y","fitness":"Y","ppe":"Y","sop":"N","hazardAware":"Y"},"hostSignatureData":png}
+json.dump(base, open(w+"/tbm34_ok.json","w"), ensure_ascii=False)
+json.dump({**base,"activityStart":"25:99"}, open(w+"/tbm34_badtime.json","w"), ensure_ascii=False)
+json.dump({**base,"hostSignatureData":"notadata"}, open(w+"/tbm34_badsig.json","w"), ensure_ascii=False)
+json.dump({"focusHazard":"바닥 결빙 · 제설","postResultNote":"[검증] 작업 후 보완 메모"}, open(w+"/tbm34_patch.json","w"), ensure_ascii=False)
+PY
+c_tbm34_badtime=$(curl -s -o "$WORK/tbm34_badtime_out.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/tbm34_badtime.json" "$BASE/api/tbm")
+c_tbm34_badsig=$(curl -s -o "$WORK/tbm34_badsig_out.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/tbm34_badsig.json" "$BASE/api/tbm")
+c_tbm34_ok=$(curl -s -o "$WORK/tbm34_ok_out.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/tbm34_ok.json" "$BASE/api/tbm")
+TBM34=$(jget "$WORK/tbm34_ok_out.json" "d['tbm']['id']")
+c_tbm34_patch=$(curl -s -o "$WORK/tbm34_patch_out.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d @"$WORK/tbm34_patch.json" "$BASE/api/tbm/$TBM34/record")
+c_tbm34_patch_b=$(curl -s -o "$WORK/tbm34_patch_b.json" -w "%{http_code}" -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"focusHazard":"x"}' "$BASE/api/tbm/$TBM34/record")
+c_tbm34_empty=$(curl -s -o "$WORK/tbm34_empty.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{}' "$BASE/api/tbm/$TBM34/record")
+tbm34_chk=$(python3 - "$WORK/tbm34_ok_out.json" "$WORK/tbm34_patch_out.json" <<'PY'
+import json,sys
+a=json.load(open(sys.argv[1],encoding='utf-8')); b=json.load(open(sys.argv[2],encoding='utf-8'))
+t=a.get('tbm',{}); p=b.get('tbm',{})
+ok=(t.get('activityStart')=='06:55' and t.get('activityEnd')=='07:00' and t.get('targetPost')=='정문 검색대' and t.get('cycle')=='고위험 Post · 매일' and t.get('focusHazard')=='바닥 결빙' and t.get('preCheckNote','').startswith('[검증]') and t.get('dailyChecks')=={'riskAssessment':'Y','fitness':'Y','ppe':'Y','sop':'N','hazardAware':'Y'} and t.get('hasRecord') is True and t.get('hostSignatureData','').startswith('data:image/png;base64,') and t.get('bizTeam')=='HS2 사업팀')
+ok2=(p.get('postResultNote')=='[검증] 작업 후 보완 메모' and p.get('focusHazard')=='바닥 결빙 · 제설' and p.get('hasRecord') is True)
+print('|'.join(['ok' if x else 'bad' for x in (ok,ok2)]))
+PY
+)
+check "27-1" "400|BAD_TIME|400|BAD_SIGNATURE|201|200|403|400|EMPTY|ok|ok" "$c_tbm34_badtime|$(jget "$WORK/tbm34_badtime_out.json" "d.get('code','')")|$c_tbm34_badsig|$(jget "$WORK/tbm34_badsig_out.json" "d.get('code','')")|$c_tbm34_ok|$c_tbm34_patch|$c_tbm34_patch_b|$c_tbm34_empty|$(jget "$WORK/tbm34_empty.json" "d.get('code','')")|$(echo "$tbm34_chk" | cut -d'|' -f1)|$(echo "$tbm34_chk" | cut -d'|' -f2)" "TBM v34 회의록: 잘못된 시간 400 BAD_TIME · 서명 오류 400 BAD_SIGNATURE · 개설 201(활동시간·Daily·활동주관 서명·중점위험요인·hasRecord) · 보완 PATCH 200 · 일반 403 · 빈 보완 400 EMPTY"
+
+# 27-2 TBM 문서 출력 — 별첨3-7 활동현황 .xlsx · 회의록 .docx · 일괄 인쇄 데이터
+c_tbm34_xlsx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/tbm/export.xlsx")
+c_tbm34_docx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/tbm/export.docx")
+c_tbm34_baddate=$(curl -s -o "$WORK/tbm34_baddate.json" -w "%{http_code}" -b "$A" "$BASE/api/tbm/export.xlsx?from=2026-13-40")
+c_tbm34_xlsx=$(curl -s -D "$WORK/tbm34xlsx.headers" -o "$WORK/tbm34.xlsx" -w "%{http_code}" -b "$A" "$BASE/api/tbm/export.xlsx?from=$TODAY_KST&to=$TODAY_KST")
+c_tbm34_bulk=$(curl -s -D "$WORK/tbm34docx.headers" -o "$WORK/tbm34-bulk.docx" -w "%{http_code}" -b "$A" "$BASE/api/tbm/export.docx?from=$TODAY_KST&to=$TODAY_KST")
+c_tbm34_one=$(curl -s -o "$WORK/tbm34-one.docx" -w "%{http_code}" -b "$A" "$BASE/api/tbm/$TBM34/export.docx")
+c_tbm34_data=$(curl -s -o "$WORK/tbm34_data.json" -w "%{http_code}" -b "$A" "$BASE/api/tbm/export-data?from=$TODAY_KST&to=$TODAY_KST")
+tbm34_doc_chk=$(python3 - "$WORK/tbm34.xlsx" "$WORK/tbm34-bulk.docx" "$WORK/tbm34-one.docx" "$WORK/tbm34_data.json" "$TBM34" "$WORK/tbm34xlsx.headers" <<'PY'
+import json,sys,zipfile,openpyxl,re
+xlsx,bulk,one,data,pid,hdr=sys.argv[1:7]
+wb=openpyxl.load_workbook(xlsx); ws=wb.worksheets[0]
+rows=[[c.value for c in r] for r in ws.iter_rows(min_row=1,max_row=ws.max_row)]
+h=next((r for r in rows if r and r[0]=='NO'), [])
+want=['NO','사업팀','그룹','부서명','활동일자','활동시간','대상 Post','대상자','참석자','미참자','TBM 주관','사진1','사진2','회의록 작성(Y/N)','비고']
+mine=next((r for r in rows if len(r)>=15 and r[2]=='1그룹' and r[3]=='검색대파트'), None)
+ok1=(h==want and mine is not None and mine[5]=='06:55 ~ 07:00' and mine[6]=='정문 검색대' and mine[13]=='Y' and '미참자' in (mine[14] or ''))
+def doc_text(path):
+    z=zipfile.ZipFile(path); xml=z.read('word/document.xml').decode('utf-8')
+    txt=re.sub(r'<[^>]+>','',xml)
+    return txt, xml.replace('<w:br w:type="page" />','<w:br w:type="page"/>')
+tb,tx=doc_text(bulk); to,ox=doc_text(one)
+ok2=('사업장 TBM(Tool Box Meeting) 회의록' in tb and '중점위험요인' in tb and 'Daily 점검사항' in tb and '바닥 결빙' in tb and '작업 후 보완 메모' in tb and '<w:br w:type="page"/>' in tx)
+ok3=('사업장 TBM(Tool Box Meeting) 회의록' in to and '정문 검색대' in to and '잠재위험요인' in to)
+d=json.load(open(data,encoding='utf-8')); item=next((x for x in d.get('items',[]) if str(x.get('id'))==pid), None)
+ok4=(d.get('ok') is True and item is not None and len(item.get('invites',[]))==1 and item.get('hasRecord') is True)
+ct=open(hdr,encoding='utf-8',errors='replace').read().lower()
+ok5=('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' in ct)
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4,ok5)]))
+PY
+)
+check "27-2" "403|403|400|BAD_DATE|200|200|200|200|ok|ok|ok|ok|ok" "$c_tbm34_xlsx_b|$c_tbm34_docx_b|$c_tbm34_baddate|$(jget "$WORK/tbm34_baddate.json" "d.get('code','')")|$c_tbm34_xlsx|$c_tbm34_bulk|$c_tbm34_one|$c_tbm34_data|$(echo "$tbm34_doc_chk" | cut -d'|' -f1)|$(echo "$tbm34_doc_chk" | cut -d'|' -f2)|$(echo "$tbm34_doc_chk" | cut -d'|' -f3)|$(echo "$tbm34_doc_chk" | cut -d'|' -f4)|$(echo "$tbm34_doc_chk" | cut -d'|' -f5)" "TBM 문서 출력: 일반 403 · 잘못된 기간 400 BAD_DATE · 별첨3-7 활동현황 .xlsx(15열 헤더·활동시간·회의록 Y) · 회의록 일괄 .docx(페이지 나눔·중점위험요인) · 건별 .docx · 일괄 인쇄 데이터"
+
+# 27-3 안전지킴이 v34 — 위험성평가 자동 계산(4×3=12 상당한 / 개선 후 2×2=4 허용 가능한) · 우선순위 4종 · 개선제안 연계
+python3 - "$WORK" "$PNG_DATAURL" "$TODAY_KST" <<'PY'
+import json,sys
+w,png,today=sys.argv[1],sys.argv[2],sys.argv[3]
+base={"logDate":today,"shift":"주간","zone":"검색대","signatureData":png,"hireDate":"2025-01-01","activityPeriod":"2026년 12월","surveyResult":"[검증] 바닥 미끄럼","actionContent":"[검증] 매트 배치","requestContent":"[검증] 조명 교체","nearMissShare":"[검증] 아차사고 사례","hazardFactor":"[검증] 젖은 바닥","hazardType":"전도","likelihood":4,"severity":3,"afterLikelihood":2,"afterSeverity":2,"measures":["2","4"],"photoNote":"검색대 앞","proposal":{"linked":True,"kind":"안전보건","topic":"[검증] 검색대 미끄럼 방지 매트","purpose":"전도 예방","current":"매트 없음","problem":"우천 시 미끄럼","plan":"매트 설치","effect":"부상 감소","grade":"나"}}
+json.dump(base, open(w+"/kp34_ok.json","w"), ensure_ascii=False)
+json.dump({**base,"likelihood":6}, open(w+"/kp34_badlik.json","w"), ensure_ascii=False)
+json.dump({**base,"measures":["9"]}, open(w+"/kp34_badms.json","w"), ensure_ascii=False)
+badp=dict(base["proposal"]); badp["topic"]=""
+json.dump({**base,"proposal":badp}, open(w+"/kp34_badprop.json","w"), ensure_ascii=False)
+json.dump({**base,"proposal":{"linked":True,"kind":"기타","topic":"x","problem":"x","plan":"x"}}, open(w+"/kp34_badkind.json","w"), ensure_ascii=False)
+PY
+c_kp34_badlik=$(curl -s -o "$WORK/kp34_badlik.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/kp34_badlik.json" "$BASE/api/keeper-logs")
+c_kp34_badms=$(curl -s -o "$WORK/kp34_badms.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/kp34_badms.json" "$BASE/api/keeper-logs")
+c_kp34_badprop=$(curl -s -o "$WORK/kp34_badprop.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/kp34_badprop.json" "$BASE/api/keeper-logs")
+c_kp34_badkind=$(curl -s -o "$WORK/kp34_badkind.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/kp34_badkind.json" "$BASE/api/keeper-logs")
+c_kp34_ok=$(curl -s -o "$WORK/kp34_ok_out.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/kp34_ok.json" "$BASE/api/keeper-logs")
+KP34=$(jget "$WORK/kp34_ok_out.json" "d['log']['id']")
+KP34PID=$(jget "$WORK/kp34_ok_out.json" "d['log']['proposalId']")
+curl -s -b "$A" "$BASE/api/proposals/$KP34PID" -o "$WORK/kp34_prop.json"
+kp34_chk=$(python3 - "$WORK/kp34_ok_out.json" "$WORK/kp34_prop.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); l=d.get('log',{}); p=json.load(open(sys.argv[2],encoding='utf-8')).get('proposal',{})
+ok=(l.get('riskScore')==12 and l.get('riskLevel')=='상당한' and l.get('afterScore')==4 and l.get('afterLevel')=='허용 가능한' and l.get('likelihood')==4 and l.get('severity')==3 and l.get('measures')==['2','4'] and l.get('proposalLinked') is True and l.get('proposalId') and l.get('proposal',{}).get('topic')=='[검증] 검색대 미끄럼 방지 매트' and l.get('sabun'))
+ok2=(p.get('id')==l.get('proposalId') and p.get('title')=='[검증] 검색대 미끄럼 방지 매트' and p.get('category')=='작업환경 개선' and p.get('zone')=='검색대' and '[현행]' in p.get('problem','') and '매트 없음' in p.get('problem','') and '[문제점]' in p.get('problem','') and p.get('plan')=='매트 설치' and '[희망등급] 나 등급' in p.get('effect','') and p.get('status')=='submitted')
+print('|'.join(['ok' if x else 'bad' for x in (ok,ok2)]))
+PY
+)
+check "27-3" "400|BAD_LIKELIHOOD|400|BAD_MEASURES|400|EMPTY_PROPOSAL_TOPIC|400|BAD_PROPOSAL_KIND|201|ok|ok" "$c_kp34_badlik|$(jget "$WORK/kp34_badlik.json" "d.get('code','')")|$c_kp34_badms|$(jget "$WORK/kp34_badms.json" "d.get('code','')")|$c_kp34_badprop|$(jget "$WORK/kp34_badprop.json" "d.get('code','')")|$c_kp34_badkind|$(jget "$WORK/kp34_badkind.json" "d.get('code','')")|$c_kp34_ok|$(echo "$kp34_chk" | cut -d'|' -f1)|$(echo "$kp34_chk" | cut -d'|' -f2)" "안전지킴이 v34: 가능성 6 → 400 BAD_LIKELIHOOD · 우선순위 9 → 400 BAD_MEASURES · 연계 주제 누락 400 · 구분 오류 400 BAD_PROPOSAL_KIND · 제출 201(4×3=12 상당한 · 개선 후 2×2=4 허용 가능한 · 우선순위 2·4 · 산안위 개선제안 자동 생성 연계 #$KP34PID)"
+
+# 27-4 안전지킴이 문서 출력 — .xlsx · 일괄/건별 .docx · 인쇄 데이터
+c_kp34_xlsx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/keeper-logs/export.xlsx")
+c_kp34_docx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/keeper-logs/export.docx")
+c_kp34_baddate=$(curl -s -o "$WORK/kp34_baddate.json" -w "%{http_code}" -b "$A" "$BASE/api/keeper-logs/export.docx?to=2026-99-99")
+c_kp34_xlsx=$(curl -s -o "$WORK/kp34.xlsx" -w "%{http_code}" -b "$A" "$BASE/api/keeper-logs/export.xlsx?from=$TODAY_KST&to=$TODAY_KST")
+c_kp34_bulk=$(curl -s -o "$WORK/kp34-bulk.docx" -w "%{http_code}" -b "$A" "$BASE/api/keeper-logs/export.docx?from=$TODAY_KST&to=$TODAY_KST")
+c_kp34_one=$(curl -s -o "$WORK/kp34-one.docx" -w "%{http_code}" -b "$A" "$BASE/api/keeper-logs/$KP34/export.docx")
+c_kp34_data=$(curl -s -o "$WORK/kp34_data.json" -w "%{http_code}" -b "$A" "$BASE/api/keeper-logs/export-data?from=$TODAY_KST&to=$TODAY_KST")
+kp34_doc_chk=$(python3 - "$WORK/kp34.xlsx" "$WORK/kp34-bulk.docx" "$WORK/kp34-one.docx" "$WORK/kp34_data.json" "$KP34" "$KP34PID" <<'PY'
+import json,sys,zipfile,openpyxl,re
+xlsx,bulk,one,data,kid,pid=sys.argv[1:7]
+wb=openpyxl.load_workbook(xlsx)
+names=wb.sheetnames; ws=wb['활동보고서']
+rows=[[c.value for c in r] for r in ws.iter_rows(min_row=1,max_row=ws.max_row)]
+h=next((r for r in rows if r and r[0]=='번호'), [])
+i=next((r for r in rows if r and r[4]=='송민석' and r[17]==4 and r[18]==3), None)
+ok1=(names==['요약','활동보고서'] and 'Ⅲ 위험성 크기' in h and 'Ⅲ 관리 수준' in h and 'Ⅲ 개선대책 우선순위' in h and 'Ⅴ 개선제안 연계' in h and i is not None and i[19]==12 and i[20]=='상당한' and i[26]==0 and i[28]=='Y' and str(i[29])==pid and '2. 공학적 대책' in (i[25] or '') and '4. 개인 보호구' in (i[25] or ''))
+def doc_text(path):
+    z=zipfile.ZipFile(path); xml=z.read('word/document.xml').decode('utf-8')
+    return re.sub(r'<[^>]+>','',xml), xml.replace('<w:br w:type="page" />','<w:br w:type="page"/>')
+tb,tx=doc_text(bulk); to,ox=doc_text(one)
+ok2=('안전지킴이 활동 보고서' in tb and 'Ⅲ. 위험성평가' in tb and 'Ⅳ. 활동 사진' in tb and 'Ⅴ. 개선 제안' in tb and '상당한' in tb and '허용 가능한' in tb and '2. 공학적 대책' in tb and '고용노동부고시 제2026-73호' in tb and '<w:br w:type="page"/>' in tx)
+ok3=('안전지킴이 활동 보고서' in to and 'Ⅰ. 기본 정보' in to and '[검증] 바닥 미끄럼' in to and 'Ⅴ. 개선 제안' in to)
+d=json.load(open(data,encoding='utf-8')); item=next((x for x in d.get('items',[]) if str(x.get('id'))==kid), None)
+ok4=(d.get('ok') is True and item is not None and item.get('riskScore')==12 and item.get('riskLevel')=='상당한' and item.get('measures')==['2','4'] and item.get('proposalLinked') is True and len(d.get('riskLevels',[]))==6 and len(d.get('measureDefs',[]))==4)
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4)]))
+PY
+)
+check "27-4" "403|403|400|BAD_DATE|200|200|200|200|ok|ok|ok|ok" "$c_kp34_xlsx_b|$c_kp34_docx_b|$c_kp34_baddate|$(jget "$WORK/kp34_baddate.json" "d.get('code','')")|$c_kp34_xlsx|$c_kp34_bulk|$c_kp34_one|$c_kp34_data|$(echo "$kp34_doc_chk" | cut -d'|' -f1)|$(echo "$kp34_doc_chk" | cut -d'|' -f2)|$(echo "$kp34_doc_chk" | cut -d'|' -f3)|$(echo "$kp34_doc_chk" | cut -d'|' -f4)" "안전지킴이 문서 출력: 일반 403 · 잘못된 기간 400 BAD_DATE · .xlsx(요약·활동보고서 시트 · 35열 · 크기 12 상당한 · 우선순위 · 연계 Y) · 일괄 .docx(Ⅰ~Ⅴ · 페이지 나눔 · 근거 문구) · 건별 .docx · 인쇄 데이터(6단계·대책 4종)"
+
+# 27-5 산안위 개선제안 문서 출력 — 관리양식 .xlsx(4시트) · 위원회/최종 심사표 .docx · 일괄 인쇄 데이터
+c_pp34_xlsx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/proposals/export.xlsx")
+c_pp34_docx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/proposals/export.docx")
+c_pp34_baddate=$(curl -s -o "$WORK/pp34_baddate.json" -w "%{http_code}" -b "$A" "$BASE/api/proposals/export.xlsx?from=2026-99-01")
+c_pp34_xlsx=$(curl -s -o "$WORK/pp34.xlsx" -w "%{http_code}" -b "$A" "$BASE/api/proposals/export.xlsx?from=$TODAY_KST&to=$TODAY_KST")
+c_pp34_bulk=$(curl -s -o "$WORK/pp34-bulk.docx" -w "%{http_code}" -b "$A" "$BASE/api/proposals/export.docx?from=$TODAY_KST&to=$TODAY_KST")
+c_pp34_one=$(curl -s -o "$WORK/pp34-one.docx" -w "%{http_code}" -b "$A" "$BASE/api/proposals/$PP33/export.docx")
+c_pp34_data=$(curl -s -o "$WORK/pp34_data.json" -w "%{http_code}" -b "$A" "$BASE/api/proposals/export-data?ids=$PP33")
+pp34_chk=$(python3 - "$WORK/pp34.xlsx" "$WORK/pp34-bulk.docx" "$WORK/pp34-one.docx" "$WORK/pp34_data.json" "$PP33" <<'PY'
+import json,sys,zipfile,openpyxl,re
+xlsx,bulk,one,data,pid=sys.argv[1:6]
+wb=openpyxl.load_workbook(xlsx)
+names=wb.sheetnames
+ws=wb['최종 심사표']; rows=[[c.value for c in r] for r in ws.iter_rows(min_row=1,max_row=ws.max_row)]
+h=next((r for r in rows if r and r[0]=='번호'), [])
+i=next((r for r in rows if r and str(r[0])==pid), None)
+ok1=(names==['요약','제안 목록','위원회 심사표','최종 심사표'] and h and '총점(120)' in h and '적용 범위' in h and '검토 의견' in h and i is not None and i[10]==80 and i[13]=='다 등급' and i[14]=='전 그룹' and i[15]=='[v33] 전 그룹 확대 검토')
+wsm=wb['위원회 심사표']; mrows=[[c.value for c in r] for r in wsm.iter_rows(min_row=1,max_row=wsm.max_row)]
+hm=next((r for r in mrows if r and r[0]=='번호'), [])
+mine=[r for r in mrows if r and str(r[0])==pid]
+ok2=(hm and '타당성(15)' in hm and '총점(120)' in hm and len(mine)>=5 and any(r[4]=='제외' for r in mine) and any(r[3]=='검증위원1' and r[12]==105 for r in mine))
+def doc_text(path):
+    z=zipfile.ZipFile(path); xml=z.read('word/document.xml').decode('utf-8')
+    return re.sub(r'<[^>]+>','',xml), xml.replace('<w:br w:type="page" />','<w:br w:type="page"/>')
+tb,tx=doc_text(bulk); to,ox=doc_text(one)
+ok3=('산업안전보건위원회 안전보건 개선제안 등급 심사표' in tb and '(위원회 심사)' in tb and '(최종 심사)' in tb and '절사평균' in tb and '검증위원1' in tb and '<w:br w:type="page"/>' in tx)
+ok4=('등급 심사표' in to and '타당성 (15)' in to and '최종 심사' in to and '전 그룹' in to)
+d=json.load(open(data,encoding='utf-8')); it=d.get('items',[{}])[0]
+ok5=(d.get('ok') is True and d.get('count')==1 and str(it.get('id'))==pid and len(it.get('reviews',[]))>=5 and it.get('aggregate',{}).get('total')==80 and it.get('aggregate',{}).get('grade')=='다' and len(d.get('criteria',[]))==6 and d.get('totalMax')==120)
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4,ok5)]))
+PY
+)
+check "27-5" "403|403|400|BAD_DATE|200|200|200|200|ok|ok|ok|ok|ok" "$c_pp34_xlsx_b|$c_pp34_docx_b|$c_pp34_baddate|$(jget "$WORK/pp34_baddate.json" "d.get('code','')")|$c_pp34_xlsx|$c_pp34_bulk|$c_pp34_one|$c_pp34_data|$(echo "$pp34_chk" | cut -d'|' -f1)|$(echo "$pp34_chk" | cut -d'|' -f2)|$(echo "$pp34_chk" | cut -d'|' -f3)|$(echo "$pp34_chk" | cut -d'|' -f4)|$(echo "$pp34_chk" | cut -d'|' -f5)" "개선제안 문서 출력: 일반 403 · 잘못된 기간 400 BAD_DATE · 관리양식 .xlsx 4시트(요약·제안 목록·위원회 심사표·최종 심사표 · 절사평균 80 다 등급) · 위원회/최종 심사표 .docx(일괄·건별 · 페이지 나눔) · 선택 ids 인쇄 데이터"
+
+# 27-6 위험요인 조사 문서 출력 — .xlsx(요약+건별 21문항 시트) · .docx · 인쇄 데이터
+c_rv34_xlsx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/risk-opinions/export.xlsx")
+c_rv34_docx_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/risk-opinions/export.docx")
+c_rv34_baddate=$(curl -s -o "$WORK/rv34_baddate.json" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/export.docx?from=2026-99-01")
+c_rv34_xlsx=$(curl -s -o "$WORK/rv34.xlsx" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/export.xlsx?from=$TODAY_KST&to=$TODAY_KST")
+c_rv34_bulk=$(curl -s -o "$WORK/rv34-bulk.docx" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/export.docx?from=$TODAY_KST&to=$TODAY_KST")
+c_rv34_one=$(curl -s -o "$WORK/rv34-one.docx" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/$RVID33/export.docx")
+c_rv34_data=$(curl -s -o "$WORK/rv34_data.json" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/export-data?from=$TODAY_KST&to=$TODAY_KST")
+rv34_chk=$(python3 - "$WORK/rv34.xlsx" "$WORK/rv34-bulk.docx" "$WORK/rv34-one.docx" "$WORK/rv34_data.json" "$RVID33" <<'PY'
+import json,sys,zipfile,openpyxl,re
+xlsx,bulk,one,data,oid=sys.argv[1:6]
+wb=openpyxl.load_workbook(xlsx); names=wb.sheetnames
+want=f'조사 #{oid}'
+ok1=('요약' in names and want in names)
+ws=wb[want]; rows=[[c.value for c in r] for r in ws.iter_rows(min_row=1,max_row=ws.max_row)]
+hdr=next((r for r in rows if r and r[0]=='구분'), [])
+qrows=[r for r in rows if isinstance(r[0],int) and 1<=r[0]<=21]
+ok2=(hdr==['구분','점검내용','양호/불량','문제점/개선방향','위험정도'] and len(qrows)==21 and qrows[2][2]=='불량' and '[검증] 장비 열기로 고온 노출' in (qrows[2][3] or '') and qrows[2][4]=='상' and qrows[13][4]=='중' and qrows[0][2]=='양호')
+def doc_text(path):
+    z=zipfile.ZipFile(path); xml=z.read('word/document.xml').decode('utf-8')
+    return re.sub(r'<[^>]+>','',xml), xml.replace('<w:br w:type="page" />','<w:br w:type="page"/>')
+tb,tx=doc_text(bulk); to,ox=doc_text(one)
+ok3=('위험요인 조사(사업장 순회점검)' in tb and '양호/불량' in tb and '[검증] 장비 열기로 고온 노출' in tb and '근로자 자필 서명' in tb and '<w:br w:type="page"/>' in tx)
+ok4=('위험요인 조사(사업장 순회점검)' in to and '업무 위치나 프로세스가 위험을 만드는가?' in to and '불량' in to)
+d=json.load(open(data,encoding='utf-8')); it=next((x for x in d.get('items',[]) if str(x.get('id'))==oid), None)
+ok5=(d.get('ok') is True and it is not None and it.get('checklist',{}).get('summary',{}).get('bad')==2 and len(it.get('checklist',{}).get('items',[]))==21 and len(d.get('checklist',[]))==21)
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4,ok5)]))
+PY
+)
+check "27-6" "403|403|400|BAD_DATE|200|200|200|200|ok|ok|ok|ok|ok" "$c_rv34_xlsx_b|$c_rv34_docx_b|$c_rv34_baddate|$(jget "$WORK/rv34_baddate.json" "d.get('code','')")|$c_rv34_xlsx|$c_rv34_bulk|$c_rv34_one|$c_rv34_data|$(echo "$rv34_chk" | cut -d'|' -f1)|$(echo "$rv34_chk" | cut -d'|' -f2)|$(echo "$rv34_chk" | cut -d'|' -f3)|$(echo "$rv34_chk" | cut -d'|' -f4)|$(echo "$rv34_chk" | cut -d'|' -f5)" "위험요인 조사 문서 출력: 일반 403 · 잘못된 기간 400 BAD_DATE · .xlsx(요약 + 건별 21문항 시트 · 공식 5열 헤더) · .docx(일괄·건별 · 페이지 나눔) · 인쇄 데이터(21문항·불량 2건)"
+
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]
