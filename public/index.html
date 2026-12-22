@@ -2284,21 +2284,23 @@ html, body { max-width: 100%; }
 .view.is-home { display: flex; flex-direction: column; padding-top: 0; padding-bottom: var(--nav-h, 65px); }
 .view.is-home > .page.home { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; margin-top: 0; }
 .page.home { gap: 0; }
-/* v36 홈 히어로 — 어떤 비율의 사진이 와도 원본 전체(잘림 0% · 블러 0%)가 나오게 자동 맞춤:
-   (1) 박스 높이(--hero-h)는 JS heroFit 이 사진의 naturalWidth/naturalHeight 비율 × width 100% 로 계산한다.
-   (2) 상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → fill(왜곡 0 · 잘림 0).
-   (3) 상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
-   높이는 heroFit 이 넣고, 로드 전에는 CSS 기본값(9:16 모바일 · 16:9 데스크톱, 상한 동일)으로 자리를 잡는다. */
+/* v37 홈 히어로 — 위쪽 빈 천장을 잘라 낸 직사각형 크롭(사진 7장 개별 확인 후 초점 지정):
+   (1) 높이는 CSS 고정: 모바일 clamp(300px, min(50.4dvh, 109vw), 450px) · 데스크톱 420px.
+       9:16 세로 사진에서 위쪽 빈 천장 약 39% 를 잘라 내고 머리·얼굴·어깨·손·허리까지는 안 잘리는 비율.
+       (390×844 → 425px · 360×780 → 392px 로 4대 실무 카드 4장이 첫 화면에 모두 들어온다)
+   (2) 사진은 object-fit: cover 로 좌우 꽉 채우고, 사진마다 지정한 세로 초점(--hpos-m · --hpos-d)으로
+       위쪽 천장만 잘라 낸다. 좌우 여백·블러 레이어 0.
+   (3) 슬라이드가 바뀌어도 박스 높이는 그대로다(흔들림 0). */
 .home-hero.bleed {
   position: relative; overflow: hidden; display: flex; align-items: flex-end;
   margin: 0 calc(var(--page-pad) * -1); width: calc(100% + var(--page-pad) * 2); max-width: none;
-  aspect-ratio: auto; height: var(--hero-h, 340px); min-height: 0; max-height: none;
+  aspect-ratio: auto; height: clamp(300px, min(50.4dvh, 109vw), 450px); min-height: 0; max-height: none;
   border: 0; border-radius: 0; box-shadow: none; background: var(--surface);
   isolation: isolate;
 }
-/* 홈에서는 히어로가 남는 공간을 모두 채운다. */
-.view.is-home .home-hero.bleed { flex: 1; }
-/* 모바일 세로 화면에는 <picture> 로 세로형(9:16) 사진을 따로 내려 주고, 어떤 비율이든 contain 으로 전체를 보여 준다. */
+/* 홈에서는 히어로 높이를 CSS 고정값으로만 쓴다(남는 공간을 채우지 않아 4대 실무 카드가 첫 화면에 들어온다). */
+.view.is-home .home-hero.bleed { flex: none; }
+/* 모바일 세로 화면에는 <picture> 로 세로형(9:16) 사진을 따로 내려 주고, cover + 사진별 초점으로 천장만 잘라 낸다. */
 .home-hero.bleed picture { display: contents; }
 .home-hero.bleed .home-hero-bg {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -2315,15 +2317,14 @@ html, body { max-width: 100%; }
 }
 .home-hero.bleed .home-hero-bg.is-active { opacity: 1; visibility: visible; z-index: 0; }
 .home-hero.bleed .home-hero-bg.is-prev { opacity: 1; visibility: visible; z-index: 0; }
-/* 전면: v36 — 박스 비율이 사진 원본 비율과 같아 fill 이어도 왜곡 0 · 잘림 0.
-   상한에 걸릴 때만 heroFit 이 --hero-fit: contain · --hero-pos: 50% 50% 로 바꾸고 배경 var(--surface) 위에 가운데 둔다.
-   그림자·비녜트·블러·마스크 없음(v32·v35 원칙 유지). */
+/* 전면: v37 — cover 로 좌우 꽉 채우고, 사진별 세로 초점(--hpos-m 모바일 · --hpos-d 데스크톱)으로
+   위쪽 천장만 잘라 낸다. 그림자·비녜트·블러·마스크 없음(v32·v35 원칙 유지). */
 .home-hero.bleed .home-hero-img.hero-slide {
   position: absolute; inset: 0;
   width: 100%; height: 100%; aspect-ratio: auto;
   transform: none;
   box-shadow: none;
-  object-fit: var(--hero-fit, fill); object-position: var(--hero-pos, 50% 50%);
+  object-fit: cover; object-position: var(--hpos-m, 50% 100%);
   -webkit-mask-image: none; mask-image: none;
   opacity: 0; visibility: hidden; transition: opacity .9s var(--ease); z-index: 2;
 }
@@ -3005,24 +3006,25 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 }
 
 /* ============================================================
-   첫 진입 · 세션 확인 스플래시 (#bootSplash) — v36 OS 스플래시와 이어지는 정중앙 고정 로고
+   첫 진입 · 세션 확인 스플래시 (#bootSplash) — v37 중복 로고 제거 · 로딩 바만 정중앙
+   — 안드로이드 OS(WebAPK) 기본 스플래시가 manifest 아이콘(icon-512.png)으로 로고를 먼저 1번
+     보여 준다. 그래서 HTML #bootSplash 에는 로고를 두지 않는다(로고가 두 번 나오지 않게).
    — 세션 복원(/api/me)을 기다리는 동안 로그인 화면이 먼저 번쩍이지 않게 한다.
-   — 배경은 manifest background_color 와 같은 #F3F8FE(라이트) / var(--bg)(다크).
-   — 로고(icon-512.png 1개)는 안드로이드 OS 기본 스플래시가 그리는 위치·크기대로 화면 정중앙
-     (top:50%; left:50%; translate(-50%,-50%))에 192px 로 고정한다. .boot 안에서 absolute 라
-     로딩 바·ver.1 유무와 상관없이 로고 중심은 뷰포트 (50%, 50%) 에서 1px 도 움직이지 않는다.
+   — 배경은 manifest background_color 와 같은 #FFFFFF(라이트) / var(--bg) #060B14(다크).
+     흰 아이콘(touch 아이콘)의 네모 경계선이 비치지 않게 흰 배경에 그대로 녹아든다.
+   — 화면 정중앙에 얇은 블루 로딩 바, 하단에 ver.1 만 두고, 준비가 끝나면 부드럽게 페이드아웃한다.
    ============================================================ */
-.boot { position: fixed; inset: 0; z-index: 300; background: var(--bg); }
+.boot { position: fixed; inset: 0; z-index: 300; background: #FFFFFF; opacity: 1;
+  transition: opacity .22s var(--ease); }
 .boot[hidden] { display: none; }
-.boot-mark { position: absolute; top: 50%; left: 50%; width: 192px; height: 192px;
-  transform: translate(-50%, -50%); display: block; overflow: hidden;
-  background: #fff; border-radius: 0; box-shadow: none; }
-.boot-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
-.boot-bar { position: absolute; top: calc(50% + 106px); left: 50%; transform: translateX(-50%);
+.boot.is-out { opacity: 0; pointer-events: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boot { background: var(--bg); } }
+:root[data-theme="dark"] .boot { background: var(--bg); }
+.boot-bar { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: 96px; height: 3px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .boot-bar i { display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--brand); animation: bootbar 1s var(--ease) infinite; }
 @keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
-@media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .boot { transition: none; } .boot-bar i { animation: none; width: 100%; } }
 
 
 /* ============================================================
@@ -4151,12 +4153,11 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .acc-title { font-size: 15.5px; }
 .acc-soon, .acc-badge { font-size: 11px; padding: 2px 8px; }
 
-/* v31 홈 히어로: 사진 원본 비율에 맞춰 높이 자동(--hero-h, JS heroFit) —
-   상한은 모바일 72vh · 데스크톱 560px(상한에 걸릴 때만 contain + var(--surface)).
-   사진 로드 전에는 같은 비율의 9:16(모바일)·16:9(데스크톱) placeholder 로 자리를 잡아 CLS 0. */
+/* v37 홈 히어로: 고정 크롭 높이 — 모바일은 세로 사진 폭의 약 1.05배(천장 약 41% 크롭),
+   데스크톱은 420px. 사진 로드 전에도 높이가 같아 CLS 0, 슬라이드가 바뀔 때마다 높이가 변하지 않는다. */
 @media (max-width: 699px) {
   .view.is-home .home-hero.bleed {
-    flex: none; height: var(--hero-h, min(calc(100vw * 16 / 9), 72dvh)); min-height: 0; max-height: none; aspect-ratio: auto;
+    flex: none; height: clamp(300px, min(50.4dvh, 109vw), 450px); min-height: 0; max-height: none; aspect-ratio: auto;
   }
   .home-hero.bleed .home-hero-txt { padding: 16px calc(var(--page-pad) + 4px) 17px; }
   .home-hero.bleed .hh-kicker { font-size: 10px; }
@@ -4166,8 +4167,9 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 }
 @media (min-width: 700px) {
   .view.is-home .home-hero.bleed {
-    flex: none; height: var(--hero-h, min(calc(min(100vw, 880px) * 9 / 16), 560px)); min-height: 0; max-height: none; aspect-ratio: auto;
+    flex: none; height: 420px; min-height: 0; max-height: none; aspect-ratio: auto;
   }
+  .home-hero.bleed .home-hero-img.hero-slide { object-position: var(--hpos-d, 50% 100%); }
   .home-hero.bleed .home-hero-txt { padding: 18px 30px 18px; }
   .home-hero.bleed h2 { font-size: clamp(24px, 3vw, 30px); }
 }
@@ -4649,17 +4651,46 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .boot-ver { position: fixed; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); text-align: center; pointer-events: none;
   font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--ink-4); }
 
-/* 홈 히어로 상단 브랜드 로고 (사진 위 글래스 필 + 흰 타일 위 공식 H 마크) */
-.home-hero.bleed .home-brand { position: absolute; z-index: 5; top: 14px; left: calc(var(--page-pad) + 2px); max-width: calc(100% - var(--page-pad) * 2 - 4px);
-  display: inline-flex; align-items: center; gap: 9px; padding: 5px 13px 5px 6px; border-radius: var(--r-full);
-  background: rgba(8, 16, 32, .48); border: 1px solid rgba(255, 255, 255, .28); box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .6);
-  pointer-events: none; }
-.home-brand-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; background: #fff; display: grid; place-items: center; padding: 3px; overflow: hidden; }
-.home-brand-tile img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.home-brand-tx { display: flex; flex-direction: column; line-height: 1.12; min-width: 0; }
-.home-brand-tx b { font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
-.home-brand-tx i { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .02em; color: rgba(255, 255, 255, .9); white-space: nowrap; }
-@media (max-width: 359px) { .home-brand-tx i { font-size: 9.5px; } .home-brand-tx b { font-size: 13px; } }
+/* ============================================================
+   v37 상단 헤더 브랜드 통합 — 홈 히어로에 떠 있던 플로팅 로고 배지를 없애고,
+   공식 휴먼 H 로고(흰 라운드 타일)와 제목(휴먼TSS HS2사업팀) · 보조줄(날짜·근무지)을 앱바 왼쪽에 둔다.
+   ============================================================ */
+.appbar .ab-brand { flex: none; width: 38px; height: 38px; border-radius: 12px; background: #FFFFFF; display: grid; place-items: center; padding: 4px; overflow: hidden;
+  border: 1px solid var(--line); box-shadow: var(--sh-1); }
+.appbar .ab-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.appbar .ab-brand-name { display: block; font-size: 14px; font-weight: 800; letter-spacing: var(--ls-tight); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.appbar .ab-brand-name .ab-hs { font-style: normal; color: var(--brand-ink); }
+.appbar.is-compact .ab-brand { width: 30px; height: 30px; border-radius: 9px; padding: 3px; }
+@media (min-width: 700px) {
+  .appbar .ab-brand { width: 40px; height: 40px; }
+  .appbar .ab-brand-name { font-size: 15px; }
+}
+@media (max-width: 430px) {
+  /* v37: 좁은 폭에서도 사용자명·역할 배지는 그대로 보이고 겹침만 없앤다. */
+  .appbar { padding-left: 12px; padding-right: 12px; }
+  .appbar .ab-user { display: flex; padding: 4px 1px; }
+  .appbar .ab-name { font-size: 11px; max-width: 44px; }
+  .appbar .ab-user .badge { font-size: 8px; padding: 1px 2px; letter-spacing: -.02em; }
+  .appbar .ab-right { gap: 2px; }
+  .appbar .ab-brand-name { font-size: 13px; }
+  .appbar #abDate { font-size: 10px; }
+  .home-shortcuts { padding-top: 6px; padding-bottom: 2px; }
+}
+@media (max-width: 380px) {
+  /* 좁은 소형 화면: 히어로 높이를 지키면서도 4대 실무 카드 4장이 탭바 위에 여유 있게 들어오도록 카드 높이만 살짝 줄인다. */
+  .home-shortcuts .hsc-grid { gap: 8px; }
+  .home-shortcuts .hsc-card { min-height: 108px; padding: 11px 12px 10px; }
+}
+@media (max-width: 359px) {
+  .appbar { padding-left: 10px; padding-right: 10px; }
+  .appbar .ab-left { gap: 7px; }
+  .appbar .ab-brand { width: 32px; height: 32px; border-radius: 10px; padding: 3px; }
+  .appbar .ab-brand-name { font-size: 12px; }
+  .appbar .ab-right { gap: 2px; }
+  .appbar .iconbtn { width: 40px; height: 40px; }
+  .appbar .ab-name { max-width: 36px; }
+  .appbar .ab-user .badge { font-size: 7.5px; padding: 0 3px; }
+}
 
 .cl-page { max-width: 760px; }
 .cl-hero { position: relative; overflow: hidden; border-radius: var(--r-l); padding: 22px 20px 20px;
@@ -4771,11 +4802,11 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 <!-- ================= 첫 진입 · 세션 확인 스플래시 ================= -->
 <!-- 로그인 유지(세션 복원) 중에는 로그인 화면을 먼저 보여 주지 않고 이 스플래시만 보여 준 뒤
      /api/me 결과에 따라 홈(#/) 또는 로그인 화면으로 넘어간다. (로그인 화면 깜빡임 방지)
-     v36: OS 기본 스플래시와 같은 배경(#F3F8FE) · 같은 로고(icon-512.png 안에 'HS2사업팀' 포함)를
-     화면 정중앙(50%, 50%)에 1개만 고정해, OS 스플래시 → 이 화면 전환 때 로고가 1px도 튀지 않는다.
-     로고 아래에는 얇은 로딩 바와 하단 ver.1 만 둔다(중복 'HS2사업팀' 문구 없음). -->
+     v37: 안드로이드 OS(WebAPK) 기본 스플래시가 이미 icon-512.png 로고를 1번 보여 주므로
+     여기에 로고를 두면 로고가 두 번 나온다 → #bootSplash 에서 로고를 완전히 빼고,
+     흰 배경(#FFFFFF · 다크 var(--bg)) + 정중앙 얇은 블루 로딩 바 + 하단 ver.1 만 남긴다.
+     준비가 끝나면 부드럽게 페이드아웃한다. -->
 <div class="boot" id="bootSplash" aria-hidden="true">
-  <span class="boot-mark"><img src="/icons/icon-512.png" alt="" width="192" height="192"></span>
   <span class="boot-bar"><i></i></span>
   <span class="boot-ver">ver.1</span>
 </div>
@@ -4886,9 +4917,9 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 <div class="app" id="app" hidden>
   <header class="appbar" id="appbar">
     <div class="ab-left">
-      <span class="ab-av" id="userAv">-</span>
+      <span class="ab-brand" aria-hidden="true"><img src="/images/brand-htss-mark.png" alt="" width="40" height="40" decoding="async"></span>
       <div class="ab-title">
-        <b>휴먼TSS 시설·안전 포털</b>
+        <b class="ab-brand-name">휴먼TSS <em class="ab-hs">HS2사업팀</em></b>
         <span id="abDate">-</span>
       </div>
     </div>
@@ -5726,8 +5757,20 @@ function back() {
   if (history.length > 1) history.back(); else go("#/");
 }
 
-function showBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = false; }
-function hideBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = true; }
+function showBootSplash() {
+  const b = $("#bootSplash"); if (!b) return;
+  if (b._hideTimer) { clearTimeout(b._hideTimer); b._hideTimer = null; }
+  b.classList.remove("is-out");
+  b.hidden = false;
+}
+/* v37: 로고 없는 스플래시(흰 배경 + 로딩 바)를 220ms 부드럽게 페이드아웃한 뒤 숨긴다. */
+function hideBootSplash() {
+  const b = $("#bootSplash"); if (!b || b.hidden) return;
+  if (b._hideTimer) clearTimeout(b._hideTimer);
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  b.classList.add("is-out");
+  b._hideTimer = setTimeout(() => { b.hidden = true; b.classList.remove("is-out"); b._hideTimer = null; }, reduce ? 0 : 220);
+}
 /* 로그인 화면 전용 동작(액체 배경 rAF · 로그인 시계 interval)을 앱·동의 화면으로 넘어갈 때 멈춘다.
    세션 복원으로 앱에 바로 들어가면 showLogin()을 거치므로, 여기서 멈추지 않으면
    보이지 않는 캔버스가 계속 그려지고 시계 타이머가 남는다. */
@@ -8678,25 +8721,28 @@ function menuAccordionHtml() {
     }).join("")}
   </div>`;
 }
+/* v37 — 사진 7장을 직접 확인해 정한 세로 초점(object-position Y%).
+   m = 모바일 세로형(9:16) · d = 데스크톱. cover 로 좌우 꽉 채우고 위쪽 빈 천장만 잘라 내며
+   머리·얼굴·어깨·손·허리까지는 잘리지 않는 값이다. */
 const HOME_HERO_SLIDES = [
-  { src: "/images/hero-3d-team.webp", mobile: "/images/hero-3d-team-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-team.webp", mobile: "/images/hero-3d-team-portrait.webp", focus: "50% 22%", m: "50% 100%", d: "50% 84%",
     alt: "휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" },
-  { src: "/images/hero-3d-couple.webp", mobile: "/images/hero-3d-couple-portrait.webp", focus: "53% 22%",
+  { src: "/images/hero-3d-couple.webp", mobile: "/images/hero-3d-couple-portrait.webp", focus: "53% 22%", m: "50% 82%", d: "50% 48%",
     alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
-  { src: "/images/hero-3d-scanner.webp", mobile: "/images/hero-3d-scanner-portrait.webp", focus: "52% 22%",
+  { src: "/images/hero-3d-scanner.webp", mobile: "/images/hero-3d-scanner-portrait.webp", focus: "52% 22%", m: "50% 97%", d: "50% 100%",
     alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" },
   // 세로형(9:16) 실사 — 데스크톱에서도 이 한 장을 cover 로 쓴다(양쪽 초점은 CSS).
-  { src: "/images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%",
+  { src: "/images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%", m: "50% 100%", d: "50% 52%",
     alt: "휴먼TSS 정장 근무자 남녀가 밝은 로비에서 나란히 서 있는 모습" },
   // 새 로비 실사(세로형 9:16) — 모바일은 위아래 여백 없이 꽉 차는 세로형,
   // 데스크톱은 같은 사진에서 인물 얼굴·정장이 자연스럽게 남는 16:9 가로 대응본을 <picture> 로 내려 준다.
-  { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%", m: "50% 49%", d: "50% 34%",
     alt: "휴먼TSS 정장 근무자 남녀가 리스가 걸린 유리창 로비에서 나란히 서 있는 모습" },
   // 로비 벽면 안내 스크린(월패드·키오스크) 점검 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
-  { src: "/images/hero-3d-lobby3.webp", mobile: "/images/hero-3d-lobby3-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby3.webp", mobile: "/images/hero-3d-lobby3-portrait.webp", focus: "50% 22%", m: "50% 58%", d: "50% 54%",
     alt: "휴먼TSS 정장 근무자 남녀가 로비 벽면 안내 스크린을 함께 확인하는 모습" },
   // 리셉션 데스크 방문 안내 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
-  { src: "/images/hero-3d-lobby4.webp", mobile: "/images/hero-3d-lobby4-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby4.webp", mobile: "/images/hero-3d-lobby4-portrait.webp", focus: "50% 22%", m: "50% 72%", d: "50% 38%",
     alt: "휴먼TSS 정장 근무자 남녀가 리셉션 데스크에서 방문객을 안내하는 모습" }
 ];
 /* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
@@ -8804,13 +8850,9 @@ function pageHome() {
   //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
+      ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" style="--hpos-m:${s.m || "50% 100%"};--hpos-d:${s.d || "50% 100%"}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
       <div class="home-hero-scrim" aria-hidden="true"></div>
-      <div class="home-brand" aria-label="휴먼TSS HS2 사업팀">
-        <span class="home-brand-tile"><img src="/images/brand-htss-mark.png" alt="휴먼TSS" width="34" height="34" decoding="async"></span>
-        <span class="home-brand-tx"><b>휴먼TSS</b><i>HS2 사업팀 포털</i></span>
-      </div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
@@ -8830,12 +8872,10 @@ function stopHeroSlides() {
   const hero = $(".home-hero.bleed");
   if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
 }
-/* v36 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 추가돼도 원본 전체(잘림 0% · 블러 0%)가 보이게.
-   사진의 naturalWidth/naturalHeight 비율 × width 100% 로 박스 높이(--hero-h)를 계산하고,
-   상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → object-fit: fill (왜곡 0 · 잘림 0).
-   상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
-   v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
-   text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
+/* v37 홈 히어로 — 위쪽 빈 천장 크롭.
+   높이(모바일 clamp · 데스크톱 420px)와 object-fit: cover, 사진별 초점(--hpos-m · --hpos-d)은
+   모두 CSS 가 담당한다(사진 7장을 직접 확인해 정한 값). JS 는 높이를 계산하거나 바꾸지 않으므로
+   슬라이드가 넘어가도 히어로 높이가 흔들리지 않는다(흔들림 0 · CLS 0). */
 function syncHeroBgSrc() {
   if (!$(".home-hero.bleed")) return;
   $$(".home-hero .home-hero-bg").forEach((bg, i) => {
@@ -8848,39 +8888,7 @@ function syncHeroBgSrc() {
     }
   });
 }
-function heroFit(img, animate) {
-  const hero = $(".home-hero.bleed");
-  if (!hero || !img || !img.naturalWidth || !img.naturalHeight) return;
-  const w = hero.clientWidth;
-  if (!w) return;
-  const mobile = isMobileHero();
-  const vh = window.innerHeight || document.documentElement.clientHeight || 844;
-  const cap = mobile ? vh * 0.72 : 560;              // 높이 안전 상한
-  const ar = img.naturalWidth / img.naturalHeight;
-  const natural = w / ar;                             // width 100% 기준 원본 비율 높이
-  const capped = natural > cap + 0.5;                 // 상한에 걸릴 때만 contain
-  const h = Math.round(Math.min(cap, natural) * 10) / 10;
-  const mode = capped ? "contain" : "fill";
-  const prevH = hero._heroH;
-  const changedH = prevH == null || Math.abs(prevH - h) > 0.5;
-  const changedMode = hero._heroMode !== mode;
-  if (!changedH && !changedMode) return;
-  if (changedH) {
-    const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
-    hero.style.transition = (animate && prevH != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
-    hero._heroH = h;
-    hero.style.setProperty("--hero-h", h + "px");
-  }
-  if (changedMode) {
-    hero._heroMode = mode;
-    hero.style.setProperty("--hero-fit", mode);
-    hero.style.setProperty("--hero-pos", "50% 50%");
-    hero.style.setProperty("--hero-ar", img.naturalWidth + " / " + img.naturalHeight);
-  }
-  if (hero._heroFitTimer != null) clearTimeout(hero._heroFitTimer);
-  hero._heroFitTimer = setTimeout(() => { hero.style.transition = ""; hero._heroFitTimer = null; }, 520);
-}
+function heroFit() { /* v37: 고정 크롭 — CSS 가 높이·초점을 정한다. */ }
 function heroFitActive(animate) {
   const hero = $(".home-hero.bleed");
   if (!hero) return;

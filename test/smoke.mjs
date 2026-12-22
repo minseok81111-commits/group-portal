@@ -271,7 +271,8 @@ vm.runInContext('shiftWeek = 0', sandbox);
 location.hash = "#/"; sandbox.render();
 const homeHtml = view.innerHTML;
 check("home view flagged is-home (full-height hero)", view.classList.contains("is-home"));
-check("boot splash hidden once app is shown", html.includes('id="bootSplash"') && sandbox.document.querySelector("#bootSplash").hidden === true);
+const bootBlock = (html.match(/<div class="boot" id="bootSplash"[\s\S]*?<\/div>/) || [""])[0];
+check("boot splash fades out once app is shown (v37: no logo inside #bootSplash)", html.includes('id="bootSplash"') && (sandbox.document.querySelector("#bootSplash").hidden === true || sandbox.document.querySelector("#bootSplash").classList.contains("is-out")) && !!bootBlock && bootBlock.includes("boot-bar") && bootBlock.includes("ver.1") && !bootBlock.includes("<img") && !bootBlock.includes("boot-mark") && !bootBlock.includes("HS2사업팀") && !bootBlock.includes("휴먼TSS"), bootBlock.slice(0, 120));
 check("document.title follows the screen", sandbox.document.title === "홈 · 휴먼TSS 시설·안전 포털", sandbox.document.title);
 check("login chrome (liquid rAF + clock interval) stopped in app", vm.runInContext('state.loginTimer = 777; state.authed = true; state.booting = false; location.hash = "#/"; render(); state.loginTimer === null', sandbox));
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
@@ -308,7 +309,7 @@ check("home shortcut cards live counts + wait badges", homeWorkHtml.includes('<b
 vm.runInContext('WORK = null; location.hash = "#/"; render();', sandbox);
 // v30 — 사이드 메뉴(드로어·데스크톱 사이드바)와 상단 ≡/✕ 버튼을 전면 제거. 상단바 왼쪽은 아바타 + 제목뿐.
 check("v30 no sidebar / drawer / hamburger menu button in shell or scripts", !html.includes('id="menuBtn"') && !html.includes("ab-menu") && !html.includes('id="sidebar"') && !html.includes('class="sidebar"') && !html.toLowerCase().includes("sidebar") && !html.includes("navToggle") && !html.includes("nav-collapsed") && !html.includes("openNav") && !html.includes("closeNav") && !html.includes('data-act="menuToggle"') && !html.includes('href="#i-menu"'));
-check("v30 appbar left starts with avatar + portal title (no button)", /<header class="appbar" id="appbar">\s*<div class="ab-left">\s*<span class="ab-av" id="userAv">/.test(html) && /<div class="ab-title">\s*<b>휴먼TSS 시설·안전 포털<\/b>/.test(html));
+check("v37 appbar left = official H logo + 휴먼TSS HS2사업팀 title (no avatar)", /<header class="appbar" id="appbar">\s*<div class="ab-left">\s*<span class="ab-brand"[^>]*><img src="\/images\/brand-htss-mark\.png"/.test(html) && /<div class="ab-title">\s*<b class="ab-brand-name">휴먼TSS <em class="ab-hs">HS2사업팀<\/em><\/b>/.test(html) && !html.includes('class="ab-av"') && !html.includes('id="userAv"') && !html.includes('class="home-brand"'));
 check("v30 menuToggle helpers removed from scripts", vm.runInContext('typeof paintMenuBtn === "undefined" && typeof menuToggleTarget === "undefined"', sandbox));
 check("v30 bottom tabbar = 홈 · 실시간톡 · 전체메뉴 3 tabs (순회사진·이슈 없음)", vm.runInContext('NAV_TABS.map(t => t.key).join(",") === "home,live,menu"', sandbox) && (nav.innerHTML.match(/class="tab-item/g) || []).length === 3 && nav.innerHTML.includes('href="#/"') && nav.innerHTML.includes('href="#/live"') && nav.innerHTML.includes('href="#/menu"') && ["홈", "실시간톡", "전체메뉴"].every(t => nav.innerHTML.includes(">" + t + "</span>")) && !nav.innerHTML.includes("#/patrol") && !nav.innerHTML.includes("#/issues") && !nav.innerHTML.includes("순회사진") && !nav.innerHTML.includes(">이슈<"));
 

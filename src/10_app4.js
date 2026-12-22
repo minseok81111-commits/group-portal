@@ -1359,25 +1359,28 @@ function menuAccordionHtml() {
     }).join("")}
   </div>`;
 }
+/* v37 — 사진 7장을 직접 확인해 정한 세로 초점(object-position Y%).
+   m = 모바일 세로형(9:16) · d = 데스크톱. cover 로 좌우 꽉 채우고 위쪽 빈 천장만 잘라 내며
+   머리·얼굴·어깨·손·허리까지는 잘리지 않는 값이다. */
 const HOME_HERO_SLIDES = [
-  { src: "/images/hero-3d-team.webp", mobile: "/images/hero-3d-team-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-team.webp", mobile: "/images/hero-3d-team-portrait.webp", focus: "50% 22%", m: "50% 100%", d: "50% 84%",
     alt: "휴먼TSS 정장 근무자 3명이 스피드게이트와 검색대 로비에 서 있는 모습" },
-  { src: "/images/hero-3d-couple.webp", mobile: "/images/hero-3d-couple-portrait.webp", focus: "53% 22%",
+  { src: "/images/hero-3d-couple.webp", mobile: "/images/hero-3d-couple-portrait.webp", focus: "53% 22%", m: "50% 82%", d: "50% 48%",
     alt: "휴먼TSS 정장 근무자 남녀가 검색대 로비에 나란히 서 있는 모습" },
-  { src: "/images/hero-3d-scanner.webp", mobile: "/images/hero-3d-scanner-portrait.webp", focus: "52% 22%",
+  { src: "/images/hero-3d-scanner.webp", mobile: "/images/hero-3d-scanner-portrait.webp", focus: "52% 22%", m: "50% 97%", d: "50% 100%",
     alt: "휴먼TSS 보안요원이 금속탐지기 게이트 앞에서 안내 손짓을 하며 웃는 모습" },
   // 세로형(9:16) 실사 — 데스크톱에서도 이 한 장을 cover 로 쓴다(양쪽 초점은 CSS).
-  { src: "/images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%",
+  { src: "/images/hero-3d-lobby-portrait.webp", mobile: null, focus: "50% 30%", m: "50% 100%", d: "50% 52%",
     alt: "휴먼TSS 정장 근무자 남녀가 밝은 로비에서 나란히 서 있는 모습" },
   // 새 로비 실사(세로형 9:16) — 모바일은 위아래 여백 없이 꽉 차는 세로형,
   // 데스크톱은 같은 사진에서 인물 얼굴·정장이 자연스럽게 남는 16:9 가로 대응본을 <picture> 로 내려 준다.
-  { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby2.webp", mobile: "/images/hero-3d-lobby2-portrait.webp", focus: "50% 22%", m: "50% 49%", d: "50% 34%",
     alt: "휴먼TSS 정장 근무자 남녀가 리스가 걸린 유리창 로비에서 나란히 서 있는 모습" },
   // 로비 벽면 안내 스크린(월패드·키오스크) 점검 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
-  { src: "/images/hero-3d-lobby3.webp", mobile: "/images/hero-3d-lobby3-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby3.webp", mobile: "/images/hero-3d-lobby3-portrait.webp", focus: "50% 22%", m: "50% 58%", d: "50% 54%",
     alt: "휴먼TSS 정장 근무자 남녀가 로비 벽면 안내 스크린을 함께 확인하는 모습" },
   // 리셉션 데스크 방문 안내 실사 — 모바일 세로형 / 데스크톱 16:9 가로 대응본
-  { src: "/images/hero-3d-lobby4.webp", mobile: "/images/hero-3d-lobby4-portrait.webp", focus: "50% 22%",
+  { src: "/images/hero-3d-lobby4.webp", mobile: "/images/hero-3d-lobby4-portrait.webp", focus: "50% 22%", m: "50% 72%", d: "50% 38%",
     alt: "휴먼TSS 정장 근무자 남녀가 리셉션 데스크에서 방문객을 안내하는 모습" }
 ];
 /* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
@@ -1485,13 +1488,9 @@ function pageHome() {
   //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
+      ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" style="--hpos-m:${s.m || "50% 100%"};--hpos-d:${s.d || "50% 100%"}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
       <div class="home-hero-scrim" aria-hidden="true"></div>
-      <div class="home-brand" aria-label="휴먼TSS HS2 사업팀">
-        <span class="home-brand-tile"><img src="/images/brand-htss-mark.png" alt="휴먼TSS" width="34" height="34" decoding="async"></span>
-        <span class="home-brand-tx"><b>휴먼TSS</b><i>HS2 사업팀 포털</i></span>
-      </div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
@@ -1511,12 +1510,10 @@ function stopHeroSlides() {
   const hero = $(".home-hero.bleed");
   if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
 }
-/* v36 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 추가돼도 원본 전체(잘림 0% · 블러 0%)가 보이게.
-   사진의 naturalWidth/naturalHeight 비율 × width 100% 로 박스 높이(--hero-h)를 계산하고,
-   상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → object-fit: fill (왜곡 0 · 잘림 0).
-   상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
-   v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
-   text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
+/* v37 홈 히어로 — 위쪽 빈 천장 크롭.
+   높이(모바일 clamp · 데스크톱 420px)와 object-fit: cover, 사진별 초점(--hpos-m · --hpos-d)은
+   모두 CSS 가 담당한다(사진 7장을 직접 확인해 정한 값). JS 는 높이를 계산하거나 바꾸지 않으므로
+   슬라이드가 넘어가도 히어로 높이가 흔들리지 않는다(흔들림 0 · CLS 0). */
 function syncHeroBgSrc() {
   if (!$(".home-hero.bleed")) return;
   $$(".home-hero .home-hero-bg").forEach((bg, i) => {
@@ -1529,39 +1526,7 @@ function syncHeroBgSrc() {
     }
   });
 }
-function heroFit(img, animate) {
-  const hero = $(".home-hero.bleed");
-  if (!hero || !img || !img.naturalWidth || !img.naturalHeight) return;
-  const w = hero.clientWidth;
-  if (!w) return;
-  const mobile = isMobileHero();
-  const vh = window.innerHeight || document.documentElement.clientHeight || 844;
-  const cap = mobile ? vh * 0.72 : 560;              // 높이 안전 상한
-  const ar = img.naturalWidth / img.naturalHeight;
-  const natural = w / ar;                             // width 100% 기준 원본 비율 높이
-  const capped = natural > cap + 0.5;                 // 상한에 걸릴 때만 contain
-  const h = Math.round(Math.min(cap, natural) * 10) / 10;
-  const mode = capped ? "contain" : "fill";
-  const prevH = hero._heroH;
-  const changedH = prevH == null || Math.abs(prevH - h) > 0.5;
-  const changedMode = hero._heroMode !== mode;
-  if (!changedH && !changedMode) return;
-  if (changedH) {
-    const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
-    hero.style.transition = (animate && prevH != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
-    hero._heroH = h;
-    hero.style.setProperty("--hero-h", h + "px");
-  }
-  if (changedMode) {
-    hero._heroMode = mode;
-    hero.style.setProperty("--hero-fit", mode);
-    hero.style.setProperty("--hero-pos", "50% 50%");
-    hero.style.setProperty("--hero-ar", img.naturalWidth + " / " + img.naturalHeight);
-  }
-  if (hero._heroFitTimer != null) clearTimeout(hero._heroFitTimer);
-  hero._heroFitTimer = setTimeout(() => { hero.style.transition = ""; hero._heroFitTimer = null; }, 520);
-}
+function heroFit() { /* v37: 고정 크롭 — CSS 가 높이·초점을 정한다. */ }
 function heroFitActive(animate) {
   const hero = $(".home-hero.bleed");
   if (!hero) return;

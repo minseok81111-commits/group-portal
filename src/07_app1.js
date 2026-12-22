@@ -600,8 +600,20 @@ function back() {
   if (history.length > 1) history.back(); else go("#/");
 }
 
-function showBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = false; }
-function hideBootSplash() { const b = $("#bootSplash"); if (b) b.hidden = true; }
+function showBootSplash() {
+  const b = $("#bootSplash"); if (!b) return;
+  if (b._hideTimer) { clearTimeout(b._hideTimer); b._hideTimer = null; }
+  b.classList.remove("is-out");
+  b.hidden = false;
+}
+/* v37: 로고 없는 스플래시(흰 배경 + 로딩 바)를 220ms 부드럽게 페이드아웃한 뒤 숨긴다. */
+function hideBootSplash() {
+  const b = $("#bootSplash"); if (!b || b.hidden) return;
+  if (b._hideTimer) clearTimeout(b._hideTimer);
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  b.classList.add("is-out");
+  b._hideTimer = setTimeout(() => { b.hidden = true; b.classList.remove("is-out"); b._hideTimer = null; }, reduce ? 0 : 220);
+}
 /* 로그인 화면 전용 동작(액체 배경 rAF · 로그인 시계 interval)을 앱·동의 화면으로 넘어갈 때 멈춘다.
    세션 복원으로 앱에 바로 들어가면 showLogin()을 거치므로, 여기서 멈추지 않으면
    보이지 않는 캔버스가 계속 그려지고 시계 타이머가 남는다. */
