@@ -387,12 +387,75 @@ document.addEventListener("click", function (e) {
     case "riskRetry": loadRiskVoice(); break;
     case "riskLevel": {
       const lv = el.dataset.l || "mid";
-      RISK.form.level = lv;
+      RISK.form.level = lv; RISK.form.levelAuto = false;
       const hid = $("#riskLevel"); if (hid) hid.value = lv;
       const box = $("#riskLevelSeg"); if (box) box.innerHTML = riskLevelButtonsHtml();
       break;
     }
     case "riskPadClear": e.preventDefault(); clearRiskPad(); break;
+    case "riskAns": {
+      const no = Number(el.dataset.no), v = el.dataset.v;
+      if (!no || (v !== "ok" && v !== "bad")) break;
+      const cur = RISK.checklist[no] || { answer: "", problem: "", severity: "" };
+      cur.answer = v;
+      if (cur.problem == null) cur.problem = "";
+      if (cur.severity == null) cur.severity = "";
+      RISK.checklist[no] = cur;
+      riskSyncLevelFromChecklist();
+      paintRiskChecklist();
+      if (v === "bad") { const ta = $("#rvqP" + no); if (ta && ta.focus) ta.focus({ preventScroll: true }); }
+      break;
+    }
+    case "riskSev": {
+      const no = Number(el.dataset.no), v = el.dataset.v;
+      if (!no || !RISK_SEVERITY_LABEL[v]) break;
+      const cur = RISK.checklist[no] || { answer: "bad", problem: "", severity: "" };
+      cur.answer = "bad"; cur.severity = v;
+      RISK.checklist[no] = cur;
+      riskSyncLevelFromChecklist();
+      paintRiskChecklist();
+      break;
+    }
+    case "riskGroup": {
+      const g = el.dataset.g; if (!g) break;
+      RISK.openGroups[g] = !RISK.openGroups[g];
+      paintRiskChecklist();
+      break;
+    }
+    case "riskAllOk": {
+      const next = {};
+      for (const q of RISK_CHECKLIST) next[q.no] = { answer: "ok", problem: (RISK.checklist[q.no] && RISK.checklist[q.no].problem) || "", severity: "" };
+      RISK.checklist = next; RISK.showErrors = false;
+      riskSyncLevelFromChecklist();
+      paintRiskChecklist();
+      toast("21문항을 모두 '양호'로 표시했습니다", "check");
+      break;
+    }
+    case "riskClear": {
+      RISK.checklist = {}; RISK.showErrors = false;
+      paintRiskChecklist();
+      break;
+    }
+    case "cmLevel": {
+      const k = el.dataset.k, i = Number(el.dataset.i);
+      const cr = proposalCriteriaList().find(x => x.key === k); if (!cr) break;
+      PROPOSALS.committee.levels[k] = i;
+      const preset = cr.presets[i];
+      PROPOSALS.committee.scores[k] = preset == null ? "" : String(preset);
+      paintProposalDetail();
+      if (preset == null) { const inp = $("#cmScore-" + k); if (inp && inp.focus) inp.focus(); }
+      break;
+    }
+    case "cmCancel": cmResetForm(); paintProposalDetail(); break;
+    case "cmEdit": onCommitteeEdit(el.dataset.id); break;
+    case "cmDelete": onCommitteeDelete(el.dataset.id); break;
+    case "finScope": {
+      const v = el.dataset.v || "";
+      PROPOSALS.finalForm.appliedScope = PROPOSALS.finalForm.appliedScope === v ? "" : v;
+      paintProposalDetail();
+      break;
+    }
+    case "finGrade": PROPOSALS.finalForm.adjustedGrade = el.dataset.v || ""; paintProposalDetail(); break;
     case "keepItem": {
       const k = el.dataset.k, v = el.dataset.v;
       if (k && v && KEEPER.form.items[k] !== undefined) {
@@ -606,6 +669,8 @@ document.addEventListener("submit", function (e) {
   if (t.id === "tbmGuestForm") { e.preventDefault(); onGuestSign(); return; }
   if (t.id === "propForm") { e.preventDefault(); onProposalSubmit(); return; }
   if (t.id === "propReviewForm") { e.preventDefault(); onProposalReview(); return; }
+  if (t.id === "propCommitteeForm") { e.preventDefault(); onCommitteeSubmit(); return; }
+  if (t.id === "propFinalForm") { e.preventDefault(); onFinalSubmit(); return; }
   if (t.id === "riskForm") { e.preventDefault(); onRiskSubmit(); return; }
   if (t.id === "riskAdminForm") { e.preventDefault(); onRiskAdminSave(); return; }
   if (t.id === "keeperForm") { e.preventDefault(); onKeeperSubmit(); return; }
@@ -630,6 +695,19 @@ document.addEventListener("change", function (e) {
   if (t.id === "tbmFTeam") { TBM.inviteFilter.team = t.value || "all"; paintTbmInvList(); return; }
   if (t.id === "tbmFShift") { TBM.inviteFilter.shift = t.value || "all"; paintTbmInvList(); return; }
   if (t.id === "keepDateFilter") { KEEPER.dateFilter = t.value || ""; paintKeeper(); loadKeeper(); return; }
+  if (t.id === "riskZone") {
+    const place = $("#riskPlace");
+    if (place && (!place.value.trim() || place.value.trim() === RISK.form.placeAuto)) { place.value = t.value; RISK.form.place = t.value; RISK.form.placeAuto = t.value; }
+    return;
+  }
+  if (t.id === "riskCheckDate") {
+    RISK.form.date = t.value || "";
+    const wd = $("#riskWeekday"); if (wd) wd.textContent = riskWeekdayOf(t.value);
+    return;
+  }
+  if (t.id === "cmDate") { PROPOSALS.committee.reviewDate = t.value || ""; return; }
+  if (t.id === "cmExcluded") { PROPOSALS.committee.excluded = !!t.checked; paintProposalDetail(); return; }
+  if (t.id === "finDate") { PROPOSALS.finalForm.finalDate = t.value || ""; return; }
 });
 document.addEventListener("input", function (e) {
   const t = e.target; if (!t) return;
@@ -637,6 +715,24 @@ document.addEventListener("input", function (e) {
   if (t.id === "orgQ") { ORG.q = t.value || ""; paintOrg(); return; }
   if (t.id === "propQ") { clearTimeout(t._pt); t._pt = setTimeout(() => { PROPOSALS.q = (t.value || "").trim(); loadProposals(); }, 260); return; }
   if (t.id === "riskQ") { clearTimeout(t._rt); t._rt = setTimeout(() => { RISK.q = (t.value || "").trim(); loadRiskVoice(); }, 260); return; }
+  if (t.id === "riskCheckDate") { RISK.form.date = t.value || ""; const wd = $("#riskWeekday"); if (wd) wd.textContent = riskWeekdayOf(t.value); return; }
+  if (t.id === "riskOrg") { RISK.form.org = t.value; return; }
+  if (t.id === "riskWorker") { RISK.form.worker = t.value; return; }
+  if (t.id === "riskPlace") { RISK.form.place = t.value; return; }
+  if (t.dataset && t.dataset.riskProblem) { const no = Number(t.dataset.riskProblem); if (RISK.checklist[no]) RISK.checklist[no].problem = t.value; return; }
+  if (t.id === "cmName") { PROPOSALS.committee.reviewerName = t.value; return; }
+  if (t.id === "cmDate") { PROPOSALS.committee.reviewDate = t.value || ""; return; }
+  if (t.id === "cmReason") { PROPOSALS.committee.excludedReason = t.value; return; }
+  if (t.id === "cmMemo") { PROPOSALS.committee.memo = t.value; return; }
+  if (t.dataset && t.dataset.cmScore) {
+    const k = t.dataset.cmScore;
+    PROPOSALS.committee.scores[k] = t.value;
+    cmSyncLevelFromScore(k, t.value);
+    cmPaintLive(); cmPaintCritButtons(k);
+    return;
+  }
+  if (t.id === "finChair") { PROPOSALS.finalForm.chairName = t.value; return; }
+  if (t.id === "finOpinion") { PROPOSALS.finalForm.reviewOpinion = t.value; return; }
 });
 
 /* ---------- 키보드 ---------- */
@@ -4565,7 +4661,381 @@ function kstTodayStr() {
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
 }
 function fpDateLabel(d) { return String(d || "").replace(/-/g, "."); }
-function ppGradeClass(g) { return g === "S" ? "g-s" : g === "A" ? "g-a" : g === "B" ? "g-b" : g === "C" ? "g-c" : g === "보류" ? "g-hold" : "g-none"; }
+function ppGradeClass(g) {
+  if (g === "S" || g === "가") return "g-s";
+  if (g === "A" || g === "나") return "g-a";
+  if (g === "B" || g === "다") return "g-b";
+  if (g === "C" || g === "라") return "g-c";
+  if (g === "보류") return "g-hold";
+  return "g-none";
+}
+
+/* ---------- v33: 산안위 등급 심사표(위원회 심사 · 최종 심사) 공용 ---------- */
+function round1c(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+function proposalCriteriaList() { return (PROPOSALS.criteria && PROPOSALS.criteria.length) ? PROPOSALS.criteria : PROPOSAL_CRITERIA_FALLBACK; }
+function proposalBands() { return (PROPOSALS.gradeBands && PROPOSALS.gradeBands.length) ? PROPOSALS.gradeBands : PROPOSAL_GRADE_BANDS_FALLBACK; }
+function proposalScopesList() { return (PROPOSALS.scopes && PROPOSALS.scopes.length) ? PROPOSALS.scopes : PROPOSAL_SCOPES_FALLBACK; }
+function proposalNotes() { return (PROPOSALS.gradeNotes && PROPOSALS.gradeNotes.length) ? PROPOSALS.gradeNotes : PROPOSAL_GRADE_NOTES_FALLBACK; }
+function proposalReviewRule() { return PROPOSALS.reviewRule || PROPOSAL_REVIEW_RULE_FALLBACK; }
+function proposalTotalMax() { return Number(PROPOSALS.totalMax) || PROPOSAL_TOTAL_MAX_FALLBACK; }
+function proposalGradeOfTotal(total) {
+  if (total == null || !Number.isFinite(Number(total))) return null;
+  const t = Number(total);
+  if (t >= 101) return "가";
+  if (t >= 86) return "나";
+  if (t >= 71) return "다";
+  return "라";
+}
+function proposalBand(key) { return proposalBands().find(b => b.key === key) || null; }
+function cmResetForm() {
+  PROPOSALS.committee = { editingId: null, reviewerName: (AUTH.user && AUTH.user.name) || "", reviewDate: kstTodayStr(), excluded: false, excludedReason: "", memo: "", scores: {}, levels: {} };
+}
+function cmEnsureDefaults() {
+  const c = PROPOSALS.committee;
+  if (!c.reviewDate) c.reviewDate = kstTodayStr();
+  if (!c.reviewerName && c.editingId == null) c.reviewerName = (AUTH.user && AUTH.user.name) || "";
+}
+function finResetFromDetail() {
+  const p = PROPOSALS.detail || {};
+  PROPOSALS.finalForm = {
+    chairName: p.chairName || (AUTH.user && AUTH.user.name) || "",
+    finalDate: p.finalDate || kstTodayStr(),
+    appliedScope: p.appliedScope || "",
+    reviewOpinion: p.reviewOpinion || "",
+    adjustedGrade: p.adjustedGrade || ""
+  };
+}
+function cmScoresTotal(c) {
+  let total = 0, filled = 0;
+  for (const cr of proposalCriteriaList()) {
+    const raw = c.scores[cr.key];
+    const n = raw === "" || raw == null ? NaN : Number(raw);
+    if (Number.isFinite(n)) { total += n; filled++; }
+  }
+  return { total: round1c(total), filled };
+}
+function cmSyncLevelFromScore(key, value) {
+  const cr = proposalCriteriaList().find(x => x.key === key);
+  if (!cr) return;
+  const n = value === "" || value == null ? NaN : Number(value);
+  if (!Number.isFinite(n)) { PROPOSALS.committee.levels[key] = null; return; }
+  const idx = cr.presets.findIndex(p => p != null && Math.abs(p - n) < 1e-9);
+  PROPOSALS.committee.levels[key] = idx >= 0 ? idx : null;
+}
+function cmCritHtml(cr) {
+  const c = PROPOSALS.committee;
+  const val = c.scores[cr.key] == null ? "" : c.scores[cr.key];
+  const lv = c.levels[cr.key] == null ? -1 : Number(c.levels[cr.key]);
+  const segs = cr.levels.map((label, i) => {
+    const p = cr.presets[i];
+    const on = lv === i;
+    return `<button type="button" class="cm-seg${on ? " on" : ""}${p == null ? " is-free" : ""}" data-act="cmLevel" data-k="${esc(cr.key)}" data-i="${i}" aria-pressed="${on ? "true" : "false"}"><b>${esc(label)}</b><i>${p == null ? "직접 입력" : p + "점"}</i></button>`;
+  }).join("");
+  return `<div class="cm-crit" data-crit="${esc(cr.key)}">
+    <div class="cm-crit-head">
+      <div class="cm-crit-ttl"><b>${esc(cr.label)}</b><span class="cm-max">${cr.max}점</span></div>
+      <div class="cm-score"><input class="cm-score-in" id="cmScore-${esc(cr.key)}" data-cm-score="${esc(cr.key)}" type="number" inputmode="decimal" min="0" max="${cr.max}" step="0.1" value="${esc(val)}" aria-label="${esc(cr.label)} 득점"><span>/ ${cr.max}</span></div>
+    </div>
+    <p class="cm-q">${esc(cr.question)}${cr.caption ? `<em>${esc(cr.caption)}</em>` : ""}</p>
+    <div class="cm-segs" role="group" aria-label="${esc(cr.label)} 평가">${segs}</div>
+  </div>`;
+}
+function committeeLiveHtml() {
+  const c = PROPOSALS.committee;
+  const max = proposalTotalMax();
+  const crits = proposalCriteriaList();
+  const st = cmScoresTotal(c);
+  const grade = st.total > 0 ? proposalGradeOfTotal(st.total) : null;
+  const band = grade ? proposalBand(grade) : null;
+  const pct = Math.max(0, Math.min(100, Math.round(st.total / max * 100)));
+  const desc = c.excluded ? "심사 제외(제척) — 점수 미반영" : (band ? `${band.label} · ${band.desc}` : "6개 항목을 채점하면 예상 등급이 표시됩니다");
+  return `<div class="cm-live-in">
+    <div class="cm-live-top"><span class="cm-live-lb">실시간 총점</span><b id="cmTotalV">${st.total.toFixed(1)}<i> / ${max}</i></b><span class="pp-grade ${ppGradeClass(grade)}" id="cmGradeB">${c.excluded ? "제척" : (grade ? grade + " 등급" : "–")}</span></div>
+    <div class="cm-pbar"><span id="cmTotalBar" style="width:${c.excluded ? 0 : pct}%"></span></div>
+    <div class="cm-live-sub"><span id="cmLiveDesc">${esc(desc)}</span><span>${c.excluded ? "" : st.filled + "/" + crits.length + " 항목"}</span></div>
+  </div>`;
+}
+function committeeFormHtml() {
+  if (!isAdmin()) return "";
+  cmEnsureDefaults();
+  const c = PROPOSALS.committee;
+  const editing = c.editingId != null ? (PROPOSALS.detailReviews || []).find(r => String(r.id) === String(c.editingId)) : null;
+  const crits = proposalCriteriaList();
+  return `<form class="card form-card cm-form" id="propCommitteeForm" autocomplete="off" novalidate>
+    <div class="fc-title">${icon("clip", "sm")}위원회 심사표 <span class="cm-fc-sub">6개 항목 · 총 ${proposalTotalMax()}점</span>${editing ? `<span class="cm-editing">수정 중 · ${esc(editing.reviewerName)}</span>` : ""}</div>
+    <div class="cm-live" id="cmLive">${committeeLiveHtml()}</div>
+    <div class="fld-row">
+      <div class="fld"><label for="cmName">심사위원 성명</label><input class="input" id="cmName" type="text" maxlength="40" placeholder="예: 홍길동" value="${esc(c.reviewerName)}"${editing ? " readonly" : ""}></div>
+      <div class="fld"><label for="cmDate">심사일</label><input class="input" id="cmDate" type="date" value="${esc(c.reviewDate)}"></div>
+    </div>
+    <label class="cm-excl"><input type="checkbox" id="cmExcluded"${c.excluded ? " checked" : ""}><span class="cm-excl-t">심사 제외(제척)</span><em>${esc(proposalReviewRule())}</em></label>
+    ${c.excluded ? `<div class="fld"><label for="cmReason">제척 사유 (선택)</label><input class="input" id="cmReason" type="text" maxlength="200" placeholder="예: 해당 파트 소속" value="${esc(c.excludedReason)}"></div>
+      <div class="fp-note">${icon("info", "sm")}제척된 위원은 절사평균 계산에서 빠지며 점수는 입력하지 않습니다.</div>`
+    : `<div class="cm-crits">${crits.map(cmCritHtml).join("")}</div>`}
+    <div class="fld"><label for="cmMemo">메모 (선택)</label><input class="input" id="cmMemo" type="text" maxlength="500" value="${esc(c.memo)}" placeholder="심사 참고 메모"></div>
+    <div class="form-msg" id="cmMsg"></div>
+    <div class="form-actions">
+      <span class="f-hint">${badge(c.excluded ? "심사 제외" : "유효 심사표", c.excluded ? "warn" : "info", true)} 같은 성명은 기존 심사표를 수정합니다</span>
+      <div class="cm-acts">${editing ? `<button class="btn ghost" type="button" data-act="cmCancel">취소</button>` : ""}<button class="btn solid" id="cmSave" type="submit">${icon("check", "sm")}${editing ? "심사표 수정" : "심사표 저장"}</button></div>
+    </div>
+  </form>`;
+}
+function committeeReviewsHtml() {
+  const admin = isAdmin();
+  const reviews = PROPOSALS.detailReviews || [];
+  if (!reviews.length) return "";
+  const crits = proposalCriteriaList();
+  return `<div class="cm-rv-list">${reviews.map(rv => {
+    const excl = !!rv.excluded;
+    return `<div class="cm-rv${excl ? " is-excl" : ""}" data-rid="${rv.id}">
+      <div class="cm-rv-top">
+        <span class="cm-rv-name">${esc(rv.reviewerName || "심사위원")}</span>
+        ${excl ? `<span class="cm-tag is-warn">심사 제외</span>` : `<span class="pp-grade ${ppGradeClass(rv.grade)}">${esc(rv.grade || "–")}</span><b class="cm-rv-total">${esc(round1c(rv.total))}<i>/120</i></b>`}
+        <span class="cm-rv-date">${esc(rv.reviewDate || "")}</span>
+      </div>
+      ${excl ? (rv.excludedReason ? `<div class="cm-rv-sub">사유 · ${esc(rv.excludedReason)}</div>` : `<div class="cm-rv-sub">제척 사유 미기재</div>`)
+        : `<div class="cm-rv-sc">${crits.map(cr => `<span><i>${esc(cr.label)}</i><b>${rv.scores && rv.scores[cr.key] != null ? esc(rv.scores[cr.key]) : "-"}<em>/${cr.max}</em></b></span>`).join("")}</div>`}
+      ${rv.memo ? `<div class="cm-rv-memo">${icon("chat", "sm")}${esc(rv.memo)}</div>` : ""}
+      ${admin ? `<div class="cm-rv-acts"><button class="btn ghost sm" type="button" data-act="cmEdit" data-id="${rv.id}">${icon("filter", "sm")}수정</button><button class="btn ghost sm" type="button" data-act="cmDelete" data-id="${rv.id}">${icon("x", "sm")}삭제</button></div>` : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+function committeeBarsHtml(agg) {
+  if (!agg || !agg.scores) return "";
+  const crits = proposalCriteriaList();
+  return `<div class="cm-bars">${crits.map(cr => {
+    const v = Number(agg.scores[cr.key]) || 0;
+    const pct = Math.max(0, Math.min(100, Math.round(v / cr.max * 100)));
+    return `<div class="cm-bar" data-k="${esc(cr.key)}"><span class="cm-bar-l">${esc(cr.label)}</span><div class="cm-bar-track"><span class="cm-bar-fill" style="width:${pct}%"></span></div><span class="cm-bar-v"><b>${esc(round1c(v))}</b><i>/${cr.max}</i></span></div>`;
+  }).join("")}</div>`;
+}
+function committeeSummaryHtml() {
+  const p = PROPOSALS.detail || {};
+  const agg = PROPOSALS.detailAggregate;
+  const bands = proposalBands();
+  const autoGrade = agg && agg.grade ? agg.grade : null;
+  const adjusted = p.adjustedGrade || "";
+  const finalGrade = adjusted || autoGrade || "";
+  const band = finalGrade ? proposalBand(finalGrade) : null;
+  const head = `<div class="cm-sum-head"><div class="fp-sec-h">${icon("clip", "sm")}산안위 등급 심사 <span class="cm-sum-sub">위원회 심사표 6개 항목 · ${proposalTotalMax()}점</span></div></div>`;
+  if (!agg || !agg.validCount) {
+    return `<div class="card pad cm-sum-card">${head}<div class="cm-empty">${icon("clip")}<b>아직 위원회 심사표가 없습니다</b><span>심사위원 채점이 3명 이상 모이면 최고점·최하점을 뺀 절사평균으로 등급이 자동 산출됩니다.</span></div></div>`;
+  }
+  const total = round1c(agg.total);
+  const pct = Math.max(0, Math.min(100, Math.round(total / proposalTotalMax() * 100)));
+  const dropped = agg.trimmed && agg.dropped ? `<span class="cm-chip">제외 최고 <b>${esc(agg.dropped.high)}</b> · 최저 <b>${esc(agg.dropped.low)}</b></span>` : "";
+  return `<div class="card pad cm-sum-card" id="committeeSummary">
+    ${head}
+    <div class="cm-sum-top">
+      <div class="cm-sum-grade"><span class="pp-grade cm-grade-big ${ppGradeClass(finalGrade)}">${esc(finalGrade)}</span>
+        <div class="cm-sum-gtxt"><b>${esc(band ? band.label : finalGrade + " 등급")}</b><span>${esc(band ? band.desc : "")}</span>${band && band.action ? `<em>${esc(band.action)}</em>` : ""}</div></div>
+      <div class="cm-sum-total"><b>${esc(total)}<i> / ${proposalTotalMax()}</i></b><div class="cm-pbar cm-pbar-sum"><span style="width:${pct}%"></span></div><span class="cm-sum-method">${esc(agg.methodLabel || "")}</span></div>
+    </div>
+    <div class="cm-sum-chips">
+      <span class="cm-chip">유효 위원 <b>${agg.validCount}명</b></span><span class="cm-chip">제척 <b>${agg.excludedCount}명</b></span>${dropped}
+      ${adjusted && autoGrade && adjusted !== autoGrade ? `<span class="cm-chip is-warn">조정 등급 <b>${esc(adjusted)}</b> · 자동 ${esc(autoGrade)}</span>` : ""}
+      ${p.appliedScope ? `<span class="cm-chip is-ok">${esc(p.appliedScope)}</span>` : ""}${p.award ? `<span class="cm-award is-on">${icon("star", "sm")}대표이사 시상 대상</span>` : ""}
+    </div>
+    ${committeeBarsHtml(agg)}
+    <div class="cm-bands">${bands.map(b => `<span class="cm-band${finalGrade === b.key ? " on" : ""}"><b>${esc(b.key)}</b><i>${esc(b.range)}</i></span>`).join("")}</div>
+    ${p.hasFinal ? `<div class="cm-final-info"><div><span>최종 확정</span><b>${esc(p.finalDate || "-")}${p.chairName ? " · 심사위원장 " + esc(p.chairName) : ""}</b></div>${p.reviewOpinion ? `<p class="cm-final-op">${icon("chat", "sm")}${esc(p.reviewOpinion)}</p>` : ""}</div>` : ""}
+  </div>`;
+}
+function finalFormHtml() {
+  if (!isAdmin()) return "";
+  const p = PROPOSALS.detail || {};
+  const f = PROPOSALS.finalForm;
+  const agg = PROPOSALS.detailAggregate;
+  const autoGrade = agg && agg.grade ? agg.grade : "";
+  const scopes = proposalScopesList();
+  const notes = proposalNotes();
+  const award = f.appliedScope === "전 그룹" || f.appliedScope === "일부 그룹";
+  return `<form class="card form-card cm-final-form" id="propFinalForm" autocomplete="off" novalidate>
+    <div class="fc-title">${icon("checkc", "sm")}최종 심사표 확정 <span class="cm-fc-sub">관리자 · 심사위원장</span></div>
+    <div class="fld-row">
+      <div class="fld"><label for="finChair">심사위원장</label><input class="input" id="finChair" type="text" maxlength="40" value="${esc(f.chairName)}" placeholder="심사위원장 성명"></div>
+      <div class="fld"><label for="finDate">심사일</label><input class="input" id="finDate" type="date" value="${esc(f.finalDate)}"></div>
+    </div>
+    <div class="fld"><label>적용(확대) 범위</label>
+      <div class="cm-scopes" role="group" aria-label="적용 범위">${scopes.map(s => `<button type="button" class="cm-scope${f.appliedScope === s ? " on" : ""}" data-act="finScope" data-v="${esc(s)}" aria-pressed="${f.appliedScope === s ? "true" : "false"}">${esc(s)}</button>`).join("")}</div>
+      <div class="cm-award${award ? " is-on" : ""}" id="finAward"${award ? "" : " hidden"}>${icon("star", "sm")}'전 그룹 · 일부 그룹' 확대 적용 → <b>대표이사 시상 대상</b>(연말 시상)</div>
+    </div>
+    <div class="fld"><label>등급 조정 <em class="cm-opt">원칙: 자동 등급 유지 · 검토에 따라 조정 가능</em></label>
+      <div class="cm-adj" role="group" aria-label="등급 조정"><button type="button" class="cm-adjbtn${f.adjustedGrade === "" ? " on" : ""}" data-act="finGrade" data-v="" aria-pressed="${f.adjustedGrade === "" ? "true" : "false"}">자동${autoGrade ? ` (${esc(autoGrade)})` : ""}</button>${["가", "나", "다", "라"].map(g => `<button type="button" class="cm-adjbtn${f.adjustedGrade === g ? " on" : ""}" data-act="finGrade" data-v="${g}" aria-pressed="${f.adjustedGrade === g ? "true" : "false"}">${g} 등급</button>`).join("")}</div>
+    </div>
+    <div class="fld"><label for="finOpinion">검토 의견</label><textarea class="input" id="finOpinion" rows="2" maxlength="1000" placeholder="확대 범위·등급에 대한 검토 의견을 적어 주세요">${esc(f.reviewOpinion)}</textarea></div>
+    <div class="cm-notes">${notes.map(n => `<div>${icon("info", "sm")}${esc(n)}</div>`).join("")}</div>
+    <div class="form-msg" id="finMsg"></div>
+    <div class="form-actions"><span class="f-hint">${badge(p.hasFinal ? "최종 확정 " + (p.finalLabel || "") : "미확정", p.hasFinal ? "ok" : "info", true)} 확정 시 상태가 '채택·시행'으로 바뀝니다</span><button class="btn solid" id="finSave" type="submit">${icon("check", "sm")}최종 심사표 확정</button></div>
+  </form>`;
+}
+function pdLevelCells(cr, value) {
+  let mark = -1;
+  if (value != null && Number.isFinite(Number(value))) {
+    const pos = Math.max(0, Math.min(4, Math.round(Number(value) / cr.max * 4)));
+    mark = 4 - pos;
+  }
+  return cr.levels.map((lv, i) => `<td class="lv${i === mark ? " is-mark" : ""}">${i === mark ? "○" : ""}</td>`).join("");
+}
+function gradeBandsPrintTable(activeKey) {
+  const bands = proposalBands();
+  return `<table class="pd-print-grade"><tr>${bands.map(b => `<th${activeKey === b.key ? ' class="is-on"' : ""}>${esc(b.key)} 등급<br><span>${esc(b.desc)}</span></th>`).join("")}</tr><tr>${bands.map(b => `<td>${esc(b.range)}</td>`).join("")}</tr></table>`;
+}
+function committeeSheetPrintHtml(p, rv) {
+  const crits = proposalCriteriaList();
+  const rows = crits.map(cr => {
+    const v = rv.scores && rv.scores[cr.key] != null ? Number(rv.scores[cr.key]) : null;
+    return `<tr><td class="k">${esc(cr.label)}<br>(${cr.max})</td><td class="q">${esc(cr.question)}${cr.caption ? " (" + esc(cr.caption) + ")" : ""}</td>${pdLevelCells(cr, v)}<td class="sc">${v == null ? "" : esc(round1c(v))}</td></tr>`;
+  }).join("");
+  return `<section class="pd-sheet pd-sheet-committee">
+    <h1 class="pd-print-title">안전보건 개선제안 심사표(위원회 심사)</h1>
+    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(rv.reviewDate || "")}</td><th>심사위원</th><td>${esc(rv.reviewerName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
+    <table class="pd-print-table pd-sheet-table"><colgroup><col style="width:14%"><col style="width:30%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:14%"></colgroup>
+      <thead><tr><th rowspan="2">항목(배점)</th><th rowspan="2">착안사항</th><th colspan="5">평가점수</th><th rowspan="2">득점</th></tr><tr>${crits[0].levels.map(lv => `<th class="lv">${esc(lv)}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><th colspan="7" class="total">합 계(총 ${proposalTotalMax()}점)</th><td class="sc total">${esc(round1c(rv.total))}</td></tr></tfoot>
+    </table>
+    <p class="pd-print-rule"> * 심사위원 전체 평가 中 최고점/최하점을 제외한 평균 점수 반영</p>
+    <p class="pd-print-rule"> * ${esc(proposalReviewRule())}</p>
+    <h2 class="pd-print-h2">□ 득점에 따른 등급 적용 기준</h2>
+    ${gradeBandsPrintTable(rv.grade)}
+    <p class="pd-print-rule"> * [가 등급] → 본사 안전보건그룹 검토, [나 등급] → 사업팀 검토 진행</p>
+    <p class="pd-print-rule"> * ${esc(proposalNotes()[1] || "")}</p>
+    ${rv.memo ? `<p class="pd-print-rule">비고: ${esc(rv.memo)}</p>` : ""}
+  </section>`;
+}
+function finalSheetPrintHtml(p, agg) {
+  const crits = proposalCriteriaList();
+  const finalGrade = p.adjustedGrade || (agg && agg.grade) || "";
+  const scopes = proposalScopesList();
+  const notes = proposalNotes();
+  const bodyRows = crits.map((cr, idx) => {
+    const v = agg && agg.scores && agg.scores[cr.key] != null ? Number(agg.scores[cr.key]) : null;
+    return `<tr>${idx === 0 ? `<th class="grp" rowspan="${crits.length}">산업안전보건위원회 심사</th>` : ""}<td class="k">${esc(cr.label)}<br>(${cr.max})</td><td class="q">${esc(cr.question)}${cr.caption ? " (" + esc(cr.caption) + ")" : ""}</td>${pdLevelCells(cr, v)}<td class="sc">${v == null ? "" : esc(round1c(v))}</td></tr>`;
+  }).join("");
+  const total = agg && agg.total != null ? agg.total : "";
+  const scope = p.appliedScope || "";
+  return `<section class="pd-sheet pd-sheet-final">
+    <h1 class="pd-print-title">안전보건 개선제안 심사표(최종 심사)</h1>
+    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(p.finalDate || "")}</td><th>심사위원장</th><td>${esc(p.chairName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
+    <table class="pd-print-table pd-sheet-table pd-final-table"><colgroup><col style="width:5%"><col style="width:11%"><col style="width:29%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:8%"></colgroup>
+      <thead><tr><th rowspan="2">구분</th><th rowspan="2">항목(배점)</th><th rowspan="2">착안사항</th><th colspan="5">평가점수</th><th rowspan="2">득점</th></tr><tr>${crits[0].levels.map(lv => `<th class="lv">${esc(lv)}</th>`).join("")}</tr></thead>
+      <tbody>${bodyRows}<tr class="grade-row"><th colspan="2">적용 등급</th><td class="g" colspan="4">${esc(finalGrade ? finalGrade + " 등급" : "-")}</td><td class="sc" colspan="3">${esc(total)} / ${proposalTotalMax()}</td></tr></tbody>
+    </table>
+    <p class="pd-print-rule"> * 심사위원 전체 평가 中 최고점/최하점을 제외한 평균 점수 반영 (${esc(agg && agg.methodLabel ? agg.methodLabel : "")})</p>
+    <p class="pd-print-rule pd-opinion-line">□ '${esc(finalGrade)} 등급' ${esc(scope ? scope + " " : "")}검토 의견 <span class="pd-si">(${esc(p.chairName || "")} (인))</span></p>
+    <table class="pd-print-table pd-scope-table"><colgroup><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:28%"></colgroup>
+      <thead><tr><th rowspan="2">항목</th><th colspan="5">확대 범위</th><th rowspan="2">검토 의견</th></tr><tr>${scopes.map(s => `<th class="lv">${esc(s)}</th>`).join("")}</tr></thead>
+      <tbody><tr><td>적용 범위</td>${scopes.map(s => `<td class="lv${s === scope ? " is-mark" : ""}">${s === scope ? "○" : ""}</td>`).join("")}<td class="op">${esc(p.reviewOpinion || "")}</td></tr></tbody>
+    </table>
+    <p class="pd-print-rule"> * ${esc(notes[0] || "")}</p>
+    <p class="pd-print-rule"> * ${esc(notes[1] || "")}</p>
+  </section>`;
+}
+function applyProposalPayload(res) {
+  if (!res) return;
+  if (res.proposal) { PROPOSALS.detail = res.proposal; PROPOSALS.detailId = String(res.proposal.id); }
+  if (Array.isArray(res.reviews)) PROPOSALS.detailReviews = res.reviews;
+  if (res.aggregate !== undefined) PROPOSALS.detailAggregate = res.aggregate;
+  if (Array.isArray(res.criteria) && res.criteria.length) PROPOSALS.criteria = res.criteria;
+  if (Array.isArray(res.gradeBands) && res.gradeBands.length) PROPOSALS.gradeBands = res.gradeBands;
+  if (Array.isArray(res.scopes) && res.scopes.length) PROPOSALS.scopes = res.scopes;
+  if (typeof res.reviewRule === "string") PROPOSALS.reviewRule = res.reviewRule;
+  if (Array.isArray(res.gradeNotes) && res.gradeNotes.length) PROPOSALS.gradeNotes = res.gradeNotes;
+  if (res.totalMax) PROPOSALS.totalMax = res.totalMax;
+  PROPOSALS.detailErr = ""; PROPOSALS.detailLoading = false;
+  finResetFromDetail();
+}
+async function onCommitteeSubmit() {
+  const p = PROPOSALS.detail; if (!p) return;
+  const c = PROPOSALS.committee;
+  const msg = $("#cmMsg"), btn = $("#cmSave");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  const nm = (($("#cmName") && $("#cmName").value) || "").trim(); if (nm) c.reviewerName = nm;
+  const dt = (($("#cmDate") && $("#cmDate").value) || "").trim(); if (dt) c.reviewDate = dt;
+  if (($("#cmExcluded") && $("#cmExcluded").checked) !== undefined) c.excluded = !!($("#cmExcluded") && $("#cmExcluded").checked);
+  if (!String(c.reviewerName || "").trim()) return showErr("심사위원 성명을 입력해 주세요.");
+  const scores = {};
+  if (!c.excluded) {
+    for (const cr of proposalCriteriaList()) {
+      const inp = $("#cmScore-" + cr.key);
+      const raw = inp ? inp.value : (c.scores[cr.key] == null ? "" : c.scores[cr.key]);
+      const v = raw === "" ? null : Number(raw);
+      if (v == null || !Number.isFinite(v) || v < 0 || v > cr.max || Math.abs(v - round1c(v)) > 1e-9) {
+        return showErr(`‘${cr.label}’ 점수는 0~${cr.max} 사이, 0.1 단위로 입력해 주세요.`);
+      }
+      scores[cr.key] = round1c(v); c.scores[cr.key] = String(scores[cr.key]);
+    }
+  }
+  const body = { reviewerName: c.reviewerName.trim(), reviewDate: c.reviewDate || undefined, excluded: !!c.excluded,
+    excludedReason: c.excluded ? ((($("#cmReason") && $("#cmReason").value) || c.excludedReason || "").trim()) : "",
+    memo: (($("#cmMemo") && $("#cmMemo").value) || c.memo || "").trim(), scores };
+  if (c.editingId != null) body.reviewId = Number(c.editingId);
+  if (btn) { btn.disabled = true; btn.textContent = "저장 중…"; }
+  try {
+    const res = await api(`/api/proposals/${encodeURIComponent(p.id)}/reviews`, { method: "POST", body });
+    applyProposalPayload(res); cmResetForm();
+    toast("위원회 심사표를 저장했습니다", "check");
+    paintProposalDetail(); refreshBootstrap().catch(() => {}); loadWorkSummary();
+  } catch (err) {
+    showErr(err.message || "심사표를 저장하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}심사표 저장`; }
+  }
+}
+async function onCommitteeDelete(rid) {
+  const p = PROPOSALS.detail; if (!p) return;
+  const rv = (PROPOSALS.detailReviews || []).find(r => String(r.id) === String(rid));
+  if (typeof confirm === "function" && !confirm(`'${rv ? rv.reviewerName : "심사위원"}'의 위원회 심사표를 삭제할까요?`)) return;
+  try {
+    const res = await api(`/api/proposals/${encodeURIComponent(p.id)}/reviews/${encodeURIComponent(rid)}`, { method: "DELETE" });
+    applyProposalPayload(res);
+    if (String(PROPOSALS.committee.editingId) === String(rid)) cmResetForm();
+    toast("위원회 심사표를 삭제했습니다", "check");
+    paintProposalDetail();
+  } catch (err) { toast(err.message || "심사표를 삭제하지 못했습니다.", "alert"); }
+}
+function onCommitteeEdit(rid) {
+  const rv = (PROPOSALS.detailReviews || []).find(r => String(r.id) === String(rid));
+  if (!rv) return;
+  const levels = {}, scores = {};
+  for (const cr of proposalCriteriaList()) {
+    const v = rv.scores && rv.scores[cr.key] != null ? rv.scores[cr.key] : "";
+    scores[cr.key] = v === "" ? "" : String(v);
+    const idx = cr.presets.findIndex(p => p != null && Number(v) === p);
+    levels[cr.key] = idx >= 0 ? idx : null;
+  }
+  PROPOSALS.committee = { editingId: rv.id, reviewerName: rv.reviewerName || "", reviewDate: rv.reviewDate || kstTodayStr(), excluded: !!rv.excluded, excludedReason: rv.excludedReason || "", memo: rv.memo || "", scores, levels };
+  paintProposalDetail();
+  const form = $("#propCommitteeForm");
+  if (form && form.scrollIntoView) form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function onFinalSubmit() {
+  const p = PROPOSALS.detail; if (!p) return;
+  const f = PROPOSALS.finalForm; const msg = $("#finMsg"), btn = $("#finSave");
+  const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
+  if (msg) msg.classList.remove("on");
+  f.chairName = (($("#finChair") && $("#finChair").value) || f.chairName || "").trim();
+  f.finalDate = (($("#finDate") && $("#finDate").value) || f.finalDate || "").trim();
+  f.reviewOpinion = (($("#finOpinion") && $("#finOpinion").value) || f.reviewOpinion || "").trim();
+  if (!f.chairName) return showErr("심사위원장 성명을 입력해 주세요.");
+  if (btn) { btn.disabled = true; btn.textContent = "확정 중…"; }
+  try {
+    const res = await api(`/api/proposals/${encodeURIComponent(p.id)}/final`, { method: "PATCH", body: { chairName: f.chairName, finalDate: f.finalDate, appliedScope: f.appliedScope || "", reviewOpinion: f.reviewOpinion, adjustedGrade: f.adjustedGrade || "" } });
+    applyProposalPayload(res);
+    toast("최종 심사표를 확정했습니다", "check");
+    paintProposalDetail(); refreshBootstrap().catch(() => {}); loadWorkSummary();
+  } catch (err) {
+    showErr(err.message || "최종 심사표를 확정하지 못했습니다.");
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}최종 심사표 확정`; }
+  }
+}
+function cmPaintLive() { const box = $("#cmLive"); if (box) box.innerHTML = committeeLiveHtml(); }
+function cmPaintCritButtons(key) {
+  const wrap = document.querySelector(`.cm-crit[data-crit="${key}"] .cm-segs`); if (!wrap) return;
+  const lv = PROPOSALS.committee.levels[key];
+  wrap.querySelectorAll(".cm-seg").forEach(b => { const on = Number(b.dataset.i) === Number(lv); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+}
 
 /* ---------- 1) 산안위 개선제안 (#/proposals) ---------- */
 function proposalFilterChipsHtml() {
@@ -4585,6 +5055,9 @@ function ppCardHtml(p) {
       ${badge(p.statusLabel || PROPOSAL_STATUS_LABEL[p.status] || p.status, PROPOSAL_STATUS_TONE[p.status] || "neutral")}
       ${p.grade ? `<span class="pp-grade ${ppGradeClass(p.grade)}">${esc(p.grade)}</span>` : ""}
       ${p.score != null ? `<span class="pp-score">${esc(p.score)}점</span>` : ""}
+      ${p.finalGrade && p.finalGrade !== p.grade ? `<span class="pp-grade ${ppGradeClass(p.finalGrade)}">${esc(p.finalGrade)}</span>` : ""}
+      ${p.committee && p.committee.total != null ? `<span class="pp-score pp-cm-score">${esc(round1c(p.committee.total))}/120</span>` : ""}
+      ${p.award ? `<span class="pp-award">${icon("star", "sm")}시상</span>` : ""}
       <span class="pp-cat">${esc(p.category || "분류 없음")}</span>
     </div>
     <div class="fp-card-title">${esc(p.title)}</div>
@@ -4615,9 +5088,9 @@ function pageProposals() {
       <div class="grow">
         <div class="eyebrow">${icon("file", "sm")}산업안전보건위원회</div>
         <h2 class="ptitle">산안위 개선제안</h2>
-        <p class="desc">현장의 개선 아이디어를 제안하고 산업안전보건위원회가 S·A·B·C 등급으로 심사합니다.</p>
+        <p class="desc">현장의 개선 아이디어를 제안하고, 산업안전보건위원회가 6개 항목(${proposalTotalMax()}점) 위원회 심사표로 채점해 가·나·다·라 등급으로 심사합니다.</p>
       </div>
-      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="propCsvLink" href="/api/proposals/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+      ${isAdmin() ? `<div class="tools pp-tools"><a class="btn ghost sm" id="propCsvLink" href="/api/proposals/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a><a class="btn ghost sm" id="propCommitteeCsvLink" href="/api/proposals/export-reviews.csv" download>${icon("clip", "sm")}위원회 심사표 CSV</a><a class="btn ghost sm" id="propFinalCsvLink" href="/api/proposals/export-final.csv" download>${icon("checkc", "sm")}최종 심사표 CSV</a></div>` : ""}
     </div>
     <form class="card form-card" id="propForm" autocomplete="off" novalidate>
       <div class="fc-title">${icon("plus", "sm")}새 개선제안 작성</div>
@@ -4655,6 +5128,12 @@ async function loadProposals() {
     if (Array.isArray(res.categories) && res.categories.length) PROPOSALS.categories = res.categories;
     if (Array.isArray(res.grades) && res.grades.length) PROPOSALS.grades = res.grades;
     if (Array.isArray(res.statuses)) PROPOSALS.statuses = res.statuses;
+    if (Array.isArray(res.criteria) && res.criteria.length) PROPOSALS.criteria = res.criteria;
+    if (Array.isArray(res.gradeBands) && res.gradeBands.length) PROPOSALS.gradeBands = res.gradeBands;
+    if (Array.isArray(res.scopes) && res.scopes.length) PROPOSALS.scopes = res.scopes;
+    if (typeof res.reviewRule === "string") PROPOSALS.reviewRule = res.reviewRule;
+    if (Array.isArray(res.gradeNotes) && res.gradeNotes.length) PROPOSALS.gradeNotes = res.gradeNotes;
+    if (res.totalMax) PROPOSALS.totalMax = res.totalMax;
     PROPOSALS.loaded = true;
   } catch (err) {
     PROPOSALS.err = err.message || "개선제안을 불러오지 못했습니다.";
@@ -4699,7 +5178,13 @@ async function onProposalSubmit() {
 }
 function proposalPrintHtml(p) {
   if (!p) return "";
-  return `<div class="pd-print">
+  const isCur = !!(PROPOSALS.detail && String(PROPOSALS.detail.id) === String(p.id));
+  const reviews = isCur && Array.isArray(PROPOSALS.detailReviews) ? PROPOSALS.detailReviews : (Array.isArray(p.reviews) ? p.reviews : []);
+  const agg = isCur && PROPOSALS.detailAggregate ? PROPOSALS.detailAggregate : (p.committee || null);
+  const hasAgg = !!(agg && agg.validCount);
+  const hasLegacy = !!(p.grade || p.score != null || p.review || p.rewardPlan);
+  const legacy = !hasAgg || hasLegacy;
+  const legacyHtml = legacy ? `
     <h1 class="pd-print-title">산업안전보건위원회 개선제안 심사 결과서</h1>
     <p class="pd-print-sub">휴먼TSS 시설·안전 포털 — HS2 사업팀</p>
     <table class="pd-print-meta">
@@ -4724,7 +5209,10 @@ function proposalPrintHtml(p) {
       <tr><th>심사자</th><td>${esc(p.reviewerName || "-")}</td></tr>
       <tr><th>심사일시</th><td>${esc(p.reviewedLabel || "-")}</td></tr>
     </table>
-    <p class="pd-print-foot">휴먼TSS · HS2 사업팀 — 산업안전보건위원회 개선제안 심사 결과서</p>
+    <p class="pd-print-foot">휴먼TSS · HS2 사업팀 — 산업안전보건위원회 개선제안 심사 결과서</p>` : "";
+  const sheets = hasAgg ? (reviews.filter(rv => !rv.excluded).map(rv => committeeSheetPrintHtml(p, rv)).join("") + finalSheetPrintHtml(p, agg)) : "";
+  return `<div class="pd-print">
+    ${legacyHtml}${sheets}
   </div>`;
 }
 function proposalDetailBodyHtml() {
@@ -4735,8 +5223,9 @@ function proposalDetailBodyHtml() {
   }
   const admin = isAdmin();
   const s = p.status || "submitted";
+  const revs = PROPOSALS.detailReviews || [];
   return `<div class="fp-detail-head">
-      <div class="chips">${badge(p.statusLabel || PROPOSAL_STATUS_LABEL[s] || s, PROPOSAL_STATUS_TONE[s] || "neutral")}<span class="pp-cat">${esc(p.category || "")}</span>${p.grade ? `<span class="pp-grade ${ppGradeClass(p.grade)}">${esc(p.grade)}</span>` : ""}${p.score != null ? `<span class="pp-score">${esc(p.score)}점</span>` : ""}</div>
+      <div class="chips">${badge(p.statusLabel || PROPOSAL_STATUS_LABEL[s] || s, PROPOSAL_STATUS_TONE[s] || "neutral")}<span class="pp-cat">${esc(p.category || "")}</span>${p.grade ? `<span class="pp-grade ${ppGradeClass(p.grade)}">${esc(p.grade)}</span>` : ""}${p.score != null ? `<span class="pp-score">${esc(p.score)}점</span>` : ""}${admin ? `<a class="btn ghost sm pp-finalcsv" id="propFinalCsvLink" href="/api/proposals/${esc(p.id)}/export-final.csv" download>${icon("download", "sm")}최종 심사표 CSV</a>` : ""}<button class="btn ghost sm pp-finalcsv" type="button" data-act="print" id="propPrintBtn">${icon("print", "sm")}인쇄 / PDF 저장</button></div>
       <h2 class="fp-dtitle">${esc(p.title)}</h2>
       <div class="fp-dmeta">
         <span class="fp-meta-i">${icon("user", "sm")}${esc(p.userName || "운영")}</span>
@@ -4749,7 +5238,11 @@ function proposalDetailBodyHtml() {
     <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}개선방안</div><div class="fp-sec-b">${esc(p.plan || "")}</div></div></div>
     ${p.effect ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("star", "sm")}기대효과</div><div class="fp-sec-b">${esc(p.effect)}</div></div></div>` : ""}
     ${p.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(p.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(p.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
-    <div class="card pad">
+    ${committeeSummaryHtml()}
+    ${revs.length ? `<div class="card pad cm-rv-card"><div class="fp-sec-h">${icon("users", "sm")}위원회 심사표 <span class="cm-sum-sub">위원 ${revs.length}명 · 제척 ${revs.filter(rv => rv.excluded).length}명</span></div>${committeeReviewsHtml()}</div>` : ""}
+    ${committeeFormHtml()}
+    ${finalFormHtml()}
+    ${(() => { const agg = PROPOSALS.detailAggregate; const hasAgg = !!(agg && agg.validCount); const hasLegacy = !!(p.grade || p.score != null || p.review || p.rewardPlan); return (!hasAgg || hasLegacy) ? `<div class="card pad">
       <div class="fp-review">
         <div class="fp-card-top">
           <span class="fp-grade-big ${ppGradeClass(p.grade)}">${esc(p.grade || "미심사")}</span>
@@ -4761,7 +5254,7 @@ function proposalDetailBodyHtml() {
         <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}포상 · 적용계획</div><div class="fp-sec-b">${esc(p.rewardPlan || "아직 정해지지 않았습니다.")}</div></div>
         <div class="chips"><button class="btn ghost sm" type="button" data-act="print">${icon("print", "sm")}인쇄 / PDF 저장</button></div>
       </div>
-    </div>
+    </div>` : ""; })()}
     ${admin ? `<form class="card form-card pp-review-form" id="propReviewForm" autocomplete="off" novalidate>
       <div class="fc-title">${icon("filter", "sm")}산안위 심사 입력</div>
       <div class="fld-row">
@@ -4785,7 +5278,12 @@ function proposalDetailBodyHtml() {
 }
 function pageProposalDetail(id) {
   const sid = String(id);
-  if (String(PROPOSALS.detailId) !== sid) { PROPOSALS.detailId = sid; PROPOSALS.detail = null; PROPOSALS.detailErr = ""; PROPOSALS.detailLoading = false; }
+  if (String(PROPOSALS.detailId) !== sid) {
+    PROPOSALS.detailId = sid; PROPOSALS.detail = null; PROPOSALS.detailErr = ""; PROPOSALS.detailLoading = false;
+    PROPOSALS.detailReviews = []; PROPOSALS.detailAggregate = null;
+    cmResetForm();
+    PROPOSALS.finalForm = { chairName: "", finalDate: "", appliedScope: "", reviewOpinion: "", adjustedGrade: "" };
+  }
   return `<div class="page fp-detail-page pp-detail-page" id="propDetailPage">
     <button class="backbtn" type="button" data-act="go" data-to="#/proposals">${icon("chev-l", "sm")}산안위 개선제안</button>
     <div id="propDetailBody">${proposalDetailBodyHtml()}</div>
@@ -4803,6 +5301,7 @@ async function loadProposalDetail(id) {
   try {
     const res = await api(`/api/proposals/${encodeURIComponent(id)}`);
     if (PROPOSALS.detailId !== String(id)) return;
+    applyProposalPayload(res);
     PROPOSALS.detail = res.proposal || null;
   } catch (err) {
     if (PROPOSALS.detailId !== String(id)) return;
@@ -4863,6 +5362,7 @@ function rvCardHtml(o) {
     <div class="fp-card-top">
       ${badge(o.statusLabel || RISK_STATUS_LABEL[o.status] || o.status, RISK_STATUS_TONE[o.status] || "neutral")}
       <span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>
+      ${o.checklistSummary ? `<span class="rv-ck-chip${o.checklistSummary.bad ? " has-bad" : ""}">${icon("clip", "sm")}21문항 · 불량 ${o.checklistSummary.bad}</span>` : ""}
       <span class="fp-meta-i">${icon("pin", "sm")}${esc(o.zone || "구역 미지정")}</span>
       ${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}점검 #${o.patrolId}</span>` : ""}
     </div>
@@ -4889,25 +5389,179 @@ function riskPatrolOptionsHtml(selected) {
   const insp = INSPECTIONS || [];
   return `<option value="">연계 안 함</option>` + insp.map(i => `<option value="${i.id}"${String(i.id) === String(selected || "") ? " selected" : ""}>#${i.id} · ${esc(i.zone || "구역")} · ${esc((i.content || "").slice(0, 16))}</option>`).join("");
 }
+/* ---------- v33: 위험요인 조사(사업장 순회점검) 21문항 점검표 ---------- */
+function riskWeekdayOf(dateStr) {
+  const d = new Date(String(dateStr || "") + "T00:00:00Z");
+  if (isNaN(d.getTime())) return "";
+  return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getUTCDay()];
+}
+function riskDayLabel(dateStr) {
+  const s = String(dateStr || "").replace(/-/g, ".");
+  const wd = riskWeekdayOf(dateStr);
+  return wd ? `${s} (${wd})` : s;
+}
+function riskChecklistCounts() {
+  let ok = 0, bad = 0, unanswered = 0;
+  for (const q of RISK_CHECKLIST) {
+    const it = RISK.checklist[q.no];
+    if (!it || !it.answer) unanswered++;
+    else if (it.answer === "ok") ok++;
+    else if (it.answer === "bad") bad++;
+  }
+  return { ok, bad, unanswered, answered: ok + bad, total: RISK_CHECKLIST.length };
+}
+function riskGroupCounts(key) {
+  let ok = 0, bad = 0, unanswered = 0;
+  for (const q of RISK_CHECKLIST.filter(x => x.group === key)) {
+    const it = RISK.checklist[q.no];
+    if (!it || !it.answer) unanswered++;
+    else if (it.answer === "ok") ok++;
+    else bad++;
+  }
+  return { ok, bad, unanswered };
+}
+function riskItemHasError(q) {
+  if (!RISK.showErrors) return false;
+  const it = RISK.checklist[q.no];
+  if (!it || !it.answer) return true;
+  if (it.answer === "bad" && (!String(it.problem || "").trim() || !it.severity)) return true;
+  return false;
+}
+function riskItemHtml(q) {
+  const it = RISK.checklist[q.no] || {};
+  const ans = it.answer || "";
+  const err = riskItemHasError(q);
+  const cls = `rvq-item${ans ? " is-" + ans : " is-wait"}${err ? " is-err" : ""}`;
+  const flag = ans === "ok" ? `<span class="rvq-flag is-ok">${icon("check", "sm")}양호</span>`
+    : ans === "bad" ? `<span class="rvq-flag is-bad">${icon("alert", "sm")}불량</span>`
+    : `<span class="rvq-flag is-wait">미체크</span>`;
+  const badPanel = ans === "bad" ? `<div class="rvq-bad">
+      <label class="rvq-bad-lb" for="rvqP${q.no}">문제점 · 개선방향 <em>필수</em></label>
+      <textarea class="input rvq-bad-ta${err && !String(it.problem || "").trim() ? " is-err" : ""}" id="rvqP${q.no}" rows="2" maxlength="300" data-risk-problem="${q.no}" placeholder="불량 사유와 개선 방향을 적어 주세요">${esc(it.problem || "")}</textarea>
+      <div class="rvq-sev"><span class="rvq-sev-lb">유해·위험 정도 <em>필수</em></span>
+        <div class="rvq-sev-btns" role="group" aria-label="문항 ${q.no} 유해·위험 정도">${["high", "mid", "low"].map(s => `<button type="button" class="rvq-sevbtn is-${s}${it.severity === s ? " on" : ""}${err && !it.severity ? " is-err" : ""}" data-act="riskSev" data-no="${q.no}" data-v="${s}" aria-pressed="${it.severity === s ? "true" : "false"}">${RISK_SEVERITY_LABEL[s]}</button>`).join("")}</div>
+      </div>
+    </div>` : "";
+  return `<div class="${cls}" data-q="${q.no}">
+    <div class="rvq-head"><span class="rvq-no">${String(q.no).padStart(2, "0")}</span><div class="rvq-txt"><b>${esc(q.text)}</b>${q.caption ? `<span>${esc(q.caption)}</span>` : ""}</div>${flag}</div>
+    <div class="rvq-seg" role="group" aria-label="문항 ${q.no} 양호 불량">
+      <button type="button" class="rvq-btn is-ok${ans === "ok" ? " on" : ""}" data-act="riskAns" data-no="${q.no}" data-v="ok" aria-pressed="${ans === "ok" ? "true" : "false"}">${icon("check", "sm")}양호</button>
+      <button type="button" class="rvq-btn is-bad${ans === "bad" ? " on" : ""}" data-act="riskAns" data-no="${q.no}" data-v="bad" aria-pressed="${ans === "bad" ? "true" : "false"}">${icon("alert", "sm")}불량</button>
+    </div>
+    ${badPanel}
+  </div>`;
+}
+function riskChecklistHtml() {
+  const cnt = riskChecklistCounts();
+  const pct = Math.round(cnt.answered / cnt.total * 100);
+  const groups = RISK_CHECKLIST_GROUPS.map(g => {
+    const list = RISK_CHECKLIST.filter(q => q.group === g.key);
+    const gc = riskGroupCounts(g.key);
+    const open = !!RISK.openGroups[g.key];
+    const chips = [gc.ok ? `<span class="rvq-gchip is-ok">양호 ${gc.ok}</span>` : "", gc.bad ? `<span class="rvq-gchip is-bad">불량 ${gc.bad}</span>` : "", gc.unanswered ? `<span class="rvq-gchip is-wait">미체크 ${gc.unanswered}</span>` : ""].filter(Boolean).join("");
+    return `<section class="rvq-group${open ? " is-open" : ""}${gc.bad ? " has-bad" : ""}${gc.unanswered && cnt.answered ? " has-wait" : ""}" data-group="${g.key}">
+      <button type="button" class="rvq-ghead" data-act="riskGroup" data-g="${g.key}" aria-expanded="${open ? "true" : "false"}">
+        <span class="rvq-gno">${g.no}</span><span class="rvq-gttl"><b>${esc(g.title)}</b><i>${esc(g.range)}</i></span><span class="rvq-gsum">${chips}</span><span class="rvq-gchev">${icon("chev", "sm")}</span>
+      </button>
+      <div class="rvq-items"${open ? "" : " hidden"}>${open ? list.map(riskItemHtml).join("") : ""}</div>
+    </section>`;
+  }).join("");
+  return `<div class="card rvq-card" id="riskChecklistCard">
+    <div class="rvq-top"><div class="rvq-top-l"><div class="fc-title">${icon("clip", "sm")}공식 양식 · 위험요인 조사 21문항</div><p class="rvq-top-sub">양호·불량을 원탭으로 고르고, <b>불량만</b> 문제점·유해·위험 정도를 적습니다.</p></div>
+      <div class="rvq-top-btns"><button type="button" class="btn ghost sm rvq-allbtn" data-act="riskAllOk" id="riskAllOk">${icon("checkc", "sm")}전체 양호</button></div></div>
+    <div class="rvq-prog"><div class="rvq-prog-top"><b>${cnt.answered}<i>/ ${cnt.total}</i></b><span class="rvq-cnt is-ok">양호 ${cnt.ok}</span><span class="rvq-cnt is-bad">불량 ${cnt.bad}</span>${cnt.unanswered ? `<span class="rvq-cnt is-wait">미체크 ${cnt.unanswered}</span>` : `<span class="rvq-cnt is-done">${icon("check", "sm")}모두 확인</span>`}</div>
+      <div class="rvq-prog-bar"><span style="width:${pct}%"${cnt.bad ? ' class="has-bad"' : ""}></span></div></div>
+    <div class="rvq-groups">${groups}</div>
+    <div class="fp-note rvq-note">${icon("info", "sm")}불량으로 표시한 문항은 문제점·개선방향과 유해·위험 정도(상/중/하)를 반드시 적어야 합니다.</div>
+  </div>`;
+}
+function paintRiskChecklist() {
+  const wrap = $("#riskChecklistWrap");
+  if (wrap) wrap.innerHTML = riskChecklistHtml();
+}
+function riskSyncLevelFromChecklist() {
+  let worst = null;
+  for (const q of RISK_CHECKLIST) {
+    const it = RISK.checklist[q.no];
+    if (it && it.answer === "bad") {
+      const s = it.severity || "";
+      if (s === "high") worst = "high";
+      else if (s === "mid" && worst !== "high") worst = "mid";
+      else if (s === "low" && !worst) worst = "low";
+    }
+  }
+  if (worst) RISK.form.level = worst;
+  else if (RISK.form.levelAuto) RISK.form.level = "mid";
+  const hid = $("#riskLevel"); if (hid) hid.value = RISK.form.level;
+  const box = $("#riskLevelSeg"); if (box) box.innerHTML = riskLevelButtonsHtml();
+}
+function riskScrollToQuestion(no) {
+  if (!no) return;
+  const el = document.querySelector(`.rvq-item[data-q="${no}"]`);
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function riskFormInitDefaults() {
+  const u = AUTH.user || {};
+  const dept = [u.team, u.part].filter(Boolean).join(" > ");
+  if (!RISK.form.date) RISK.form.date = kstTodayStr();
+  if (!RISK.form.org && dept) RISK.form.org = dept;
+  if (!RISK.form.worker && u.name) RISK.form.worker = u.name;
+  if (RISK.form.levelAuto === undefined) RISK.form.levelAuto = true;
+  if (!RISK.form.placeAuto) {
+    const zones = patrolZones();
+    RISK.form.placeAuto = (zones && zones[0]) || "";
+    if (!RISK.form.place) RISK.form.place = RISK.form.placeAuto;
+  }
+}
+function riskChecklistDetailHtml(o) {
+  const ck = o.checklist;
+  if (!ck || !ck.items || !ck.items.length) return "";
+  const byNo = {};
+  for (const it of ck.items) byNo[it.no] = it;
+  const sum = ck.summary || { ok: 0, bad: 0, unanswered: 0, total: 21 };
+  const rows = RISK_CHECKLIST.map(q => {
+    const it = byNo[q.no];
+    const ans = it ? it.answer : "";
+    const cls = ans === "bad" ? " is-bad" : ans === "ok" ? " is-ok" : " is-wait";
+    return `<div class="rvq-ditem${cls}">
+      <div class="rvq-drow"><span class="rvq-no">${String(q.no).padStart(2, "0")}</span><div class="rvq-dtxt"><b>${esc(q.text)}</b>${q.caption ? `<span>${esc(q.caption)}</span>` : ""}</div><span class="rvq-dres">${ans === "bad" ? "불량" : ans === "ok" ? "양호" : "미선택"}</span></div>
+      ${ans === "bad" ? `<div class="rvq-dbad"><span class="rvq-sevtag is-${esc(it.severity || "mid")}">위해 ${esc(RISK_SEVERITY_LABEL[it.severity] || "-")}</span><p>${esc(it.problem || "")}</p></div>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="card pad rvq-detail" id="riskChecklistDetail">
+    <div class="fp-sec-h">${icon("clip", "sm")}위험요인 조사 21문항 <span class="rvq-dsum"><span class="is-ok">양호 ${sum.ok}</span><span class="is-bad">불량 ${sum.bad}</span>${sum.unanswered ? `<span class="is-wait">미선택 ${sum.unanswered}</span>` : ""}</span></div>
+    <div class="rvq-dmeta"><span>${icon("cal", "sm")}${esc(ck.date ? riskDayLabel(ck.date) : "-")}</span><span>${icon("building", "sm")}${esc(o.orgPath || "-")}</span><span>${icon("user", "sm")}${esc(o.workerName || o.userName || "-")}</span>${ck.place ? `<span>${icon("pin", "sm")}${esc(ck.place)}</span>` : ""}</div>
+    <div class="rvq-dlist">${rows}</div>
+  </div>`;
+}
 function pageRiskVoice() {
   const zones = patrolZones();
   const pre = parseHash().q.get("patrol") || "";
+  riskFormInitDefaults();
   return `<div class="page fp-page rv-page">
     <div class="pagehead compact">
       <div class="grow">
         <div class="eyebrow">${icon("chat", "sm")}위험성평가 · 근로자 의견청취</div>
-        <h2 class="ptitle">위험성평가 의견청취</h2>
-        <p class="desc">현장의 유해·위험요인과 개선 의견을 남기면 위험성평가 증빙으로 기록됩니다.</p>
+        <h2 class="ptitle">위험요인 조사 · 순회점검</h2>
+        <p class="desc">공식 양식 21문항 점검표와 현장 의견·자필 서명으로 위험성평가 기록을 남깁니다.</p>
       </div>
-      ${isAdmin() ? `<div class="tools"><a class="btn ghost sm" id="riskCsvLink" href="/api/risk-opinions/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a></div>` : ""}
+      ${isAdmin() ? `<div class="tools rv-tools"><a class="btn ghost sm" id="riskCsvLink" href="/api/risk-opinions/export.csv" download>${icon("download", "sm")}엑셀(CSV) 받기</a><a class="btn ghost sm" id="riskChecklistCsvLink" href="/api/risk-opinions/export-checklist.csv" download>${icon("clip", "sm")}공식 양식 21문항 CSV</a></div>` : ""}
     </div>
-    <form class="card form-card" id="riskForm" autocomplete="off" novalidate>
-      <div class="fc-title">${icon("plus", "sm")}의견 등록</div>
+    <form class="card form-card rv-form-card" id="riskForm" autocomplete="off" novalidate>
+      <div class="fc-title">${icon("file", "sm")}위험요인 조사표 작성 <span class="rv-step">공식 양식 · 사업장 순회점검</span></div>
+      <div class="rv-meta">
+        <div class="fld"><label for="riskCheckDate">점검일 <span class="rv-weekday" id="riskWeekday">${esc(riskWeekdayOf(RISK.form.date))}</span></label><input class="input" id="riskCheckDate" type="date" value="${esc(RISK.form.date)}"></div>
+        <div class="fld"><label for="riskWorker">근로자 성명</label><input class="input" id="riskWorker" type="text" maxlength="40" value="${esc(RISK.form.worker)}" placeholder="성명"></div>
+        <div class="fld rv-meta-wide"><label for="riskOrg">소속 <em>그룹 / 팀 / 파트</em></label><input class="input" id="riskOrg" type="text" maxlength="120" value="${esc(RISK.form.org)}" placeholder="예: 시설보안팀 > 검색대파트"></div>
+        <div class="fld rv-meta-wide"><label for="riskPlace">조사 업무 또는 점검 장소</label><input class="input" id="riskPlace" type="text" maxlength="120" value="${esc(RISK.form.place)}" placeholder="예: 검색대·정문 순회점검"></div>
+      </div>
+      <div id="riskChecklistWrap">${riskChecklistHtml()}</div>
+      <div class="rv-subhead">${icon("hardhat", "sm")}현장 의견 · 자필 서명</div>
       <div class="fld-row">
         <div class="fld"><label for="riskZone">구역 / 게이트</label><select class="select" id="riskZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
         <div class="fld"><label for="riskPatrol">연계 순회점검 (선택)</label><select class="select" id="riskPatrol">${riskPatrolOptionsHtml(pre)}</select></div>
       </div>
-      <div class="fld"><label>위험수준</label>
+      <div class="fld"><label>대표 위험수준 <em>불량 항목의 최고 위험정도를 자동 반영</em></label>
         <div class="seg" id="riskLevelSeg" role="group" aria-label="위험수준">${riskLevelButtonsHtml()}</div>
         <input type="hidden" id="riskLevel" value="${esc(RISK.form.level)}">
       </div>
@@ -4927,7 +5581,7 @@ function pageRiskVoice() {
       <div class="form-msg" id="riskMsg"></div>
       <div class="form-actions">
         <span class="f-hint">${badge(myDeviceLabel(), "info", true)} 등록 시 상태는 '검토중'${pre ? " · 순회점검 #" + esc(pre) + " 연계" : ""}</span>
-        <button class="btn solid" id="riskSubmit" type="submit">${icon("check", "sm")}의견 제출</button>
+        <button class="btn solid" id="riskSubmit" type="submit">${icon("check", "sm")}조사표 제출</button>
       </div>
     </form>
     <div class="card fp-toolbar">
@@ -4970,9 +5624,33 @@ function initRiskPad() {
 function clearRiskPad() { tbmPadClearGeneric(RISK.pad, "#riskPadCard .tbm-pad-ph", "#riskPadMsg"); }
 function riskPrintHtml(o, patrol) {
   if (!o) return "";
+  const ck = o.checklist;
+  const hasCk = !!(ck && ck.items && ck.items.length);
+  const official = hasCk ? `<div class="pd-official rv-print-official">
+    <h1 class="pd-print-title">위험요인 조사(사업장 순회점검)</h1>
+    <p class="pd-print-sub">위험성평가 근로자 의견청취 결과서 · 산업안전보건법 위험성평가</p>
+    <table class="pd-print-meta pd-rv-meta">
+      <tr><th>점검일</th><td>${esc(ck.date ? riskDayLabel(ck.date) : "-")}</td><th>소속</th><td>${esc(o.orgPath || "-")}</td></tr>
+      <tr><th>조사 업무 또는 점검 장소</th><td>${esc(ck.place || "-")}</td><th>근로자 성명</th><td>${esc(o.workerName || o.userName || "")}</td></tr>
+    </table>
+    <table class="pd-print-table pd-rv-table">
+      <colgroup><col style="width:8%"><col style="width:38%"><col style="width:11%"><col style="width:27%"><col style="width:16%"></colgroup>
+      <thead><tr><th>구분</th><th>점검내용</th><th>양호/불량</th><th>문제점/개선방향</th><th>위험정도</th></tr></thead>
+      <tbody>${RISK_CHECKLIST.map(q => {
+        const it = (ck.items || []).find(x => x.no === q.no);
+        const ans = it ? it.answer : "";
+        const bad = ans === "bad";
+        return `<tr${bad ? ' class="is-bad"' : ""}><td class="c">${q.no}</td><td class="q">${esc(q.official)}</td><td class="c">${ans === "ok" ? "양호" : bad ? "불량" : "미선택"}</td><td class="p">${bad ? esc(it.problem || "") : ""}</td><td class="c">${bad ? esc(RISK_SEVERITY_LABEL[it.severity] || "-") : "-"}</td></tr>`;
+      }).join("")}</tbody>
+    </table>
+    <p class="pd-print-rule"> ※ 조사 내용이 '불량' 인 경우 문제점과 개선방향에 대해 작성바랍니다. 유해·위험 정도(상/중/하)를 체크바랍니다.</p>
+    <h2 class="pd-print-h2">현장 의견 · 조치 결과</h2>
+  </div>` : "";
+  const oldTitle = hasCk ? "" : `<h1 class="pd-print-title">위험성평가 근로자 의견청취 결과서</h1>
+    <p class="pd-print-sub">산업안전보건법 위험성평가 — 근로자 의견 청취 기록</p>`;
   return `<div class="pd-print">
-    <h1 class="pd-print-title">위험성평가 근로자 의견청취 결과서</h1>
-    <p class="pd-print-sub">산업안전보건법 위험성평가 — 근로자 의견 청취 기록</p>
+    ${official}
+    ${oldTitle}
     <table class="pd-print-meta">
       <tr><th>기록 번호</th><td>의견 #${esc(o.id)}</td><th>등록일시</th><td>${esc(o.createdLabel || "")}</td></tr>
       <tr><th>구역</th><td>${esc(o.zone || "-")}</td><th>위험수준</th><td>${esc(o.levelLabel || "")} (상/중/하)</td></tr>
@@ -5001,7 +5679,7 @@ function riskDetailBodyHtml() {
   const admin = isAdmin();
   const s = o.status || "open";
   return `<div class="fp-detail-head">
-      <div class="chips">${badge(o.statusLabel || RISK_STATUS_LABEL[s] || s, RISK_STATUS_TONE[s] || "neutral")}<span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}순회점검 #${o.patrolId}</span>` : ""}</div>
+      <div class="chips">${badge(o.statusLabel || RISK_STATUS_LABEL[s] || s, RISK_STATUS_TONE[s] || "neutral")}<span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}순회점검 #${o.patrolId}</span>` : ""}${o.checklistSummary ? `<span class="rv-ck-chip${o.checklistSummary.bad ? " has-bad" : ""}">${icon("clip", "sm")}양호 ${o.checklistSummary.ok} · 불량 ${o.checklistSummary.bad}</span>` : ""}</div>
       <h2 class="fp-dtitle">${esc(o.hazard)}</h2>
       <div class="fp-dmeta">
         <span class="fp-meta-i">${icon("user", "sm")}${esc(o.userName || "운영")}</span>
@@ -5010,6 +5688,7 @@ function riskDetailBodyHtml() {
         <span class="fp-meta-i">${icon("clock", "sm")}${esc(o.createdLabel || "")}</span>
       </div>
     </div>
+    ${riskChecklistDetailHtml(o)}
     <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("alert", "sm")}유해·위험요인</div><div class="fp-sec-b">${esc(o.hazard || "")}</div></div></div>
     <div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("chat", "sm")}근로자 의견</div><div class="fp-sec-b">${esc(o.opinion || "-")}</div></div></div>
     ${o.photoUrl ? `<div class="card pad"><div class="fp-sec"><div class="fp-sec-h">${icon("camera", "sm")}첨부 사진</div><a class="fp-photo" href="${esc(o.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(o.photoUrl)}" alt="첨부 사진" loading="lazy" decoding="async"></a></div></div>` : ""}
@@ -5077,6 +5756,35 @@ async function onRiskSubmit() {
   const msg = $("#riskMsg"), pmsg = $("#riskPadMsg"), btn = $("#riskSubmit");
   const showErr = m => { if (msg) { msg.textContent = m; msg.classList.add("on"); } toast(m, "alert"); };
   if (msg) msg.classList.remove("on");
+  RISK.form.date = val("riskCheckDate") || RISK.form.date;
+  RISK.form.org = val("riskOrg"); RISK.form.worker = val("riskWorker"); RISK.form.place = val("riskPlace");
+  // 21문항 검증 (모두 양호/불량 · 불량은 문제점 + 상/중/하 필수)
+  RISK.showErrors = true;
+  const cnt = riskChecklistCounts();
+  let firstBadNo = null;
+  const checklist = [];
+  for (const q of RISK_CHECKLIST) {
+    const it = RISK.checklist[q.no];
+    if (!it || !it.answer) { if (firstBadNo == null) firstBadNo = q.no; continue; }
+    if (it.answer === "bad") {
+      const problem = String(it.problem || "").trim();
+      if (!problem || !it.severity) { if (firstBadNo == null) firstBadNo = q.no; }
+      checklist.push({ no: q.no, answer: "bad", problem, severity: it.severity || "" });
+    } else checklist.push({ no: q.no, answer: "ok" });
+  }
+  if (cnt.unanswered > 0) {
+    const q = RISK_CHECKLIST.find(x => x.no === firstBadNo);
+    if (q) RISK.openGroups[q.group] = true;
+    paintRiskChecklist(); riskScrollToQuestion(firstBadNo);
+    return showErr(`아직 체크하지 않은 문항이 ${cnt.unanswered}개 있습니다. '전체 양호'로 한 번에 채우거나 해당 문항을 선택해 주세요.`);
+  }
+  if (firstBadNo != null) {
+    const q = RISK_CHECKLIST.find(x => x.no === firstBadNo);
+    if (q) RISK.openGroups[q.group] = true;
+    paintRiskChecklist(); riskScrollToQuestion(firstBadNo);
+    return showErr(`불량 ${firstBadNo}번 문항의 문제점·개선방향과 유해·위험 정도(상/중/하)를 입력해 주세요.`);
+  }
+  RISK.showErrors = false;
   if (!hazard) return showErr("유해·위험요인을 입력해 주세요.");
   if (!RISK.pad.hasInk) { if (pmsg) { pmsg.textContent = "서명 칸에 손가락으로 먼저 서명해 주세요."; pmsg.classList.add("on"); } return toast("서명 칸에 손가락으로 먼저 서명해 주세요.", "alert"); }
   const signatureData = tbmPadDataUrlGeneric(RISK.pad);
@@ -5087,17 +5795,21 @@ async function onRiskSubmit() {
     const photoAttachmentId = f ? await uploadPhotoFile(f) : null;
     const res = await api("/api/risk-opinions", { method: "POST", body: {
       zone, hazard, level, opinion, photoAttachmentId, signatureData,
-      patrolId: patrolRaw ? Number(patrolRaw) : null
+      patrolId: patrolRaw ? Number(patrolRaw) : null,
+      orgPath: String(RISK.form.org || "").trim(), workerName: String(RISK.form.worker || "").trim(),
+      checkDate: RISK.form.date, place: String(RISK.form.place || "").trim(), checklist
     } });
-    toast("의견을 등록했습니다", "check");
-    RISK.pad.hasInk = false; RISK.form.level = "mid"; RISK.statusFilter = "all"; RISK.q = "";
+    toast("조사표를 등록했습니다", "check");
+    RISK.pad.hasInk = false; RISK.form.level = "mid"; RISK.form.levelAuto = true; RISK.statusFilter = "all"; RISK.q = "";
+    RISK.checklist = {}; RISK.showErrors = false; RISK.openGroups = { env: true, equip: false, chem: false, people: false };
+    RISK.form.date = kstTodayStr(); RISK.form.place = RISK.form.placeAuto || "";
     refreshBootstrap().catch(() => {});
     if (res && res.opinion && res.opinion.id) go("#/risk-voice/p/" + res.opinion.id);
     else { RISK.loaded = false; loadRiskVoice(); }
   } catch (err) {
-    showErr(err.message || "의견을 등록하지 못했습니다.");
+    showErr(err.message || "조사표를 등록하지 못했습니다.");
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}의견 제출`; }
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}조사표 제출`; }
   }
 }
 async function onRiskAdminSave() {

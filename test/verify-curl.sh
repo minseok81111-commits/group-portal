@@ -2228,6 +2228,126 @@ PY
 )
 check "25-5" "ok|ok|ok|ok" "$(echo "$act_v29" | cut -d'|' -f1-4)" "활동 이력 v29: 개선제안($(echo "$act_v29" | cut -d'|' -f5)건)·의견청취($(echo "$act_v29" | cut -d'|' -f6)건)·안전지킴이($(echo "$act_v29" | cut -d'|' -f7)건) 카테고리·라벨·대상(개선제안 #n/의견청취 #n/안전지킴이 #n)·상세(등급=A) 확인"
 
+echo "=== [26] v33 공식 양식 2종 — 위험요인 조사 21문항 · 산안위 등급 심사표 ==="
+# 26-1 위험요인 조사 21문항 — 형식 검증 · 저장 · 공식 양식 CSV(공식 열 순서)
+python3 - "$WORK" "$PNG_DATAURL" "$TODAY_KST" <<'PY'
+import json,sys
+w,png,today=sys.argv[1],sys.argv[2],sys.argv[3]
+items=[{"no":i,"answer":"ok"} for i in range(1,22)]
+items[2].update({"answer":"bad","problem":"[검증] 장비 열기로 고온 노출","severity":"high"})
+items[13].update({"answer":"bad","problem":"[검증] 작업 발판 추락 위험","severity":"mid"})
+base={"zone":"검색대","hazard":"[검증] 21문항 점검표 위험요인","level":"high","opinion":"환기·난간 조치 요청","signatureData":png,"orgPath":"시설보안팀 > 검색대파트","workerName":"송민석","checkDate":today,"place":"검색대 순회점검"}
+json.dump({**base,"checklist":items[:5]}, open(w+"/rv_v1.json","w"), ensure_ascii=False)
+bad=[dict(x) for x in items]; bad[2]={"no":3,"answer":"bad","problem":"","severity":"high"}
+json.dump({**base,"checklist":bad}, open(w+"/rv_v2.json","w"), ensure_ascii=False)
+bad=[dict(x) for x in items]; bad[2]={"no":3,"answer":"bad","problem":"열기","severity":""}
+json.dump({**base,"checklist":bad}, open(w+"/rv_v3.json","w"), ensure_ascii=False)
+json.dump({**base,"checklist":items}, open(w+"/rv_ok.json","w"), ensure_ascii=False)
+PY
+c_rv33_v1=$(curl -s -o "$WORK/rv33_v1.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/rv_v1.json" "$BASE/api/risk-opinions")
+c_rv33_v2=$(curl -s -o "$WORK/rv33_v2.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/rv_v2.json" "$BASE/api/risk-opinions")
+c_rv33_v3=$(curl -s -o "$WORK/rv33_v3.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/rv_v3.json" "$BASE/api/risk-opinions")
+c_rv33_ok=$(curl -s -o "$WORK/rv33_ok.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d @"$WORK/rv_ok.json" "$BASE/api/risk-opinions")
+RVID33=$(jget "$WORK/rv33_ok.json" "d['opinion']['id']")
+c_rv33_csv_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/risk-opinions/export-checklist.csv")
+c_rv33_csv=$(curl -s -D "$WORK/rv33csv.headers" -o "$WORK/rv33.csv" -w "%{http_code}" -b "$A" "$BASE/api/risk-opinions/export-checklist.csv")
+rv33_chk=$(python3 - "$WORK/rv33_ok.json" "$WORK/rv33.csv" "$RVID33" <<'PY'
+import json,sys,csv,io
+op=json.load(open(sys.argv[1],encoding='utf-8'))['opinion']; rid=sys.argv[3]
+raw=open(sys.argv[2],'rb').read(); bom=(raw[:3]==b'\xef\xbb\xbf')
+rows=list(csv.reader(io.StringIO(raw[3:].decode('utf-8')))); head=rows[0]
+want=['번호','점검일','소속','조사 업무 또는 점검 장소','근로자 성명','구분','점검내용','양호/불량','문제점/개선방향','위험정도','작성자','상태']
+mine=[r for r in rows[1:] if r and r[0]==rid]
+ok1=(op.get('orgPath')=='시설보안팀 > 검색대파트' and op.get('workerName')=='송민석' and op.get('checklist',{}).get('date') and op.get('checklist',{}).get('weekday') and op.get('checklist',{}).get('place')=='검색대 순회점검' and op.get('checklistSummary')=={'ok':19,'bad':2,'unanswered':0,'total':21})
+ok2=(bom and head==want and len(mine)==21 and mine[2][5]=='3' and mine[2][7]=='불량' and '[검증] 장비 열기로 고온 노출' in mine[2][8] and mine[2][9]=='상' and mine[13][5]=='14' and mine[13][9]=='중' and mine[0][7]=='양호' and '근무자가 고온에 노출되는가?' in mine[2][6] and mine[0][2]=='시설보안팀 > 검색대파트' and mine[0][4]=='송민석')
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2)])+'|'+str(len(mine)))
+PY
+)
+rv33_ct=$(grep -i '^content-type:' "$WORK/rv33csv.headers" | tr -d '\r' | awk '{print $2}')
+rv33_fn=$(grep -i '^content-disposition:' "$WORK/rv33csv.headers" | tr -d '\r' | grep -c 'filename="hs2-risk-checklist.csv"')
+check "26-1" "400|INCOMPLETE_CHECKLIST|400|EMPTY_CHECKLIST_PROBLEM|400|BAD_SEVERITY|201|ok|ok|403|200|text/csv;|1" "$c_rv33_v1|$(jget "$WORK/rv33_v1.json" "d.get('code','')")|$c_rv33_v2|$(jget "$WORK/rv33_v2.json" "d.get('code','')")|$c_rv33_v3|$(jget "$WORK/rv33_v3.json" "d.get('code','')")|$c_rv33_ok|$(echo "$rv33_chk" | cut -d'|' -f1)|$(echo "$rv33_chk" | cut -d'|' -f2)|$c_rv33_csv_b|$c_rv33_csv|$rv33_ct|$rv33_fn" "위험요인 조사 21문항(v33): 미선택 400 INCOMPLETE_CHECKLIST · 불량 문제점 누락 EMPTY_CHECKLIST_PROBLEM · 위험정도 누락 BAD_SEVERITY · 21문항 저장 201(양호 19·불량 2·소속·성명·점검일) · 공식 양식 CSV 403/200·BOM·헤더 12열·기록당 $(echo "$rv33_chk" | cut -d'|' -f3)행(구분·점검내용 공식 원문·양호/불량·문제점·위험정도)"
+
+# 26-2 위원회 심사표 — 권한·점수 검증·다중 심사위원 절사평균(4명 유효 + 1명 제척 → 최고·최저 제외 평균 80점 = 다 등급)
+c_pp33_new=$(curl -s -o "$WORK/pp33_new.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"title":"[v33 검증] 위원회 심사표 절사평균","category":"시설·설비","zone":"검색대","problem":"[v33] 문제","plan":"[v33] 방안","effect":"[v33] 효과"}' "$BASE/api/proposals")
+PP33=$(jget "$WORK/pp33_new.json" "d['proposal']['id']")
+c_pp33_b=$(curl -s -o "$WORK/pp33_b.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"reviewerName":"일반","scores":{}}' "$BASE/api/proposals/$PP33/reviews")
+c_pp33_no=$(curl -s -o "$WORK/pp33_no.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"reviewerName":"","scores":{}}' "$BASE/api/proposals/$PP33/reviews")
+c_pp33_bad=$(curl -s -o "$WORK/pp33_bad.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d '{"reviewerName":"검증위원","scores":{"validity":7.25}}' "$BASE/api/proposals/$PP33/reviews")
+python3 - "$WORK" <<'PY'
+import json,sys
+w=sys.argv[1]
+rv=[("검증위원1",{"validity":15,"creativity":18,"efficiency":22,"contribution":20,"continuity":17,"effort":13},"최고점"),
+    ("검증위원2",{"validity":12,"creativity":14,"efficiency":18,"contribution":19,"continuity":15,"effort":11},""),
+    ("검증위원3",{"validity":9,"creativity":12,"efficiency":15,"contribution":14,"continuity":12,"effort":9},""),
+    ("검증위원4",{"validity":6,"creativity":8,"efficiency":10,"contribution":11,"continuity":8,"effort":6},"최저점")]
+for i,(n,s,m) in enumerate(rv,1):
+    json.dump({"reviewerName":n,"reviewDate":"2026-12-22","scores":s,"memo":m}, open(f"{w}/pp33_r{i}.json","w"), ensure_ascii=False)
+json.dump({"reviewerName":"검증위원5","excluded":True,"excludedReason":"해당 파트 소속"}, open(w+"/pp33_r5.json","w"), ensure_ascii=False)
+PY
+c_pp33_r1=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/pp33_r1.json" "$BASE/api/proposals/$PP33/reviews")
+c_pp33_r2=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/pp33_r2.json" "$BASE/api/proposals/$PP33/reviews")
+c_pp33_r3=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/pp33_r3.json" "$BASE/api/proposals/$PP33/reviews")
+c_pp33_r4=$(curl -s -o /dev/null -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/pp33_r4.json" "$BASE/api/proposals/$PP33/reviews")
+c_pp33_r5=$(curl -s -o "$WORK/pp33_r5_res.json" -w "%{http_code}" -b "$A" -H "Content-Type: application/json" -d @"$WORK/pp33_r5.json" "$BASE/api/proposals/$PP33/reviews")
+curl -s -b "$A" "$BASE/api/proposals/$PP33" -o "$WORK/pp33_get.json"
+# 2명 이하는 전체 평균 — 별도 제안
+curl -s -b "$B" -H "Content-Type: application/json" -d '{"title":"[v33 검증] 2명 전체 평균","category":"절차·교육","problem":"p","plan":"q"}' "$BASE/api/proposals" -o "$WORK/pp33b_new.json"
+PP33B=$(jget "$WORK/pp33b_new.json" "d['proposal']['id']")
+curl -s -o /dev/null -b "$A" -H "Content-Type: application/json" -d '{"reviewerName":"검증위원A","scores":{"validity":15,"creativity":20,"efficiency":25,"contribution":25,"continuity":20,"effort":15}}' "$BASE/api/proposals/$PP33B/reviews"
+curl -s -o "$WORK/pp33b_res.json" -b "$A" -H "Content-Type: application/json" -d '{"reviewerName":"검증위원B","scores":{"validity":0,"creativity":0,"efficiency":0,"contribution":0,"continuity":0,"effort":0}}' "$BASE/api/proposals/$PP33B/reviews"
+pp33_chk=$(python3 - "$WORK/pp33_get.json" "$WORK/pp33b_res.json" <<'PY'
+import json,sys
+g=json.load(open(sys.argv[1],encoding='utf-8')); b=json.load(open(sys.argv[2],encoding='utf-8'))
+a=g.get('aggregate',{}); p=g.get('proposal',{}); b2=b.get('aggregate',{})
+ok1=(a.get('count')==5 and a.get('validCount')==4 and a.get('excludedCount')==1 and a.get('trimmed') is True and a.get('total')==80 and a.get('grade')=='다' and a.get('scores',{}).get('validity')==10.5 and a.get('scores',{}).get('creativity')==13 and a.get('scores',{}).get('efficiency')==16.5 and a.get('scores',{}).get('contribution')==16.5 and a.get('scores',{}).get('continuity')==13.5 and a.get('scores',{}).get('effort')==10 and a.get('dropped',{}).get('high')==105 and a.get('dropped',{}).get('low')==49 and '절사평균' in a.get('methodLabel','') and p.get('status')=='reviewing' and len(g.get('reviews',[]))==5 and len(g.get('criteria',[]))==6 and g.get('totalMax')==120)
+ok2=(b2.get('validCount')==2 and b2.get('trimmed') is False and b2.get('method')=='average' and '전체 평균' in b2.get('methodLabel','') and b2.get('total')==60 and b2.get('grade')=='라')
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2)])+'|'+str(a.get('total'))+'|'+str(b2.get('total')))
+PY
+)
+check "26-2" "201|403|FORBIDDEN|400|EMPTY_REVIEWER|400|BAD_SCORE|201|201|201|201|201|ok|ok" "$c_pp33_new|$c_pp33_b|$(jget "$WORK/pp33_b.json" "d.get('code','')")|$c_pp33_no|$(jget "$WORK/pp33_no.json" "d.get('code','')")|$c_pp33_bad|$(jget "$WORK/pp33_bad.json" "d.get('code','')")|$c_pp33_r1|$c_pp33_r2|$c_pp33_r3|$c_pp33_r4|$c_pp33_r5|$(echo "$pp33_chk" | cut -d'|' -f1)|$(echo "$pp33_chk" | cut -d'|' -f2)" "위원회 심사표(v33): 일반 403 · 성명 누락 400 EMPTY_REVIEWER · 0.1 단위 아님 400 BAD_SCORE · 4명 채점 + 1명 제척 201 · 절사평균 최고 105/최저 49 제외 총점 $(echo "$pp33_chk" | cut -d'|' -f3)점(다 등급·항목별 평균 10.5/13/16.5/16.5/13.5/10) · 제안 상태 reviewing 자동 전환 · 2명은 전체 평균 $(echo "$pp33_chk" | cut -d'|' -f4)점(라 등급)"
+
+# 26-3 최종 심사표 확정 + 공식 CSV 2종 + 인쇄용 데이터
+c_pp33_fb=$(curl -s -o "$WORK/pp33_fb.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"appliedScope":"우주"}' "$BASE/api/proposals/$PP33/final")
+c_pp33_fin=$(curl -s -o "$WORK/pp33_fin.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"chairName":"검증위원장","finalDate":"2026-12-22","appliedScope":"전 그룹","reviewOpinion":"[v33] 전 그룹 확대 검토","adjustedGrade":""}' "$BASE/api/proposals/$PP33/final")
+c_pp33_eb=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/proposals/export-reviews.csv")
+c_pp33_fb2=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/proposals/export-final.csv")
+curl -s -b "$A" -D "$WORK/pp33_rev.headers" -o "$WORK/pp33_rev.csv" "$BASE/api/proposals/export-reviews.csv"
+curl -s -b "$A" -o "$WORK/pp33_fin.csv" "$BASE/api/proposals/export-final.csv"
+c_pp33_one=$(curl -s -D "$WORK/pp33_one.headers" -o "$WORK/pp33_one.csv" -w "%{http_code}" -b "$A" "$BASE/api/proposals/$PP33/export-final.csv")
+pp33_csv_chk=$(python3 - "$WORK/pp33_fin.json" "$WORK/pp33_rev.csv" "$WORK/pp33_fin.csv" "$WORK/pp33_one.csv" "$PP33" <<'PY'
+import json,sys,csv,io
+fin=json.load(open(sys.argv[1],encoding='utf-8'))['proposal']; pid=sys.argv[5]
+raw=open(sys.argv[2],'rb').read(); rrows=list(csv.reader(io.StringIO(raw[3:].decode('utf-8'))))
+raw2=open(sys.argv[3],'rb').read(); frows=list(csv.reader(io.StringIO(raw2[3:].decode('utf-8'))))
+one=list(csv.reader(io.StringIO(open(sys.argv[4],'rb').read()[3:].decode('utf-8'))))
+want_r=['번호','제목','심사일','심사위원','제척 여부','제척 사유','타당성(15)','창의성(20)','효율성(25)','기여도(25)','지속성(20)','노력 정도(15)','총점(120)','비고']
+want_f=['번호','심사일','심사위원장','제목','타당성(15)','창의성(20)','효율성(25)','기여도(25)','지속성(20)','노력 정도(15)','총점(120)','등급','조정 등급','적용 등급','적용 범위','검토 의견','유효 위원','제척 위원','평균 방식']
+rm=[r for r in rrows[1:] if r and r[0]==pid]; fm=next((r for r in frows[1:] if r and r[0]==pid),None)
+ok1=(fin.get('status')=='adopted' and fin.get('finalGrade')=='다' and fin.get('award') is True and fin.get('appliedScope')=='전 그룹' and fin.get('chairName')=='검증위원장' and fin.get('hasFinal') is True and fin.get('committee',{}).get('total')==80)
+ok2=(rrows[0]==want_r and len(rm)==5 and any(r[4]=='제외' and r[5]=='해당 파트 소속' for r in rm) and any(r[3]=='검증위원1' and r[12]=='105' for r in rm))
+ok3=(frows[0]==want_f and fm is not None and fm[4]=='10.5' and fm[10]=='80' and fm[11]=='다 등급' and fm[13]=='다 등급' and fm[14]=='전 그룹' and fm[15]=='[v33] 전 그룹 확대 검토' and fm[16]=='4' and fm[17]=='1' and '절사평균' in fm[18])
+ok4=(one[0]==want_f and len(one)==2 and one[1][0]==pid)
+print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4)]))
+PY
+)
+pp33_fn=$(grep -i '^content-disposition:' "$WORK/pp33_one.headers" | tr -d '\r' | grep -c "filename=\"hs2-proposal-$PP33-final-sheet.csv\"")
+check "26-3" "400|BAD_SCOPE|200|403|403|200|ok|ok|ok|ok|1" "$c_pp33_fb|$(jget "$WORK/pp33_fb.json" "d.get('code','')")|$c_pp33_fin|$c_pp33_eb|$c_pp33_fb2|$c_pp33_one|$(echo "$pp33_csv_chk" | cut -d'|' -f1)|$(echo "$pp33_csv_chk" | cut -d'|' -f2)|$(echo "$pp33_csv_chk" | cut -d'|' -f3)|$(echo "$pp33_csv_chk" | cut -d'|' -f4)|$pp33_fn" "최종 심사표(v33): 잘못된 적용 범위 400 BAD_SCOPE · 전 그룹 확정 200(상태 채택·시행 · 적용 등급 다 · 대표이사 시상 대상) · 위원회/최종 CSV 403/403/200 · 위원 5행(제척 1·최고점 105) · 최종 1행(항목 10.5·총점 80·다 등급·전 그룹·절사평균) · 제안별 CSV 1행·파일명 확인"
+
+# 26-4 전체 백업 — proposalReviews·최종 심사 필드·21문항 점검표 포함
+curl -s -b "$A" "$BASE/api/admin/backup.json" -o "$WORK/backup_v33.json"
+bk_v33=$(python3 - "$WORK/backup_v33.json" "$PP33" "$RVID33" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1],encoding='utf-8')); pp,rv=sys.argv[2],sys.argv[3]
+c=d.get('meta',{}).get('counts',{})
+ok=(c.get('proposalReviews')==len(d.get('proposalReviews',[])) and c.get('proposalReviews',0)>=5 and c.get('safetyProposals')==len(d.get('safetyProposals',[])) and c.get('riskOpinions')==len(d.get('riskOpinions',[])))
+p=next((x for x in d.get('safetyProposals',[]) if str(x.get('id'))==pp), None)
+r=next((x for x in d.get('riskOpinions',[]) if str(x.get('id'))==rv), None)
+ok2=(p and p.get('appliedScope')=='전 그룹' and p.get('finalDate')=='2026-12-22' and p.get('adjustedGrade')=='' and r and r.get('orgPath')=='시설보안팀 > 검색대파트' and r.get('workerName')=='송민석' and r.get('checklist',{}).get('items') and len(r['checklist']['items'])==21)
+print('|'.join(['ok' if x else 'bad' for x in (ok,ok2)])+'|'+str(c.get('proposalReviews')))
+PY
+)
+check "26-4" "ok|ok" "$(echo "$bk_v33" | cut -d'|' -f1-2)" "전체 백업 v33: proposalReviews $(echo "$bk_v33" | cut -d'|' -f3)건 · 최종 심사 필드(적용 범위·심사일) · 위험요인 조사 21문항·소속·성명 포함"
+
 
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"

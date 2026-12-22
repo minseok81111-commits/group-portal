@@ -77,6 +77,100 @@ const KEEPER_STATES = ['ok', 'warn', 'bad'];
 const KEEPER_STATE_LABEL = { ok: '양호', warn: '주의', bad: '불량' };
 const KEEPER_STATUS = ['pending', 'confirmed'];
 const KEEPER_STATUS_LABEL = { pending: '확인대기', confirmed: '확인완료' };
+
+/* ============================================================
+   v33 — 공식 회사 양식 2종
+   1) 위험요인 조사(사업장 순회점검) 21문항  → #/risk-voice
+   2) 산안위 안전보건 개선제안 등급 심사표(위원회 심사 · 최종 심사) → #/proposals
+   ※ 공식 양식의 번호·의미·배점·등급·인쇄 열 순서는 그대로 두고,
+     화면에는 짧은 문장(text) + 작은 보조 설명(caption), 인쇄/CSV에는 공식 원문(official)을 쓴다.
+   ============================================================ */
+const RISK_CHECKLIST_GROUPS = [
+  { key: 'env', no: '①', title: '작업환경·위치', range: '1–4' },
+  { key: 'equip', no: '②', title: '고소·장비·끼임', range: '5–9' },
+  { key: 'chem', no: '③', title: '화학·전기·낙하', range: '10–16' },
+  { key: 'people', no: '④', title: '인적·보호구·비상대응', range: '17–21' }
+];
+const RISK_CHECKLIST = [
+  { no: 1, group: 'env', text: '업무 위치·프로세스가 위험을 만드는가?', caption: '', official: '업무 위치나 프로세스가 위험을 만드는가?' },
+  { no: 2, group: 'env', text: '접근에 적절한 보행로·통행로가 있는가?', caption: '', official: '업무 지역에 접근할 적절한 보행로 및 통행로가 있는가?' },
+  { no: 3, group: 'env', text: '고온에 노출되는가?', caption: '기후, 장비 열기 등', official: '근무자가 고온에 노출되는가? (기후, 장비 열기 등)' },
+  { no: 4, group: 'env', text: '업무 환경이 위험을 만드는가?', caption: '고온, 한랭, 바람, 분진', official: '업무 환경(고온, 한랭, 바람, 분진)이 위험을 만드는가?' },
+  { no: 5, group: 'equip', text: '안전난간 없는 고소 작업인가?', caption: '사다리, 작업 발판, 지붕 등', official: '적절한 안전난간이 설치되지 않은 고소(사다리, 작업 발판, 지붕 등) 작업인가?' },
+  { no: 6, group: 'equip', text: '업무 도구·장비가 위험을 만드는가?', caption: '', official: '업무 도구 및 장비가 위험을 만드는가?' },
+  { no: 7, group: 'equip', text: '과도한 소음·진동이 있는가?', caption: '업무 환경과 사용하는 장비에서', official: '업무 환경과 사용하는 장비에서 과도한 소음 및 진동이 있는가?' },
+  { no: 8, group: 'equip', text: '복장·신체가 장비·차량에 끼이거나 감길 수 있는가?', caption: '', official: '복장이나 신체 일부가 장비, 차량 등에 끼이거나 감길 수 있는가?' },
+  { no: 9, group: 'equip', text: '업무 도구·장비가 이 업무에 적절한가?', caption: '', official: '업무 도구 및 장비가 해당 업무에 적절한가?' },
+  { no: 10, group: 'chem', text: '화학물질이 사용되거나 노출되고 있는가?', caption: '', official: '화학물질이 사용되거나 화학물질에 노출되고 있는가?' },
+  { no: 11, group: 'chem', text: '화학물질·독성가스에 접촉될 수 있는가?', caption: '', official: '근무자가 화학물질 또는 독성가스에 접촉될 수 있는가?' },
+  { no: 12, group: 'chem', text: '화학물질이 대기 중으로 누출되고 있는가?', caption: '', official: '업무 장소에 있는 화학물질이 대기 중으로 누출되고 있는가?' },
+  { no: 13, group: 'chem', text: '전기적 위험에 노출되는가?', caption: '감전, 스파크', official: '근무자가 전기적 위험(감전, 스파크)에 노출되는가?' },
+  { no: 14, group: 'chem', text: '업무 지역에 추락 위험이 있는가?', caption: '모든 예상 가능한 추락', official: '업무 지역에 추락 위험이 있는가? (모든 예상 가능한 추락)' },
+  { no: 15, group: 'chem', text: '압력·스팀·낙하물 등 위험요인에 노출되는가?', caption: '', official: '근무자가 압력, 스팀 또는 낙하물과 같은 위험요인에 노출되는가?' },
+  { no: 16, group: 'chem', text: '장비가 자동으로 가동·정지되는가?', caption: '', official: '장비가 자동으로 가동 및 정지되는가?' },
+  { no: 17, group: 'people', text: '이 작업을 수행하기에 적절한가?', caption: '지식, 경험, 훈련, 적합성, 피로 문제 등', official: '근무자는 해당 작업을 수행하기에 적절한가? (지식, 경험, 훈련, 적합성, 피로 문제 등)' },
+  { no: 18, group: 'people', text: '재료를 올리고·운반하고·밀고·당기는 작업에 상해 위험이 있는가?', caption: '문서 수발, 시표 폐기, 소각 이동 등', official: '재료를 올리거나, 운반하거나, 밀거나 또는 당기는 작업에서 상해의 위험이 있는가? (문서 수발, 시표 폐기, 소각 이동 등등)' },
+  { no: 19, group: 'people', text: '업무에 적절한 개인 보호구를 사용하는가?', caption: '', official: '해당 업무에 적절한 개인 보호구를 사용하는가?' },
+  { no: 20, group: 'people', text: '사용 장비에 비상 장치가 설치되어 있는가?', caption: '에너지 차단, 내용물 제거, 가스 제거, 지역 격리, 멈춤 등', official: '사용 장비의 비상 장치가 설치되어 있는가? (에너지 차단, 내용물 제거, 가스 제거, 지역 격리, 멈춤 등)' },
+  { no: 21, group: 'people', text: '비상 조치계획이 있고, 근무자가 잘 알고 있는가?', caption: '', official: '비상 조치계획이 있고 근무자는 그 것을 잘 알고 있는가?' }
+];
+const RISK_CHECKLIST_BY_NO = Object.fromEntries(RISK_CHECKLIST.map(it => [it.no, it]));
+const RISK_CHECKLIST_GROUP_LABEL = Object.fromEntries(RISK_CHECKLIST_GROUPS.map(g => [g.key, g.no + ' ' + g.title]));
+const RISK_SEVERITIES = ['high', 'mid', 'low'];
+const RISK_SEVERITY_LABEL = { high: '상', mid: '중', low: '하' };
+
+/* 위원회 심사표 — 6개 항목(총 120점). presets 의 null 칸은 공식 양식에도 숫자가 비어 있어
+   직접 입력(0.1 단위)으로 받는다. */
+const PROPOSAL_CRITERIA = [
+  { key: 'validity', label: '타당성', max: 15, presets: [15, null, 8, null, 0],
+    levels: ['매우 높음', '다소 높음', '보통', '일부 있음', '가능성 없음'],
+    question: '발생 가능한 위험·위생·관리 Risk 인가?', caption: '' },
+  { key: 'creativity', label: '창의성', max: 20, presets: [20, null, 10, null, 0],
+    levels: ['매우 우수', '우수', '보통', '일부 참고', '일부 모방'],
+    question: '발굴되지 않은 위험·위생·관리 Risk 인가? 대책·제안이 참신한가?', caption: '' },
+  { key: 'efficiency', label: '효율성', max: 25, presets: [25, null, 13, null, 0],
+    levels: ['매우 우수', '우수', '보통', '미흡', '매우 미흡'],
+    question: '인력·시간·비용 등 투입 대비 효과적인 제안인가?', caption: '' },
+  { key: 'contribution', label: '기여도', max: 25, presets: [25, null, 13, null, 0],
+    levels: ['매우 우수', '우수', '보통', '미흡', '매우 미흡'],
+    question: '사망·질병 억제, 위험개선, 시·공간·비용 절감 등 목표를 달성할 수 있는가?', caption: '' },
+  { key: 'continuity', label: '지속성', max: 20, presets: [20, null, 10, null, 0],
+    levels: ['매우 우수', '우수', '보통', '미흡', '매우 미흡'],
+    question: '개선 후 장기간에 걸쳐 지속 관리할 수 있는가?', caption: '환경 변화 시 실효성 고려' },
+  { key: 'effort', label: '노력 정도', max: 15, presets: [15, null, 8, null, 0],
+    levels: ['매우 우수', '우수', '보통', '미흡', '매우 미흡'],
+    question: '제안서의 완성도·분석·기간 등 제안자의 노력 정도는 어떠한가?', caption: '' }
+];
+const PROPOSAL_CRITERION_BY_KEY = Object.fromEntries(PROPOSAL_CRITERIA.map(c => [c.key, c]));
+const PROPOSAL_TOTAL_MAX = PROPOSAL_CRITERIA.reduce((a, c) => a + c.max, 0); // 120
+const PROPOSAL_GRADE_BANDS = [
+  { key: '가', label: '가 등급', range: '101점 이상', desc: '전사/일부 확대 검토', action: '본사 안전보건그룹 검토' },
+  { key: '나', label: '나 등급', range: '86~100점', desc: '사업팀 내 확대 검토', action: '사업팀 검토' },
+  { key: '다', label: '다 등급', range: '71~85점', desc: '그룹 내 적용', action: '' },
+  { key: '라', label: '라 등급', range: '70점 이하', desc: '단순 조치', action: '' }
+];
+const PROPOSAL_GRADE_BY_KEY = Object.fromEntries(PROPOSAL_GRADE_BANDS.map(b => [b.key, b]));
+const PROPOSAL_SCOPES = ['전 그룹', '일부 그룹', '사업팀 내', '해당 그룹', '해당 없음'];
+const PROPOSAL_AWARD_SCOPES = ['전 그룹', '일부 그룹'];
+const PROPOSAL_GRADE_NOTES = [
+  "'전 그룹, 일부 그룹' 확대 적용 시 '대표이사 시상' 대상 반영(연말 시상)",
+  '안전보건그룹, 사업팀의 적용범위 검토에 따라 등급 조정 가능'
+];
+const PROPOSAL_REVIEW_RULE = '심사위원이 해당 파트, 팀 소속 부서장/동료인 경우는 심사 제외';
+function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+function proposalGradeOf(total) {
+  if (total == null || !Number.isFinite(Number(total))) return null;
+  const t = Number(total);
+  if (t >= 101) return '가';
+  if (t >= 86) return '나';
+  if (t >= 71) return '다';
+  return '라';
+}
+function weekdayKr(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  if (isNaN(d.getTime())) return '';
+  return ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'][d.getUTCDay()];
+}
 const PHOTO_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic', '.heif': 'image/heif' };
 const KINDS = ['notice', 'shift', 'access', 'safety', 'report'];
 const CFG = { site: '기흥 A캠퍼스', group: '휴먼TSS 시설보안그룹' };
@@ -447,19 +541,102 @@ function tbmSummaryView(r, opts = {}) {
 }
 /* ---------- 현장 페이퍼리스 3종 뷰 (v29) ---------- */
 const deptPathOf = u => [u && u.team, u && u.part].map(s => String(s || '').trim()).filter(Boolean).join(' > ');
-function proposalView(r, user) {
+
+/* ---------- v33: 위원회 심사표 집계(절사평균) + 21문항 점검표 정리 ---------- */
+// 유효 위원(제척 제외) 3명 이상이면 최고점·최하점 위원 1명씩을 빼고 평균(절사평균).
+// 2명 이하면 전체 평균임을 methodLabel 로 알린다.
+function proposalAggregate(reviews) {
+  const all = Array.isArray(reviews) ? reviews : [];
+  const valid = all.filter(r => !r.excluded);
+  const base = { count: all.length, validCount: valid.length, excludedCount: all.length - valid.length };
+  if (!valid.length) {
+    return { ...base, method: 'none', methodLabel: '', trimmed: false, dropped: null, scores: null, total: null,
+      grade: null, gradeLabel: '', gradeDesc: '', gradeAction: '', gradeRange: '' };
+  }
+  const trimmed = valid.length >= 3;
+  let use = valid;
+  let dropped = null;
+  if (trimmed) {
+    let hi = 0, lo = 0;
+    valid.forEach((r, i) => {
+      const t = Number(r.total) || 0;
+      if (t > (Number(valid[hi].total) || 0)) hi = i;
+      if (t < (Number(valid[lo].total) || 0)) lo = i;
+    });
+    if (hi === lo) { hi = 0; lo = valid.length - 1; }
+    dropped = { high: round1(valid[hi].total), low: round1(valid[lo].total) };
+    use = valid.filter((_, i) => i !== hi && i !== lo);
+  }
+  const scores = {};
+  for (const c of PROPOSAL_CRITERIA) {
+    const vals = use.map(r => Number(r.scores && r.scores[c.key]) || 0);
+    scores[c.key] = round1(vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length));
+  }
+  const total = round1(PROPOSAL_CRITERIA.reduce((a, c) => a + (scores[c.key] || 0), 0));
+  const grade = proposalGradeOf(total);
+  const band = PROPOSAL_GRADE_BY_KEY[grade] || null;
+  return {
+    ...base, method: trimmed ? 'trimmed' : 'average',
+    methodLabel: trimmed ? '절사평균 · 최고점·최하점 제외' : '전체 평균 · 유효 위원 2명 이하',
+    trimmed, dropped, usedCount: use.length, scores, total, grade,
+    gradeLabel: band ? band.label : '', gradeDesc: band ? band.desc : '', gradeAction: band ? band.action : '', gradeRange: band ? band.range : ''
+  };
+}
+function reviewView(r, aggregateGrade) {
+  const g = r.excluded ? null : proposalGradeOf(r.total);
+  return { ...r, grade: g, gradeLabel: g ? (PROPOSAL_GRADE_BY_KEY[g] ? PROPOSAL_GRADE_BY_KEY[g].label : '') : '' };
+}
+function parseChecklist(raw) {
+  if (!raw) return null;
+  let obj = null;
+  if (typeof raw === 'string') { try { obj = JSON.parse(raw); } catch (e) { obj = null; } }
+  else if (typeof raw === 'object') obj = raw;
+  if (!obj) return null;
+  const items = Array.isArray(obj.items) ? obj.items : [];
+  const normItems = [];
+  for (const it of items) {
+    if (!it || !RISK_CHECKLIST_BY_NO[it.no]) continue;
+    const answer = it.answer === 'ok' || it.answer === 'bad' ? it.answer : '';
+    if (!answer) continue;
+    normItems.push({
+      no: Number(it.no), answer,
+      problem: answer === 'bad' ? String(it.problem || '') : '',
+      severity: answer === 'bad' && RISK_SEVERITIES.includes(it.severity) ? it.severity : ''
+    });
+  }
+  normItems.sort((a, b) => a.no - b.no);
+  const date = typeof obj.date === 'string' && validKstDateStr(obj.date) ? obj.date : '';
+  const summary = { ok: 0, bad: 0, unanswered: 0, total: RISK_CHECKLIST.length };
+  for (const it of normItems) { if (it.answer === 'ok') summary.ok++; else if (it.answer === 'bad') summary.bad++; }
+  summary.unanswered = Math.max(0, summary.total - normItems.length);
+  return {
+    date, weekday: date ? weekdayKr(date) : (typeof obj.weekday === 'string' ? obj.weekday : ''),
+    place: String(obj.place || ''), items: normItems, summary
+  };
+}
+function proposalView(r, user, aggregate) {
   const mine = !!user && Number(r.userId) === Number(user.id);
+  const agg = aggregate || null;
+  const autoGrade = agg && agg.grade ? agg.grade : null;
+  const finalGrade = r.adjustedGrade || autoGrade || '';
+  const band = finalGrade ? (PROPOSAL_GRADE_BY_KEY[finalGrade] || null) : null;
   return {
     ...r,
     statusLabel: PROPOSAL_STATUS_LABEL[r.status] || r.status,
     photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
     createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
     reviewedLabel: r.reviewedAt ? kstShort(r.reviewedAt) : null,
+    committee: agg,
+    autoGrade, finalGrade, finalGradeLabel: band ? band.label : '', finalGradeDesc: band ? band.desc : '',
+    finalLabel: r.finalAt ? kstShort(r.finalAt) : null,
+    award: !!r.appliedScope && PROPOSAL_AWARD_SCOPES.includes(r.appliedScope),
+    hasFinal: !!r.finalAt,
     mine
   };
 }
 function riskView(r, user) {
   const mine = !!user && Number(r.userId) === Number(user.id);
+  const checklist = parseChecklist(r.checklistJson);
   return {
     ...r,
     levelLabel: RISK_LEVEL_LABEL[r.level] || r.level,
@@ -467,6 +644,8 @@ function riskView(r, user) {
     photoUrl: r.photoAttachmentId ? `/api/attachments/${r.photoAttachmentId}/view` : null,
     createdLabel: kstShort(r.createdAt), updatedLabel: kstShort(r.updatedAt || r.createdAt),
     actionLabel: r.actionAt ? kstShort(r.actionAt) : null,
+    checklist,
+    checklistSummary: checklist ? checklist.summary : null,
     mine
   };
 }
@@ -1366,7 +1545,10 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
   'report.export': '보고서 CSV 내보내기',
   'proposal.create': '개선제안 작성', 'proposal.review': '개선제안 등급 심사', 'proposal.export': '개선제안 엑셀 받기',
+  'proposal.review_save': '위원회 심사표 저장', 'proposal.review_delete': '위원회 심사표 삭제', 'proposal.final': '최종 심사표 확정',
+  'proposal.export_committee': '위원회 심사표 엑셀 받기', 'proposal.export_final': '최종 심사표 엑셀 받기',
   'risk.create': '위험성평가 의견 등록', 'risk.update': '위험성평가 의견 조치', 'risk.export': '의견청취 엑셀 받기',
+  'risk.export_checklist': '위험요인 조사표(21문항) 엑셀 받기',
   'keeper.create': '안전지킴이 일지 제출', 'keeper.confirm': '안전지킴이 일지 확인', 'keeper.export': '안전지킴이 엑셀 받기',
   'safety.seed': '안전자료실 기본 자료 준비',
   'safety.kosha': '안전자료실 KOSHA 공식 자료 보충',
@@ -1638,7 +1820,7 @@ app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
 app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   const generatedAt = nowIso();
   const filename = `hs2-portal-backup-${kstDate(new Date()).replace(/-/g, '')}.json`;
-  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests, proposals, riskOpinions, keeperLogs] = await Promise.all([
+  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests, proposals, riskOpinions, keeperLogs, proposalReviews] = await Promise.all([
     db.listPosts({ kind: 'notice', includeDrafts: true }),
     db.listMembers(),
     db.listInspectionsForExport(50000),
@@ -1653,7 +1835,8 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     db.listAllTbmGuestSignatures(200000),
     db.listProposalsForExport(50000),
     db.listRiskOpinionsForExport(50000),
-    db.listKeeperLogsForExport(50000)
+    db.listKeeperLogsForExport(50000),
+    db.listAllProposalReviews(50000)
   ]);
   const memberName = id => { const m = members.find(x => x.id === id); return m ? m.name : ''; };
   const notices = noticeRes.items.map(p => ({
@@ -1685,6 +1868,7 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
         safetyProposals: proposals.length,
         riskOpinions: riskOpinions.length,
         keeperLogs: keeperLogs.length,
+        proposalReviews: proposalReviews.length,
         accounts: userRows.length
       }
     },
@@ -1737,12 +1921,20 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
       authorLoginId: p.authorLoginId || '', authorSabun: p.authorSabun || '',
       status: p.status, grade: p.grade, score: p.score, review: p.review, rewardPlan: p.rewardPlan,
       reviewerId: p.reviewerId, reviewerName: p.reviewerName, reviewedAt: p.reviewedAt,
+      chairName: p.chairName, finalDate: p.finalDate, appliedScope: p.appliedScope, reviewOpinion: p.reviewOpinion,
+      adjustedGrade: p.adjustedGrade, finalBy: p.finalBy, finalById: p.finalById, finalAt: p.finalAt,
       createdAt: p.createdAt, updatedAt: p.updatedAt
+    })),
+    proposalReviews: proposalReviews.map(rv => ({
+      id: rv.id, proposalId: rv.proposalId, reviewerName: rv.reviewerName, reviewerId: rv.reviewerId,
+      reviewDate: rv.reviewDate, excluded: rv.excluded, excludedReason: rv.excludedReason,
+      scores: rv.scores, total: rv.total, memo: rv.memo, createdAt: rv.createdAt, updatedAt: rv.updatedAt
     })),
     riskOpinions: riskOpinions.map(r => ({
       id: r.id, zone: r.zone, hazard: r.hazard, level: r.level, opinion: r.opinion,
       photoAttachmentId: r.photoAttachmentId, patrolId: r.patrolId, signatureData: r.signatureData,
       userId: r.userId, userName: r.userName, deptPath: r.deptPath,
+      orgPath: r.orgPath || '', workerName: r.workerName || '', checklist: parseChecklist(r.checklistJson),
       authorLoginId: r.authorLoginId || '', authorSabun: r.authorSabun || '',
       status: r.status, actionResult: r.actionResult, actionBy: r.actionBy, actionById: r.actionById, actionAt: r.actionAt,
       createdAt: r.createdAt, updatedAt: r.updatedAt
@@ -1911,12 +2103,19 @@ app.get('/api/proposals', requireAuth, async (req, res) => {
   const category = req.query.category ? String(req.query.category).trim() : '';
   if (category && !PROPOSAL_CATEGORIES.includes(category)) return err(res, 400, '알 수 없는 분류입니다.', 'BAD_CATEGORY');
   const q = String(req.query.q == null ? '' : req.query.q).trim().slice(0, 80);
-  const rows = await db.listProposals({ status: status && status !== 'all' ? status : undefined, category: category || undefined, q: q || undefined, limit: 300 });
+  const [rows, allReviews] = await Promise.all([
+    db.listProposals({ status: status && status !== 'all' ? status : undefined, category: category || undefined, q: q || undefined, limit: 300 }),
+    db.listAllProposalReviews(20000)
+  ]);
+  const byPid = new Map();
+  for (const rv of allReviews) { if (!byPid.has(rv.proposalId)) byPid.set(rv.proposalId, []); byPid.get(rv.proposalId).push(rv); }
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     ok: true, categories: PROPOSAL_CATEGORIES, statuses: PROPOSAL_STATUS.map(k => ({ key: k, label: PROPOSAL_STATUS_LABEL[k] })),
-    grades: PROPOSAL_GRADES, summary: await db.proposalSummary(),
-    proposals: rows.map(r => proposalView(r, req.user))
+    grades: PROPOSAL_GRADES, criteria: PROPOSAL_CRITERIA, gradeBands: PROPOSAL_GRADE_BANDS, scopes: PROPOSAL_SCOPES,
+    reviewRule: PROPOSAL_REVIEW_RULE, gradeNotes: PROPOSAL_GRADE_NOTES, totalMax: PROPOSAL_TOTAL_MAX,
+    summary: await db.proposalSummary(),
+    proposals: rows.map(r => { const rvs = byPid.get(r.id) || []; return proposalView(r, req.user, proposalAggregate(rvs)); })
   });
 });
 // 엑셀(CSV) 내려받기 — /:id 보다 먼저 등록해야 'export.csv' 가 id 로 잡히지 않는다.
@@ -1936,6 +2135,68 @@ app.get('/api/proposals/export.csv', requireAdmin, async (req, res) => {
   await audit(req, 'proposal.export', null, { count: rows.length });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="hs2-safety-proposals.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+/* ---------- v33 공식 양식 CSV ① 위원회 심사표(심사위원별 채점) ----------
+   열: 번호·제목·심사일·심사위원·제척 여부·제척 사유·6개 항목(배점)·총점(120)·비고 */
+const PROPOSAL_COMMITTEE_CSV_HEADER = ['번호', '제목', '심사일', '심사위원', '제척 여부', '제척 사유',
+  ...PROPOSAL_CRITERIA.map(c => `${c.label}(${c.max})`), `총점(${PROPOSAL_TOTAL_MAX})`, '비고'];
+function committeeCsvRow(p, rv) {
+  return [
+    p ? p.id : rv.proposalId, p ? p.title : '', rv.reviewDate || '', rv.reviewerName,
+    rv.excluded ? '제외' : '유효', rv.excluded ? rv.excludedReason : '',
+    ...PROPOSAL_CRITERIA.map(c => (rv.scores && rv.scores[c.key] != null ? rv.scores[c.key] : '')),
+    rv.excluded ? '' : round1(rv.total), rv.memo || ''
+  ].map(csvCell).join(',');
+}
+app.get('/api/proposals/export-reviews.csv', requireAdmin, async (req, res) => {
+  const [props, reviews] = await Promise.all([db.listProposalsForExport(50000), db.listAllProposalReviews(50000)]);
+  const byId = new Map(props.map(p => [p.id, p]));
+  const lines = [PROPOSAL_COMMITTEE_CSV_HEADER.map(csvCell).join(',')];
+  for (const rv of reviews) lines.push(committeeCsvRow(byId.get(rv.proposalId), rv));
+  await audit(req, 'proposal.export_committee', null, { count: reviews.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-proposal-committee-sheets.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+/* ---------- v33 공식 양식 CSV ② 최종 심사표(항목별 절사평균·등급·적용 범위) ----------
+   열: 번호·심사일·심사위원장·제목·6개 항목(배점)·총점(120)·등급·조정 등급·적용 등급·적용 범위·검토 의견·유효 위원·제척 위원·평균 방식 */
+const PROPOSAL_FINAL_CSV_HEADER = ['번호', '심사일', '심사위원장', '제목',
+  ...PROPOSAL_CRITERIA.map(c => `${c.label}(${c.max})`), `총점(${PROPOSAL_TOTAL_MAX})`, '등급', '조정 등급', '적용 등급', '적용 범위', '검토 의견', '유효 위원', '제척 위원', '평균 방식'];
+function finalCsvRow(p, agg) {
+  const finalGrade = p.adjustedGrade || (agg && agg.grade) || '';
+  return [
+    p.id, p.finalDate || '', p.chairName || '', p.title,
+    ...PROPOSAL_CRITERIA.map(c => (agg && agg.scores && agg.scores[c.key] != null ? agg.scores[c.key] : '')),
+    agg && agg.total != null ? agg.total : '', agg && agg.grade ? agg.grade + ' 등급' : '', p.adjustedGrade ? p.adjustedGrade + ' 등급' : '',
+    finalGrade ? finalGrade + ' 등급' : '', p.appliedScope || '', p.reviewOpinion || '',
+    agg ? agg.validCount : 0, agg ? agg.excludedCount : 0, agg ? agg.methodLabel : ''
+  ].map(csvCell).join(',');
+}
+app.get('/api/proposals/export-final.csv', requireAdmin, async (req, res) => {
+  const [props, reviews] = await Promise.all([db.listProposalsForExport(50000), db.listAllProposalReviews(50000)]);
+  const byPid = new Map();
+  for (const rv of reviews) { if (!byPid.has(rv.proposalId)) byPid.set(rv.proposalId, []); byPid.get(rv.proposalId).push(rv); }
+  const lines = [PROPOSAL_FINAL_CSV_HEADER.map(csvCell).join(',')];
+  for (const p of props) lines.push(finalCsvRow(p, proposalAggregate(byPid.get(p.id) || [])));
+  await audit(req, 'proposal.export_final', null, { count: props.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-proposal-final-sheets.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+app.get('/api/proposals/:id/export-final.csv', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const p = await db.getProposal(id);
+  if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const agg = proposalAggregate(await db.listProposalReviews(id));
+  const lines = [PROPOSAL_FINAL_CSV_HEADER.map(csvCell).join(','), finalCsvRow(p, agg)];
+  await audit(req, 'proposal.export_final', id, { count: 1 });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="hs2-proposal-${id}-final-sheet.csv"`);
   res.setHeader('Cache-Control', 'no-store');
   res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
@@ -1972,8 +2233,9 @@ app.get('/api/proposals/:id', requireAuth, async (req, res) => {
   if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
   const p = await db.getProposal(id);
   if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const payload = await proposalDetailPayload(p, req.user);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, proposal: proposalView(p, req.user), categories: PROPOSAL_CATEGORIES, grades: PROPOSAL_GRADES });
+  res.json({ ...payload, categories: PROPOSAL_CATEGORIES, grades: PROPOSAL_GRADES });
 });
 app.patch('/api/proposals/:id/review', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
@@ -2008,6 +2270,127 @@ app.patch('/api/proposals/:id/review', requireAdmin, async (req, res) => {
   });
   await audit(req, 'proposal.review', id, { status, from: existing.status, grade: grade || '', score: score == null ? '' : score });
   res.json({ ok: true, proposal: proposalView(await db.getProposal(id), req.user) });
+});
+
+/* ------------------------------------------- 1-b) v33 위원회 심사표 · 최종 심사표 */
+async function proposalDetailPayload(p, user) {
+  const reviews = await db.listProposalReviews(p.id);
+  const aggregate = proposalAggregate(reviews);
+  return {
+    ok: true, proposal: proposalView(p, user, aggregate), reviews: reviews.map(rv => reviewView(rv)), aggregate,
+    criteria: PROPOSAL_CRITERIA, gradeBands: PROPOSAL_GRADE_BANDS, scopes: PROPOSAL_SCOPES,
+    reviewRule: PROPOSAL_REVIEW_RULE, gradeNotes: PROPOSAL_GRADE_NOTES, totalMax: PROPOSAL_TOTAL_MAX
+  };
+}
+// 0.1 단위 이하의 소수(예: 7.2)만 득점으로 인정한다.
+function parseScore10(raw, max) {
+  if (raw === '' || raw == null) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > max) return null;
+  const r = Math.round(n * 10) / 10;
+  return Math.abs(n - r) <= 1e-9 ? r : null;
+}
+// 위원회 심사표 1명분 저장(같은 성명이 있으면 수정, reviewId 를 주면 그 행을 수정)
+app.post('/api/proposals/:id/reviews', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const p = await db.getProposal(id);
+  if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const body = req.body || {};
+  const reviewerName = String(body.reviewerName == null ? '' : body.reviewerName).trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!reviewerName) return err(res, 400, '심사위원 성명을 입력해 주세요.', 'EMPTY_REVIEWER');
+  let reviewDate = String(body.reviewDate == null ? '' : body.reviewDate).trim();
+  if (!reviewDate) reviewDate = kstDate(new Date());
+  if (!validKstDateStr(reviewDate)) return err(res, 400, '심사일은 YYYY-MM-DD 형식이어야 합니다.', 'BAD_DATE');
+  const excluded = body.excluded === true || body.excluded === 'true' || body.excluded === 1 || body.excluded === '1';
+  const excludedReason = String(body.excludedReason == null ? '' : body.excludedReason).replace(/\r\n/g, '\n').trim();
+  if (excludedReason.length > 200) return err(res, 400, '제척 사유는 200자 이하여야 합니다.', 'TOO_LONG');
+  const memo = String(body.memo == null ? '' : body.memo).replace(/\r\n/g, '\n').trim();
+  if (memo.length > 500) return err(res, 400, '메모는 500자 이하여야 합니다.', 'TOO_LONG');
+  const rawScores = body.scores && typeof body.scores === 'object' && !Array.isArray(body.scores) ? body.scores : {};
+  const scores = {};
+  let total = 0;
+  if (!excluded) {
+    for (const c of PROPOSAL_CRITERIA) {
+      const v = parseScore10(rawScores[c.key], c.max);
+      if (v == null) {
+        return err(res, 400, `‘${c.label}’ 점수는 0~${c.max} 사이, 0.1 단위로 입력해 주세요.`, 'BAD_SCORE');
+      }
+      scores[c.key] = v; total += v;
+    }
+    total = round1(total);
+  }
+  let existing = null;
+  if (body.reviewId !== undefined && body.reviewId !== null && body.reviewId !== '') {
+    const rid = Number(body.reviewId);
+    if (!Number.isInteger(rid) || rid <= 0) return err(res, 400, '심사표 번호가 올바르지 않습니다.', 'VALIDATION');
+    existing = await db.getProposalReview(rid);
+    if (!existing || Number(existing.proposalId) !== id) return err(res, 404, '위원회 심사표를 찾을 수 없습니다.', 'NOT_FOUND');
+  } else {
+    existing = await db.findProposalReviewByName(id, reviewerName);
+  }
+  const duplicated = !existing || (existing.reviewerName || '').trim().toLowerCase() === reviewerName.toLowerCase()
+    ? null : await db.findProposalReviewByName(id, reviewerName);
+  if (duplicated && duplicated.id !== existing.id) {
+    return err(res, 409, '같은 성명의 심사표가 이미 있습니다. 그 위원의 심사표를 수정해 주세요.', 'DUPLICATE_REVIEWER');
+  }
+  const now = nowIso();
+  const row = {
+    proposal_id: id, reviewer_name: reviewerName, reviewer_id: req.user.id, review_date: reviewDate,
+    excluded, excluded_reason: excluded ? excludedReason : '', scores_json: JSON.stringify(scores), total,
+    memo, created_at: existing ? existing.createdAt : now, updated_at: now
+  };
+  let reviewId;
+  if (existing) { await db.updateProposalReview(existing.id, row); reviewId = existing.id; }
+  else reviewId = await db.insertProposalReview(row);
+  if (p.status === 'submitted') await db.updateProposalStatus(id, 'reviewing', now);
+  await audit(req, 'proposal.review_save', reviewId, { proposal: id, reviewer: reviewerName, excluded, total, updated: !!existing });
+  const updated = await db.getProposal(id);
+  res.status(existing ? 200 : 201).json({ ...(await proposalDetailPayload(updated, req.user)), reviewId });
+});
+app.delete('/api/proposals/:id/reviews/:rid', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id), rid = Number(req.params.rid);
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(rid) || rid <= 0) return err(res, 400, '심사표 번호가 올바르지 않습니다.', 'VALIDATION');
+  const p = await db.getProposal(id);
+  if (!p) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const rv = await db.getProposalReview(rid);
+  if (!rv || Number(rv.proposalId) !== id) return err(res, 404, '위원회 심사표를 찾을 수 없습니다.', 'NOT_FOUND');
+  await db.deleteProposalReview(rid);
+  await audit(req, 'proposal.review_delete', rid, { proposal: id, reviewer: rv.reviewerName, total: rv.total });
+  res.json(await proposalDetailPayload(p, req.user));
+});
+// 최종 심사표 — 관리자·심사위원장 확정 (적용 범위 5지선다 · 검토 의견 · 등급 조정)
+app.patch('/api/proposals/:id/final', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '제안 번호가 올바르지 않습니다.', 'VALIDATION');
+  const existing = await db.getProposal(id);
+  if (!existing) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
+  const body = req.body || {};
+  let chairName = body.chairName !== undefined ? String(body.chairName == null ? '' : body.chairName).trim() : (existing.chairName || '');
+  if (!chairName) chairName = req.user.name || req.user.login_id || '';
+  if (chairName.length > 40) return err(res, 400, '심사위원장 성명은 40자 이하여야 합니다.', 'TOO_LONG');
+  let finalDate = body.finalDate !== undefined ? String(body.finalDate == null ? '' : body.finalDate).trim() : (existing.finalDate || '');
+  if (!finalDate) finalDate = kstDate(new Date());
+  if (!validKstDateStr(finalDate)) return err(res, 400, '심사일은 YYYY-MM-DD 형식이어야 합니다.', 'BAD_DATE');
+  let appliedScope = body.appliedScope !== undefined ? String(body.appliedScope == null ? '' : body.appliedScope).trim() : (existing.appliedScope || '');
+  if (appliedScope && !PROPOSAL_SCOPES.includes(appliedScope)) {
+    return err(res, 400, '적용 범위는 전 그룹·일부 그룹·사업팀 내·해당 그룹·해당 없음 중 하나여야 합니다.', 'BAD_SCOPE');
+  }
+  let adjustedGrade = body.adjustedGrade !== undefined ? String(body.adjustedGrade == null ? '' : body.adjustedGrade).trim() : (existing.adjustedGrade || '');
+  if (adjustedGrade && !PROPOSAL_GRADE_BY_KEY[adjustedGrade]) return err(res, 400, '조정 등급은 가·나·다·라 중 하나여야 합니다.', 'BAD_GRADE');
+  const reviewOpinion = body.reviewOpinion !== undefined ? String(body.reviewOpinion == null ? '' : body.reviewOpinion).replace(/\r\n/g, '\n').trim() : (existing.reviewOpinion || '');
+  if (reviewOpinion.length > 1000) return err(res, 400, '검토 의견은 1000자 이하여야 합니다.', 'TOO_LONG');
+  const now = nowIso();
+  await db.updateProposalFinal(id, {
+    chair_name: chairName, final_date: finalDate, applied_scope: appliedScope, review_opinion: reviewOpinion,
+    adjusted_grade: adjustedGrade, final_by: req.user.name || req.user.login_id || '', final_by_id: req.user.id,
+    final_at: now, updated_at: now
+  });
+  if (existing.status !== 'hold') await db.updateProposalStatus(id, 'adopted', now);
+  const agg = proposalAggregate(await db.listProposalReviews(id));
+  const finalGrade = adjustedGrade || agg.grade || '';
+  await audit(req, 'proposal.final', id, { scope: appliedScope, adjustedGrade, finalGrade, total: agg.total, valid: agg.validCount, award: PROPOSAL_AWARD_SCOPES.includes(appliedScope) });
+  res.json(await proposalDetailPayload(await db.getProposal(id), req.user));
 });
 
 /* ------------------------------------------- 2) 위험성평가 근로자 의견청취 */
@@ -2046,6 +2429,81 @@ app.get('/api/risk-opinions/export.csv', requireAdmin, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
 });
+/* ---------- v33 공식 양식 CSV — 위험요인 조사(사업장 순회점검) 21문항 ----------
+   공식 양식 열 순서: 구분 · 점검내용 · 양호/불량 · 문제점/개선방향 · 위험정도
+   한 기록이 21문항 × 1행(긴 형식)으로 펼쳐진다. 기존 기록(21문항 미작성)은 한 행으로 남는다. */
+const RISK_CHECKLIST_CSV_HEADER = ['번호', '점검일', '소속', '조사 업무 또는 점검 장소', '근로자 성명',
+  '구분', '점검내용', '양호/불량', '문제점/개선방향', '위험정도', '작성자', '상태'];
+app.get('/api/risk-opinions/export-checklist.csv', requireAdmin, async (req, res) => {
+  const rows = await db.listRiskOpinionsForExport();
+  const lines = [RISK_CHECKLIST_CSV_HEADER.map(csvCell).join(',')];
+  for (const r of rows) {
+    const ck = parseChecklist(r.checklistJson);
+    const meta = [r.id, ck && ck.date ? ck.date : '', r.orgPath || '', ck ? ck.place || '' : '', r.workerName || r.userName];
+    const tail = [r.userName, RISK_STATUS_LABEL[r.status] || r.status];
+    if (!ck || !ck.items.length) {
+      lines.push([...meta, '', '(21문항 미작성)', '', '', '', ...tail].map(csvCell).join(','));
+      continue;
+    }
+    const byNo = new Map(ck.items.map(it => [it.no, it]));
+    for (const q of RISK_CHECKLIST) {
+      const it = byNo.get(q.no);
+      const answerLabel = !it ? '미선택' : (it.answer === 'ok' ? '양호' : '불량');
+      const bad = it && it.answer === 'bad';
+      lines.push([
+        ...meta, q.no, q.official, answerLabel,
+        bad ? it.problem : '', bad ? (RISK_SEVERITY_LABEL[it.severity] || '') : '', ...tail
+      ].map(csvCell).join(','));
+    }
+  }
+  await audit(req, 'risk.export_checklist', null, { count: rows.length });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="hs2-risk-checklist.csv"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
+});
+// v33 21문항 점검표 본문 검증·정리 (양호/불량 21개 모두 선택 · 불량은 문제점·개선방향 + 상/중/하 필수)
+function normalizeRiskChecklist(body) {
+  const orgPath = String(body.orgPath == null ? '' : body.orgPath).trim().slice(0, 120);
+  const workerName = String(body.workerName == null ? '' : body.workerName).trim().replace(/\s+/g, ' ').slice(0, 40);
+  const raw = body.checklist;
+  const hasChecklist = raw !== undefined && raw !== null && raw !== '' && !(Array.isArray(raw) && raw.length === 0);
+  if (!hasChecklist) return { error: null, orgPath, workerName, checklist_json: '', summary: null };
+  if (!Array.isArray(raw)) return { error: { message: '점검표 형식이 올바르지 않습니다.', code: 'BAD_CHECKLIST' } };
+  const byNo = new Map();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return { error: { message: '점검표 항목이 올바르지 않습니다.', code: 'BAD_CHECKLIST' } };
+    const no = Number(item.no);
+    if (!Number.isInteger(no) || !RISK_CHECKLIST_BY_NO[no]) return { error: { message: '점검표 문항 번호는 1~21 이어야 합니다.', code: 'BAD_CHECKLIST' } };
+    if (byNo.has(no)) return { error: { message: `문항 ${no}번이 두 번 들어 있습니다.`, code: 'BAD_CHECKLIST' } };
+    const answer = item.answer === 'ok' || item.answer === 'bad' ? item.answer : '';
+    if (!answer) return { error: { message: `문항 ${no}번의 양호/불량을 선택해 주세요.`, code: 'BAD_CHECKLIST' } };
+    let problem = '';
+    let severity = '';
+    if (answer === 'bad') {
+      problem = String(item.problem == null ? '' : item.problem).replace(/\r\n/g, '\n').trim();
+      severity = String(item.severity == null ? '' : item.severity).trim();
+      if (!problem) return { error: { message: `문항 ${no}번(불량)의 문제점·개선방향을 입력해 주세요.`, code: 'EMPTY_CHECKLIST_PROBLEM' } };
+      if (problem.length > 300) return { error: { message: '문제점·개선방향은 문항당 300자 이하여야 합니다.', code: 'TOO_LONG' } };
+      if (!RISK_SEVERITIES.includes(severity)) return { error: { message: `문항 ${no}번(불량)의 유해·위험 정도(상·중·하)를 선택해 주세요.`, code: 'BAD_SEVERITY' } };
+    }
+    byNo.set(no, { no, answer, problem, severity });
+  }
+  if (byNo.size !== RISK_CHECKLIST.length) {
+    return { error: { message: `아직 선택하지 않은 문항이 ${RISK_CHECKLIST.length - byNo.size}개 있습니다. 21문항을 모두 선택해 주세요.`, code: 'INCOMPLETE_CHECKLIST' } };
+  }
+  let checkDate = String(body.checkDate == null ? '' : body.checkDate).trim();
+  if (!checkDate) checkDate = kstDate(new Date());
+  if (!validKstDateStr(checkDate)) return { error: { message: '점검일은 YYYY-MM-DD 형식이어야 합니다.', code: 'BAD_DATE' } };
+  const place = String(body.place == null ? '' : body.place).replace(/\r\n/g, '\n').trim().slice(0, 120);
+  const items = [...byNo.values()].sort((a, b) => a.no - b.no);
+  const ok = items.filter(i => i.answer === 'ok').length;
+  const bad = items.filter(i => i.answer === 'bad').length;
+  return {
+    error: null, orgPath, workerName, checklist_json: JSON.stringify({ date: checkDate, weekday: weekdayKr(checkDate), place, items }),
+    summary: { ok, bad, total: RISK_CHECKLIST.length }
+  };
+}
 app.post('/api/risk-opinions', requireAuth, async (req, res) => {
   const body = req.body || {};
   const zone = String(body.zone == null ? '' : body.zone).trim().slice(0, 60);
@@ -2071,14 +2529,19 @@ app.post('/api/risk-opinions', requireAuth, async (req, res) => {
   }
   const sig = tbmSignError(body.signatureData);
   if (sig) return err(res, 400, sig.error, sig.code);
+  const chk = normalizeRiskChecklist(body);
+  if (chk.error) return err(res, 400, chk.error.message, chk.error.code);
   const now = nowIso();
   const id = await db.insertRiskOpinion({
     zone, hazard, level, opinion, photo_attachment_id: photo.id, patrol_id: patrolId,
     signature_data: String(body.signatureData).trim(), user_id: req.user.id,
     user_name: req.user.name || req.user.login_id, dept_path: deptPathOf(req.user),
+    org_path: chk.orgPath || deptPathOf(req.user), worker_name: chk.workerName || req.user.name || req.user.login_id,
+    checklist_json: chk.checklist_json,
     status: patrolId ? 'linked' : 'open', created_at: now, updated_at: now
   });
-  await audit(req, 'risk.create', id, { zone, level, patrol: patrolId || '', photo: photo.id });
+  await audit(req, 'risk.create', id, { zone, level, patrol: patrolId || '', photo: photo.id,
+    ...(chk.summary ? { checklist: `양호 ${chk.summary.ok} · 불량 ${chk.summary.bad}` } : {}) });
   res.status(201).json({ ok: true, opinion: riskView(await db.getRiskOpinion(id), req.user) });
 });
 app.get('/api/risk-opinions/:id', requireAuth, async (req, res) => {

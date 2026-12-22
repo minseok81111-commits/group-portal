@@ -328,11 +328,38 @@ CREATE TABLE IF NOT EXISTS safety_proposals (
   reviewer_id         INTEGER,                       -- 심사자 users.id
   reviewer_name       TEXT NOT NULL DEFAULT '',
   reviewed_at         TEXT,                          -- 심사일시(ISO)
+  -- v33: 산안위 등급 심사표(최종 심사) — 위원회 심사표 채점(proposal_reviews) 집계 후 관리자·심사위원장 확정
+  chair_name          TEXT NOT NULL DEFAULT '',      -- 심사위원장 성명
+  final_date          TEXT NOT NULL DEFAULT '',      -- 최종 심사일 (YYYY-MM-DD)
+  applied_scope       TEXT NOT NULL DEFAULT '',      -- 적용(확대) 범위: 전 그룹·일부 그룹·사업팀 내·해당 그룹·해당 없음
+  review_opinion      TEXT NOT NULL DEFAULT '',      -- 검토 의견
+  adjusted_grade      TEXT NOT NULL DEFAULT '',      -- 등급 조정(가·나·다·라, '' = 자동 등급 그대로)
+  final_by            TEXT NOT NULL DEFAULT '',      -- 확정자 이름
+  final_by_id         INTEGER,                       -- 확정자 users.id
+  final_at            TEXT,                          -- 확정일시(ISO)
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_status ON safety_proposals(status, id DESC);
 CREATE INDEX IF NOT EXISTS idx_proposals_created ON safety_proposals(created_at DESC);
+
+-- v33: 산안위 개선제안 등급 심사표(위원회 심사) — 제안 1건에 여러 심사위원이 6개 항목(총 120점)을 채점한다.
+--   제척(excluded=1)은 최고점/최하점 제외 절사평균 계산에서 빠진다.
+CREATE TABLE IF NOT EXISTS proposal_reviews (
+  id                  ${ID},
+  proposal_id         INTEGER NOT NULL,              -- safety_proposals.id
+  reviewer_name       TEXT NOT NULL DEFAULT '',      -- 심사위원 성명
+  reviewer_id         INTEGER,                       -- 입력한 관리자 users.id
+  review_date         TEXT NOT NULL DEFAULT '',      -- 심사일 (YYYY-MM-DD)
+  excluded            INTEGER NOT NULL DEFAULT 0,    -- 1=심사 제외(해당 파트·팀 소속 부서장/동료)
+  excluded_reason     TEXT NOT NULL DEFAULT '',      -- 제척 사유
+  scores_json         TEXT NOT NULL DEFAULT '{}',    -- 항목별 득점 JSON { validity, creativity, efficiency, contribution, continuity, effort }
+  total               REAL NOT NULL DEFAULT 0,       -- 6개 항목 합계 (0~120)
+  memo                TEXT NOT NULL DEFAULT '',      -- 위원 메모
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_proposal_reviews_pid ON proposal_reviews(proposal_id, id);
 
 -- 위험성평가 근로자 의견청취 (#/risk-voice) — 근로자 의견 + 자필 서명, 순회점검과 연계, 관리자 조치결과.
 CREATE TABLE IF NOT EXISTS risk_opinions (
@@ -352,6 +379,10 @@ CREATE TABLE IF NOT EXISTS risk_opinions (
   action_by           TEXT NOT NULL DEFAULT '',      -- 조치자 이름
   action_by_id        INTEGER,
   action_at           TEXT,                          -- 조치일시(ISO)
+  -- v33: 공식 양식 「위험요인 조사(사업장 순회점검)」 21문항 점검표
+  org_path            TEXT NOT NULL DEFAULT '',      -- 소속 (그룹 / 팀 / 파트)
+  worker_name         TEXT NOT NULL DEFAULT '',      -- 근로자 성명
+  checklist_json      TEXT NOT NULL DEFAULT '',      -- 21문항 점검표 JSON { date, weekday, place, items:[{no,answer,problem,severity}] }
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL
 );
@@ -421,6 +452,7 @@ async function init(opts = {}) {
     await pool.query(schemaFor('pg'));
     await migrateUserColumns(state);
     await migrateTbmColumns(state);
+    await migrateFpV33Columns(state);
     return state;
   }
   const Database = (() => {
@@ -439,7 +471,49 @@ async function init(opts = {}) {
   state = { kind: 'sqlite', sqlite, file };
   await migrateUserColumns(state);
   await migrateTbmColumns(state);
+  await migrateFpV33Columns(state);
   return state;
+}
+
+/* ------------------------------------------------- v33 공식 양식 2종 무중단 마이그레이션
+   이미 운영 중인 DB(로컬 SQLite · 클라우드 PostgreSQL)에 컬럼을 안전하게 보탠다.
+   · risk_opinions    : org_path · worker_name · checklist_json (21문항 점검표)
+   · safety_proposals : chair_name · final_date · applied_scope · review_opinion ·
+                        adjusted_grade · final_by · final_by_id · final_at (최종 심사표)
+   proposal_reviews 테이블은 schemaFor 의 CREATE TABLE IF NOT EXISTS 로 함께 만들어진다.
+   이미 있는 컬럼은 건드리지 않으며 기존 레코드는 기본값('')으로 유지된다. */
+async function migrateFpV33Columns(s) {
+  const plan = {
+    risk_opinions: [
+      ['org_path', "TEXT NOT NULL DEFAULT ''"],
+      ['worker_name', "TEXT NOT NULL DEFAULT ''"],
+      ['checklist_json', "TEXT NOT NULL DEFAULT ''"]
+    ],
+    safety_proposals: [
+      ['chair_name', "TEXT NOT NULL DEFAULT ''"],
+      ['final_date', "TEXT NOT NULL DEFAULT ''"],
+      ['applied_scope', "TEXT NOT NULL DEFAULT ''"],
+      ['review_opinion', "TEXT NOT NULL DEFAULT ''"],
+      ['adjusted_grade', "TEXT NOT NULL DEFAULT ''"],
+      ['final_by', "TEXT NOT NULL DEFAULT ''"],
+      ['final_by_id', 'INTEGER'],
+      ['final_at', 'TEXT']
+    ]
+  };
+  if (s.kind === 'sqlite') {
+    for (const [table, cols] of Object.entries(plan)) {
+      const have = new Set(s.sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+      for (const [name, def] of cols) {
+        if (!have.has(name)) s.sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
+      }
+    }
+    return;
+  }
+  for (const [table, cols] of Object.entries(plan)) {
+    for (const [name, def] of cols) {
+      await s.pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${name} ${def}`);
+    }
+  }
 }
 
 /* ------------------------------------------------- users 테이블 무중단 마이그레이션
@@ -610,7 +684,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'keeper_logs', 'risk_opinions', 'safety_proposals', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'keeper_logs', 'proposal_reviews', 'risk_opinions', 'safety_proposals', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -1681,6 +1755,9 @@ function proposalRow(r) {
     review: r.review || '', rewardPlan: r.reward_plan || '',
     reviewerId: r.reviewer_id == null ? null : Number(r.reviewer_id),
     reviewerName: r.reviewer_name || '', reviewedAt: r.reviewed_at || null,
+    chairName: r.chair_name || '', finalDate: r.final_date || '', appliedScope: r.applied_scope || '',
+    reviewOpinion: r.review_opinion || '', adjustedGrade: r.adjusted_grade || '',
+    finalBy: r.final_by || '', finalById: r.final_by_id == null ? null : Number(r.final_by_id), finalAt: r.final_at || null,
     createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
   };
 }
@@ -1720,6 +1797,68 @@ async function reviewProposal(id, f) {
     [f.status, f.grade ?? null, f.score ?? null, f.review ?? '', f.reward_plan ?? '',
       f.reviewer_id ?? null, f.reviewer_name ?? '', f.reviewed_at ?? null, f.updated_at, id])).changes;
 }
+// v33: 최종 심사표(위원회 심사 집계 후 관리자·심사위원장 확정) 저장
+async function updateProposalFinal(id, f) {
+  return (await run(`UPDATE safety_proposals SET chair_name = ?, final_date = ?, applied_scope = ?, review_opinion = ?,
+    adjusted_grade = ?, final_by = ?, final_by_id = ?, final_at = ?, updated_at = ? WHERE id = ?`,
+    [f.chair_name ?? '', f.final_date ?? '', f.applied_scope ?? '', f.review_opinion ?? '', f.adjusted_grade ?? '',
+      f.final_by ?? '', f.final_by_id ?? null, f.final_at ?? null, f.updated_at, id])).changes;
+}
+async function updateProposalStatus(id, status, updatedAt) {
+  return (await run('UPDATE safety_proposals SET status = ?, updated_at = ? WHERE id = ?', [status, updatedAt, id])).changes;
+}
+
+/* ------------------------------------------------ proposal_reviews (v33 위원회 심사표) */
+function reviewRow(r) {
+  let scores = {};
+  try { const p = JSON.parse(r.scores_json || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) scores = p; } catch (e) { scores = {}; }
+  const out = {};
+  for (const k of Object.keys(scores)) { const n = Number(scores[k]); if (Number.isFinite(n)) out[k] = n; }
+  return {
+    id: Number(r.id), proposalId: Number(r.proposal_id), reviewerName: r.reviewer_name || '',
+    reviewerId: r.reviewer_id == null ? null : Number(r.reviewer_id), reviewDate: r.review_date || '',
+    excluded: Number(r.excluded) === 1, excludedReason: r.excluded_reason || '',
+    scores: out, total: Number(r.total) || 0, memo: r.memo || '',
+    createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
+  };
+}
+async function listProposalReviews(proposalId) {
+  const rows = await all('SELECT * FROM proposal_reviews WHERE proposal_id = ? ORDER BY id', [Number(proposalId)]);
+  return rows.map(reviewRow);
+}
+async function listAllProposalReviews(max = 5000) {
+  const n = Math.min(Math.max(1, Number(max) || 5000), 20000);
+  const rows = await all('SELECT * FROM proposal_reviews ORDER BY proposal_id DESC, id LIMIT ?', [n]);
+  return rows.map(reviewRow);
+}
+async function getProposalReview(id) {
+  const r = await get('SELECT * FROM proposal_reviews WHERE id = ?', [id]);
+  return r ? reviewRow(r) : null;
+}
+async function findProposalReviewByName(proposalId, reviewerName) {
+  const r = await get('SELECT * FROM proposal_reviews WHERE proposal_id = ? AND LOWER(TRIM(reviewer_name)) = LOWER(TRIM(?)) ORDER BY id LIMIT 1',
+    [Number(proposalId), String(reviewerName || '')]);
+  return r ? reviewRow(r) : null;
+}
+async function insertProposalReview(r) {
+  return insert(`INSERT INTO proposal_reviews
+    (proposal_id, reviewer_name, reviewer_id, review_date, excluded, excluded_reason, scores_json, total, memo, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [Number(r.proposal_id), r.reviewer_name || '', r.reviewer_id ?? null, r.review_date || '', r.excluded ? 1 : 0,
+      r.excluded_reason || '', r.scores_json || '{}', Number(r.total) || 0, r.memo || '', r.created_at, r.updated_at || r.created_at]);
+}
+async function updateProposalReview(id, r) {
+  return (await run(`UPDATE proposal_reviews SET reviewer_name = ?, review_date = ?, excluded = ?, excluded_reason = ?,
+    scores_json = ?, total = ?, memo = ?, updated_at = ? WHERE id = ?`,
+    [r.reviewer_name || '', r.review_date || '', r.excluded ? 1 : 0, r.excluded_reason || '', r.scores_json || '{}',
+      Number(r.total) || 0, r.memo || '', r.updated_at, id])).changes;
+}
+async function deleteProposalReview(id) {
+  return (await run('DELETE FROM proposal_reviews WHERE id = ?', [id])).changes;
+}
+async function deleteProposalReviewsOfProposal(proposalId) {
+  return (await run('DELETE FROM proposal_reviews WHERE proposal_id = ?', [proposalId])).changes;
+}
 async function deleteProposal(id) {
   return (await run('DELETE FROM safety_proposals WHERE id = ?', [id])).changes;
 }
@@ -1757,6 +1896,7 @@ function riskRow(r) {
     patrolId: r.patrol_id == null ? null : Number(r.patrol_id),
     signatureData: r.signature_data || null,
     userId: Number(r.user_id), userName: r.user_name || '', deptPath: r.dept_path || '',
+    orgPath: r.org_path || '', workerName: r.worker_name || '', checklistJson: r.checklist_json || '',
     status: r.status, actionResult: r.action_result || '', actionBy: r.action_by || '',
     actionById: r.action_by_id == null ? null : Number(r.action_by_id), actionAt: r.action_at || null,
     createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
@@ -1770,8 +1910,8 @@ function riskWhere(opts = {}) {
   if (opts.patrolId) { where.push('patrol_id = ?'); params.push(Number(opts.patrolId)); }
   if (opts.q) {
     const like = '%' + String(opts.q).toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%';
-    where.push("(LOWER(hazard) LIKE ? ESCAPE '\\' OR LOWER(opinion) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(zone,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(user_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(action_result,'')) LIKE ? ESCAPE '\\')");
-    params.push(like, like, like, like, like);
+    where.push("(LOWER(hazard) LIKE ? ESCAPE '\\' OR LOWER(opinion) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(zone,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(user_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(action_result,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(org_path,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(worker_name,'')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(checklist_json,'')) LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like, like, like, like);
   }
   return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
 }
@@ -1789,10 +1929,11 @@ async function getRiskOpinion(id) {
 }
 async function insertRiskOpinion(o) {
   return insert(`INSERT INTO risk_opinions
-    (zone, hazard, level, opinion, photo_attachment_id, patrol_id, signature_data, user_id, user_name, dept_path, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    (zone, hazard, level, opinion, photo_attachment_id, patrol_id, signature_data, user_id, user_name, dept_path, org_path, worker_name, checklist_json, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [o.zone || '', o.hazard, o.level, o.opinion || '', o.photo_attachment_id ?? null, o.patrol_id ?? null,
-      o.signature_data, o.user_id, o.user_name || '', o.dept_path || '', o.status || 'open', o.created_at, o.updated_at || o.created_at]);
+      o.signature_data, o.user_id, o.user_name || '', o.dept_path || '', o.org_path || '', o.worker_name || '', o.checklist_json || '',
+      o.status || 'open', o.created_at, o.updated_at || o.created_at]);
 }
 async function updateRiskOpinion(id, f) {
   return (await run(`UPDATE risk_opinions SET status = ?, action_result = ?, action_by = ?, action_by_id = ?, action_at = ?,
@@ -2210,6 +2351,8 @@ module.exports = {
   adminOverview, adminActivity, adminActivityExport, reportSummary, R2_QUOTA_BYTES, DB_QUOTA_BYTES,
   KEEPER_ITEMS, KEEPER_ITEM_LABEL,
   listProposals, getProposal, insertProposal, reviewProposal, deleteProposal, listProposalsForExport, proposalSummary,
+  updateProposalFinal, updateProposalStatus,
+  listProposalReviews, listAllProposalReviews, getProposalReview, findProposalReviewByName, insertProposalReview, updateProposalReview, deleteProposalReview, deleteProposalReviewsOfProposal,
   listRiskOpinions, getRiskOpinion, insertRiskOpinion, updateRiskOpinion, deleteRiskOpinion, listRiskOpinionsForExport, riskSummary,
   listKeeperLogs, getKeeperLog, insertKeeperLog, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
   workSummary
