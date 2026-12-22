@@ -229,7 +229,7 @@ function installGuideBodyHtml() {
     title = "아이폰 · 사파리";
     steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
       + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다.");
+      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다.");
     tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
   } else if (p === "ios-other") {
     title = "아이폰 · 사파리로 열어 주세요";
@@ -241,7 +241,7 @@ function installGuideBodyHtml() {
     title = "삼성 인터넷";
     steps = step(1, "오른쪽 아래 <b>메뉴(≡)</b>를 누릅니다.")
       + step(2, "<b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "이름을 <b>HS2 포털</b>로 두고 <b>추가</b>를 누릅니다.");
+      + step(3, "이름을 <b>HS2사업팀</b>로 두고 <b>추가</b>를 누릅니다.");
     tip = "삼성 인터넷은 자동 설치 대신 이 메뉴로 추가합니다.";
   } else if (p === "android-chrome") {
     title = "갤럭시 · 크롬";
@@ -258,7 +258,7 @@ function installGuideBodyHtml() {
   } else {
     steps = step(1, "브라우저 메뉴를 엽니다.")
       + step(2, "<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 찾아 누릅니다.")
-      + step(3, "홈 화면에 생긴 <b>HS2 포털</b> 아이콘으로 실행합니다.");
+      + step(3, "홈 화면에 생긴 <b>HS2사업팀</b> 아이콘으로 실행합니다.");
     tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
   }
   return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
@@ -302,17 +302,17 @@ const INSTALL_GUIDES = [
   { key: "android-chrome", title: "안드로이드 · 크롬", steps: [
     "화면 <b>오른쪽 위</b> 주소창 옆 <b>⋮(점 세 개)</b>를 누릅니다.",
     "목록에서 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누릅니다. — 보통 위에서 4~5번째에 있습니다.",
-    "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2 포털</b> 아이콘이 생깁니다."
+    "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다." },
   { key: "samsung", title: "삼성 인터넷", steps: [
     "화면 <b>오른쪽 아래</b> <b>≡(메뉴)</b> 버튼을 누릅니다.",
     "메뉴를 <b>위로 조금 올려</b> <b>홈 화면에 추가</b>를 누릅니다.",
-    "이름이 <b>HS2 포털</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
+    "이름이 <b>HS2사업팀</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
   ], tip: "삼성 인터넷은 자동 설치 창 대신 이 메뉴로 추가합니다." },
   { key: "ios-safari", title: "아이폰 · 사파리", steps: [
     "사파리에서 포털을 연 상태에서 화면 <b>아래 가운데</b>의 <b>공유 버튼</b>(□↑)을 누릅니다. — 홈 버튼이 있는 아이폰은 <b>오른쪽 위</b>에 있습니다.",
     "공유 목록을 <b>위로 올려 내린 뒤</b> <b>홈 화면에 추가</b>를 누릅니다. — 목록 아래쪽에 있습니다.",
-    "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다."
+    "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "아이폰은 사파리에서만 됩니다. 카카오톡·네이버 앱에서 열었다면 먼저 사파리로 열어 주세요." }
 ];
 function installGuideCardHtml() {
@@ -549,7 +549,7 @@ function applyTheme() {
   const t2 = $("#themeTxt2"); if (t2) t2.textContent = other;
   const b = $("#themeBtn"); if (b) b.setAttribute("aria-label", `${other} 모드로 전환`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "dark" ? "#070B13" : "#F2F5FA");
+  if (meta) meta.setAttribute("content", eff === "dark" ? "#060B14" : "#F3F8FE");
   const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (sb) sb.setAttribute("content", eff === "dark" ? "black-translucent" : "default");
   const liq = window.__liquid; if (liq) liq.recolor();
@@ -626,7 +626,8 @@ function render() {
   try { document.title = titleFor(segs); } catch (e) {}
   // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
   if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
-  if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
+  // 업데이트 이력(#/changelog)은 로그인 화면의 ver.1 배지에서도 열 수 있다(공개 안내 화면).
+  if ((first === "login" || !state.authed) && first !== "changelog") { updatePwBanner(); showLogin(); return; }
   stopLoginChrome();
   // 첫 로그인(개인정보 미동의) 계정은 다른 화면으로 가기 전에 동의 카드만 보여 준다.
   if (needsPrivacyGate()) { showPrivacyGate(); return; }
@@ -645,6 +646,7 @@ function render() {
   else if (first === "issues") view.innerHTML = pageIssues();
   else if (first === "handover") view.innerHTML = pageHandover();
   else if (first === "menu") view.innerHTML = pageMenu();
+  else if (first === "changelog") view.innerHTML = pageChangelog();
   else if (first === "board") view.innerHTML = pageBoard();
   else if (first === "me") view.innerHTML = pageMe();
   else if (first === "tbm") {
@@ -725,7 +727,7 @@ const NAV_TABS = [
 function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper", "changelog"].includes(cur);
   const items = NAV_TABS.map(t => {
     const active = t.key === "home" ? !cur : t.key === "live" ? cur === "live" : menuActive;
     if (t.badge === "live") return { ...t, active, badge: LIVE.items.length, badgeId: "tabLiveBadge" };
@@ -764,6 +766,7 @@ function renderCrumb(segs) {
   else if (first === "issues") parts.push({ t: "이슈·조치" });
   else if (first === "handover") parts.push({ t: "교대 인수인계" });
   else if (first === "menu") parts.push({ t: "전체메뉴" });
+  else if (first === "changelog") parts.push({ t: "업데이트 이력" });
   else if (first === "board") parts.push({ t: "공지·인수인계" });
   else if (first === "me") parts.push({ t: "내 계정·설정" });
   else if (first === "tbm") {

@@ -330,7 +330,8 @@ check("menu accordion 4대 실무 group first (paperless)", menuHtml.indexOf('da
 check("v31 menu accordion has no 준비중 badges (hidden soon group) · real menus no badge", (menuHtml.match(/class="acc-soon"/g) || []).length === 0 && menuHtml.includes('href="#/safety"><span class="acc-link-t">안전자료실</span></a>') && menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
 check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
-check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 14);
+check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 15);
+check("menu accordion has 업데이트 이력 (ver.1) link", menuHtml.includes('href="#/changelog"') && menuHtml.includes('업데이트 이력 (ver.1)'));
 // 아코디언 동작: 한 번에 하나만 열림 · 다시 누르면 닫힘 · 화면 이동 시 초기화
 vm.runInContext('state.openAcc = null', sandbox);
 check("accordion toggle open", vm.runInContext('accToggleKey("field")', sandbox) === "field");
@@ -342,7 +343,10 @@ check("menu accordion open state renders exactly one panel", (openHtml.match(/cl
 vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; location.hash = "#/menu"; render();', sandbox);
 check("accordion resets to closed after route change", !view.innerHTML.includes("acc-item open") && (view.innerHTML.match(/aria-expanded="false"/g) || []).length === 4);
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
-check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 12);
+check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 13);
+const clHtml = vm.runInContext('pageChangelog()', sandbox);
+check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 7 && (clHtml.match(/cl-old-item/g) || []).length === 4);
+check("v35 ver.1 foot on menu/me/about", ['pageMenu()', 'pageMe()', 'pageCompanyAbout()'].every(f => vm.runInContext(f, sandbox).includes('ver-foot') && vm.runInContext(f, sandbox).includes('ver.1')));
 vm.runInContext('TBM.pendingCount = 2; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion TBM badge 서명 대기 N건", view.innerHTML.includes('href="#/tbm"><span class="acc-link-t">모바일 TBM</span><span class="acc-badge">서명 대기 2건</span></a>'));
 vm.runInContext('TBM.pendingCount = 0; render();', sandbox);
@@ -1067,7 +1071,7 @@ const usedVars = new Set();
 const hrefs = new Set();
 let dupIds = 0;
 
-const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "handover", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin", "proposals", "risk-voice", "keeper"]);
+const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "handover", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin", "proposals", "risk-voice", "keeper", "changelog"]);
 
 for (const h of routes) {
   location.hash = h;

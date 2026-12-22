@@ -9,11 +9,11 @@
      4) 아이콘·manifest 같은 정적 파일만 캐시 우선(백그라운드 갱신).
    캐시 이름을 바꾸면 예전 캐시는 activate 에서 자동 삭제된다.
    ========================================================================== */
-const VERSION = 'htss-portal-v34';
+const VERSION = 'htss-portal-v35';
 const SHELL_CACHE = VERSION + '-shell';
 const STATIC_CACHE = VERSION + '-static';
 const SHELL_URL = '/';
-const PRECACHE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/fonts/PretendardVariable.subset.woff2',
+const PRECACHE = ['/manifest.webmanifest', '/images/brand-htss-mark.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/favicon.png', '/fonts/PretendardVariable.subset.woff2',
   '/images/hero-3d-team.webp', '/images/hero-3d-couple.webp', '/images/hero-3d-scanner.webp',
   '/images/hero-3d-team-portrait.webp', '/images/hero-3d-couple-portrait.webp', '/images/hero-3d-scanner-portrait.webp',
   '/images/hero-3d-lobby-portrait.webp', '/images/hero-3d-lobby2.webp', '/images/hero-3d-lobby2-portrait.webp',
@@ -22,23 +22,23 @@ const PRECACHE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-5
 
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#F2F5FA"><title>오프라인 · 휴먼TSS 시설·안전 포털</title>
+<meta name="theme-color" content="#F3F8FE"><title>오프라인 · 휴먼TSS 시설·안전 포털</title>
 <style>
-  :root{--bg:#F2F5FA;--card:#FFFFFF;--ink:#0C1626;--ink2:#33425A;--line:#E2E8F0;--brand:#1667B4}
+  :root{--bg:#F3F8FE;--card:#FFFFFF;--ink:#0C1626;--ink2:#33425A;--line:#DCE8F5;--brand:#0D66B8}
   @media (prefers-color-scheme: dark){:root{--bg:#070B13;--card:#0D1421;--ink:#EDF2FA;--ink2:#B4C0D6;--line:rgba(148,170,205,.2);--brand:#2A7FCF}}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
     font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;-webkit-text-size-adjust:100%}
   .w{min-height:100dvh;display:grid;place-items:center;padding:28px 20px}
   .c{max-width:360px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 22px}
   .b{width:56px;height:56px;border-radius:16px;margin:0 auto 16px;
-    background:linear-gradient(150deg,#4F9FE0,#1667B4);display:grid;place-items:center;
-    font-weight:800;color:#fff;font-size:16px;letter-spacing:.02em}
+    background:linear-gradient(150deg,#1782D2,#0A4C8E);display:grid;place-items:center;
+    font-weight:800;color:#fff;font-size:11px;letter-spacing:-.01em}
   h1{font-size:18px;margin:0 0 8px;letter-spacing:-.02em}
   p{font-size:13.5px;line-height:1.65;color:var(--ink2);margin:0 0 18px}
   button{min-height:46px;padding:0 20px;border:0;border-radius:12px;font:inherit;font-weight:700;
     background:var(--brand);color:#fff}
 </style></head><body><div class="w"><div class="c">
-<div class="b">HS2</div><h1>지금은 연결이 끊겨 있습니다</h1>
+<div class="b">HS2사업팀</div><h1>지금은 연결이 끊겨 있습니다</h1>
 <p>현장 와이파이나 데이터 연결을 확인한 뒤 다시 시도해 주세요.<br>
 메뉴 화면은 저장되어 있지만 점검·이슈 기록은 연결되어야 저장됩니다.</p>
 <button onclick="location.reload()">다시 시도</button>

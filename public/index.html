@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F2F5FA">
+<meta name="theme-color" content="#F3F8FE">
 <title>휴먼TSS 시설·안전 포털</title>
 <meta name="description" content="휴먼TSS 시설보안그룹 통합 포털 — 실시간 톡·순회점검 사진·이슈 조치·근무·안전자료">
 <!-- 홈 화면(바탕화면) 앱 설치: 정식 PWA manifest · 아이콘 · Service Worker (public/sw.js) -->
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="application-name" content="HS2 포털">
+<meta name="application-name" content="HS2사업팀">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="HS2 포털">
+<meta name="apple-mobile-web-app-title" content="HS2사업팀">
 <meta name="format-detection" content="telephone=no">
 <style>
 /* ============================================================
@@ -92,19 +92,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --r-full: 999px;
 
   /* 표면 — 배경 3단 · 카드 */
-  --bg: #F2F5FA;
-  --bg-2: #E8EDF5;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(47,131,196,.10), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(105,201,232,.09), transparent 62%);
+  --bg: #F3F8FE;
+  --bg-2: #E7F0FB;
+  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(15,136,208,.10), transparent 62%),
+             radial-gradient(620px 380px at -12% 108%, rgba(72,200,248,.10), transparent 62%);
   --surface: #FFFFFF;
-  --surface-2: #F6F8FC;
-  --surface-3: #EAF0F7;
-  --surface-4: #DFE7F2;
+  --surface-2: #F5F9FE;
+  --surface-3: #E8F1FB;
+  --surface-4: #D6E4F4;
   --panel: #FFFFFF;
   --acc-panel: #FFFFFF;
-  --line: #E2E8F0;
-  --line-2: #CFD8E5;
-  --line-3: #B3BFD1;
+  --line: #DCE8F5;
+  --line-2: #C4D6EA;
+  --line-3: #A6BCD6;
   --overlay: rgba(10,20,38,.42);
   --toast-bg: #0C1626;
   --toast-ink: #FFFFFF;
@@ -113,18 +113,18 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --ink: #0C1626;
   --ink-2: #33425A;
   --ink-3: #53627A;
-  --ink-4: #5F6E85;
+  --ink-4: #5B6A80;
   --ink-on: #FFFFFF;
   --ink-on-soft: rgba(255,255,255,.86);
 
   /* 브랜드 — 휴먼TSS 블루 */
-  --brand: #1667B4;
-  --brand-hi: #1C76CB;
-  --brand-lo: #0F5596;
-  --brand-2: #4F9FE0;
-  --brand-ink: #1461A8;
-  --brand-soft: #E7F0FA;
-  --brand-line: #B9D3EC;
+  --brand: #0D66B8;
+  --brand-hi: #1782D2;
+  --brand-lo: #0A4C8E;
+  --brand-2: #3FB2EA;
+  --brand-ink: #0A579F;
+  --brand-soft: #E5F1FC;
+  --brand-line: #B2D4F1;
   --on-brand: #FFFFFF;
 
   /* 상태 */
@@ -168,19 +168,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #070B13;
-    --bg-2: #050810;
-    --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(58,140,220,.14), transparent 62%),
-               radial-gradient(620px 380px at -12% 108%, rgba(62,190,220,.07), transparent 62%);
-    --surface: #0D1421;
-    --surface-2: #121B2B;
-    --surface-3: #19253A;
-    --surface-4: #22324C;
-    --panel: #0D1421;
-    --acc-panel: #121B2B;
-    --line: rgba(148,170,205,.14);
-    --line-2: rgba(148,170,205,.24);
-    --line-3: rgba(148,170,205,.36);
+    --bg: #060B14;
+    --bg-2: #04070D;
+    --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
+               radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
+    --surface: #0B1320;
+    --surface-2: #101A2A;
+    --surface-3: #17243A;
+    --surface-4: #20324E;
+    --panel: #0B1320;
+    --acc-panel: #101A2A;
+    --line: rgba(140,175,220,.15);
+    --line-2: rgba(140,175,220,.26);
+    --line-3: rgba(140,175,220,.38);
     --overlay: rgba(2,5,10,.62);
   --toast-bg: #26344D;
   --toast-ink: #EDF2FA;
@@ -188,13 +188,13 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
     --ink-2: #B4C0D6;
     --ink-3: #8C9BB5;
     --ink-4: #8292AC;
-    --brand: #1F6EBC;
-    --brand-hi: #2376C4;
-    --brand-lo: #175BA0;
-    --brand-2: #69B8F3;
-    --brand-ink: #6FB8F5;
-    --brand-soft: rgba(79,159,224,.15);
-    --brand-line: rgba(111,184,245,.38);
+    --brand: #1668B8;
+    --brand-hi: #1E86D8;
+    --brand-lo: #0E4E8E;
+    --brand-2: #58C4F2;
+    --brand-ink: #74BEF8;
+    --brand-soft: rgba(56,164,226,.16);
+    --brand-line: rgba(116,190,248,.40);
     --on-brand: #FFFFFF;
     --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
     --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
@@ -209,19 +209,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 /* ---------- 1c. 토큰 — 다크 (사용자 선택) ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #070B13;
-  --bg-2: #050810;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(58,140,220,.14), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(62,190,220,.07), transparent 62%);
-  --surface: #0D1421;
-  --surface-2: #121B2B;
-  --surface-3: #19253A;
-  --surface-4: #22324C;
-  --panel: #0D1421;
-  --acc-panel: #121B2B;
-  --line: rgba(148,170,205,.14);
-  --line-2: rgba(148,170,205,.24);
-  --line-3: rgba(148,170,205,.36);
+  --bg: #060B14;
+  --bg-2: #04070D;
+  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
+             radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
+  --surface: #0B1320;
+  --surface-2: #101A2A;
+  --surface-3: #17243A;
+  --surface-4: #20324E;
+  --panel: #0B1320;
+  --acc-panel: #101A2A;
+  --line: rgba(140,175,220,.15);
+  --line-2: rgba(140,175,220,.26);
+  --line-3: rgba(140,175,220,.38);
   --overlay: rgba(2,5,10,.62);
   --toast-bg: #26344D;
   --toast-ink: #EDF2FA;
@@ -229,13 +229,13 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --ink-2: #B4C0D6;
   --ink-3: #8C9BB5;
   --ink-4: #8292AC;
-  --brand: #1F6EBC;
-  --brand-hi: #2376C4;
-  --brand-lo: #175BA0;
-  --brand-2: #69B8F3;
-  --brand-ink: #6FB8F5;
-  --brand-soft: rgba(79,159,224,.15);
-  --brand-line: rgba(111,184,245,.38);
+  --brand: #1668B8;
+  --brand-hi: #1E86D8;
+  --brand-lo: #0E4E8E;
+  --brand-2: #58C4F2;
+  --brand-ink: #74BEF8;
+  --brand-soft: rgba(56,164,226,.16);
+  --brand-line: rgba(116,190,248,.40);
   --on-brand: #FFFFFF;
   --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
   --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
@@ -1957,6 +1957,7 @@ html, body { max-width: 100%; }
 @keyframes shimmer { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 @keyframes ping { 0% { transform: scale(1); opacity: .6; } 70%, 100% { transform: scale(2.4); opacity: 0; } }
 .view > .page { animation: pageIn var(--dur-slow) var(--ease) both; }
+.view > .page.no-anim { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .view > .page { animation: none; }
   .sk { animation: none !important; }
@@ -2316,15 +2317,16 @@ html, body { max-width: 100%; }
 .home-hero.bleed .home-hero-bg.is-prev { opacity: 1; visibility: visible; z-index: 0; }
 /* 전면: 원본 전체가 보이도록 contain(잘림 0). 사진 좌우 가장자리는 마스크로 살짝 흐려 블러 배경과 잇는다
    (--fg-l/--fg-r = 사진이 실제로 그려지는 좌우 경계 %, --fg-f = 페이드 폭 % — heroFit 이 계산). */
+/* v35: 양옆 블러 배경 레이어 제거 — 사진 한 장이 히어로를 좌우 끝까지 꽉 채운다(cover).
+   얼굴·상반신이 위쪽에 오는 사진이라 상단 20% 기준 정렬. 그림자·비녜트 없음(v32 원칙 유지). */
 .home-hero.bleed .home-hero-img.hero-slide {
   position: absolute; inset: 0;
   width: 100%; height: 100%; aspect-ratio: auto;
   transform: none;
   box-shadow: none;
-  object-fit: contain; object-position: 50% 50%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent var(--fg-l, 0%), #000 calc(var(--fg-l, 0%) + var(--fg-f, 0%)), #000 calc(var(--fg-r, 100%) - var(--fg-f, 0%)), transparent var(--fg-r, 100%), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, transparent var(--fg-l, 0%), #000 calc(var(--fg-l, 0%) + var(--fg-f, 0%)), #000 calc(var(--fg-r, 100%) - var(--fg-f, 0%)), transparent var(--fg-r, 100%), transparent 100%);
-  opacity: 0; visibility: hidden; transition: opacity .9s var(--ease); z-index: 1;
+  object-fit: cover; object-position: 50% 20%;
+  -webkit-mask-image: none; mask-image: none;
+  opacity: 0; visibility: hidden; transition: opacity .9s var(--ease); z-index: 2;
 }
 .home-hero.bleed .home-hero-img.hero-slide.is-active { opacity: 1; visibility: visible; z-index: 2; }
 .home-hero.bleed .home-hero-img.hero-slide.is-prev { opacity: 1; visibility: visible; z-index: 1; }
@@ -3010,10 +3012,10 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .boot { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: var(--bg); }
 .boot[hidden] { display: none; }
 .boot-in { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.boot-mark { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center;
-  font-weight: 800; font-size: 16px; letter-spacing: .02em; color: var(--on-brand);
-  background: linear-gradient(150deg, var(--brand-2) 0%, var(--brand) 55%, var(--brand-lo) 100%); box-shadow: var(--sh-1); }
-.boot-name { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); color: var(--ink-2); }
+.boot-mark { width: 84px; height: 84px; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: var(--sh-1); }
+.boot-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.boot-name { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); color: var(--ink-2); }
+.boot-sub { font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-snug); color: var(--ink-3); margin-top: -8px; }
 .boot-bar { width: 96px; height: 3px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .boot-bar i { display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--brand); animation: bootbar 1s var(--ease) infinite; }
 @keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
@@ -4245,7 +4247,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .rvq-gchev { flex: none; display: grid; place-items: center; color: var(--ink-3); transition: transform .18s ease; }
 .rvq-group.is-open .rvq-gchev { transform: rotate(180deg); }
 .rvq-items { display: flex; flex-direction: column; gap: 6px; padding: 4px 8px 8px; }
-.rvq-item { padding: 9px 9px 8px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--surface); animation: rvqIn .18s ease; }
+.rvq-item { padding: 9px 9px 8px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--surface); }
 @keyframes rvqIn { from { opacity: .55; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
 .rvq-item.is-ok { border-color: var(--ok-line); background: var(--ok-soft); }
 .rvq-item.is-bad { border-color: var(--bad-line); background: var(--bad-soft); }
@@ -4271,7 +4273,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .rvq-btn.is-bad.on { background: var(--bad); border-color: var(--bad); color: var(--surface); }
 .rvq-btn.is-ok:not(.on):active { background: var(--ok-soft); }
 .rvq-btn.is-bad:not(.on):active { background: var(--bad-soft); }
-.rvq-bad { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--bad-line); animation: rvqIn .18s ease; }
+.rvq-bad { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--bad-line); }
 .rvq-bad-lb { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
 .rvq-bad-lb em, .rvq-sev-lb em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--bad); margin-left: 3px; }
 .rvq-bad-ta { width: 100%; min-height: 64px; background: var(--surface); }
@@ -4630,6 +4632,61 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .pd-print .pd-print-grid th, .pd-print .pd-print-grid td { border: 1px solid #333; padding: 4px 5px; vertical-align: middle; word-break: break-word; font-size: 9pt; }
   .pd-print .pd-print-grid th { background: #eef2f7; font-weight: 700; text-align: center; }
 }
+
+/* ============================================================
+   v35 · ver.1 — 공식 버전 표기 · 업데이트 이력(#/changelog) · 홈 브랜드 로고
+   ============================================================ */
+.ver-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 11px; border-radius: var(--r-full);
+  border: 1px solid var(--brand-line); background: var(--brand-soft); color: var(--brand-ink);
+  font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: .01em; text-decoration: none; line-height: 1; white-space: nowrap; }
+.ver-badge:hover { border-color: var(--brand); }
+.ver-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 18px 0 4px; color: var(--ink-3); font-size: var(--fs-xs); }
+.ver-foot .ver-foot-t { letter-spacing: var(--ls-snug); }
+.login-foot .ver-badge { flex: none; min-height: 26px; }
+.boot-ver { position: fixed; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); text-align: center; pointer-events: none;
+  font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--ink-4); }
+
+/* 홈 히어로 상단 브랜드 로고 (사진 위 글래스 필 + 흰 타일 위 공식 H 마크) */
+.home-hero.bleed .home-brand { position: absolute; z-index: 5; top: 14px; left: calc(var(--page-pad) + 2px); max-width: calc(100% - var(--page-pad) * 2 - 4px);
+  display: inline-flex; align-items: center; gap: 9px; padding: 5px 13px 5px 6px; border-radius: var(--r-full);
+  background: rgba(8, 16, 32, .48); border: 1px solid rgba(255, 255, 255, .28); box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .6);
+  pointer-events: none; }
+.home-brand-tile { flex: none; width: 36px; height: 36px; border-radius: 11px; background: #fff; display: grid; place-items: center; padding: 3px; overflow: hidden; }
+.home-brand-tile img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-brand-tx { display: flex; flex-direction: column; line-height: 1.12; min-width: 0; }
+.home-brand-tx b { font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.home-brand-tx i { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .02em; color: rgba(255, 255, 255, .9); white-space: nowrap; }
+@media (max-width: 359px) { .home-brand-tx i { font-size: 9.5px; } .home-brand-tx b { font-size: 13px; } }
+
+.cl-page { max-width: 760px; }
+.cl-hero { position: relative; overflow: hidden; border-radius: var(--r-l); padding: 22px 20px 20px;
+  background: linear-gradient(140deg, var(--brand-hi) 0%, var(--brand) 48%, var(--brand-lo) 100%); color: #fff; box-shadow: var(--sh-2); }
+.cl-hero::after { content: ""; position: absolute; right: -46px; top: -56px; width: 190px; height: 190px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.26), rgba(255,255,255,0) 68%); pointer-events: none; }
+.cl-hero-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1; }
+.cl-ver { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: var(--r-full);
+  background: #0A4C8E; border: 1px solid rgba(255,255,255,.55); color: #fff; font-family: var(--mono); font-size: 14px; font-weight: 800; letter-spacing: .01em; }
+.cl-date { font-size: var(--fs-sm); font-weight: 600; color: rgba(255,255,255,.94); letter-spacing: .01em; }
+.cl-hero h2 { margin: 14px 0 0; font-size: clamp(21px, 5.6vw, 26px); line-height: 1.25; letter-spacing: var(--ls-tight); color: #fff; position: relative; z-index: 1; }
+.cl-hero p { margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.6; color: rgba(255,255,255,.94); word-break: keep-all; position: relative; z-index: 1; }
+.cl-sec-h { display: flex; align-items: center; gap: 8px; margin: 22px 2px 10px; font-size: var(--fs-md); font-weight: 800; color: var(--ink); letter-spacing: var(--ls-snug); }
+.cl-sec-h .ic { color: var(--brand-ink); }
+.cl-sec-h span { font-size: var(--fs-2xs); font-weight: 600; color: var(--ink-3); margin-left: auto; }
+.cl-timeline { position: relative; display: flex; flex-direction: column; gap: 10px; padding-left: 24px; }
+.cl-timeline::before { content: ""; position: absolute; left: 7px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--brand-line), var(--line)); }
+.cl-item { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 13px 14px; }
+.cl-item::before { content: ""; position: absolute; left: -22px; top: 20px; width: 12px; height: 12px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), 0 0 0 4px var(--brand-line); }
+.cl-item.is-now { border-color: var(--brand-line); }
+.cl-item-top { display: flex; align-items: center; gap: 9px; }
+.cl-item-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); }
+.cl-item-t { font-size: var(--fs-md); font-weight: 800; color: var(--ink); letter-spacing: var(--ls-snug); }
+.cl-item-d { margin: 7px 0 0 39px; font-size: var(--fs-sm); line-height: 1.62; color: var(--ink-2); word-break: keep-all; }
+.cl-old { display: flex; flex-direction: column; gap: 8px; }
+.cl-old-item { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); }
+.cl-old-n { flex: none; min-width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink-2); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.cl-old-b b { display: block; font-size: var(--fs-sm); font-weight: 750; color: var(--ink); }
+.cl-old-b span { display: block; margin-top: 2px; font-size: var(--fs-xs); line-height: 1.62; color: var(--ink-3); word-break: keep-all; }
+@media (max-width: 359px) { .cl-item-d { margin-left: 0; } }
 </style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -4713,10 +4770,12 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
      /api/me 결과에 따라 홈(#/) 또는 로그인 화면으로 넘어간다. (로그인 화면 깜빡임 방지) -->
 <div class="boot" id="bootSplash" aria-hidden="true">
   <div class="boot-in">
-    <span class="boot-mark">HS2</span>
-    <b class="boot-name">휴먼TSS 시설·안전 포털</b>
+    <span class="boot-mark"><img src="/icons/icon-192.png" alt="" width="84" height="84"></span>
+    <b class="boot-name">HS2사업팀</b>
+    <span class="boot-sub">휴먼TSS 시설·안전 포털</span>
     <span class="boot-bar"><i></i></span>
   </div>
+  <span class="boot-ver">ver.1</span>
 </div>
 
 <!-- ================= 로그인 ================= -->
@@ -4748,7 +4807,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
             <div><b>0</b>중대 결함</div>
           </div>
         </div>
-        <div class="login-ver">기흥 A캠퍼스 시설보안 운영 포털 · v4.4</div>
+        <div class="login-ver">기흥 A캠퍼스 시설보안 운영 포털 · ver.1</div>
       </div>
       <div class="login-body">
         <h2>로그인</h2>
@@ -4780,7 +4839,8 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
         </form>
         <div class="login-foot">
           <span>© 2026 휴먼TSS 시설보안그룹</span>
-          <span>사내 계정 전용 · 서버 버전</span>
+          <span>사내 계정 전용</span>
+          <a class="ver-badge" href="#/changelog" data-act="go" data-to="#/changelog" aria-label="업데이트 이력 ver.1">ver.1</a>
         </div>
       </div>
     </div>
@@ -5293,7 +5353,7 @@ function installGuideBodyHtml() {
     title = "아이폰 · 사파리";
     steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
       + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다.");
+      + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다.");
     tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
   } else if (p === "ios-other") {
     title = "아이폰 · 사파리로 열어 주세요";
@@ -5305,7 +5365,7 @@ function installGuideBodyHtml() {
     title = "삼성 인터넷";
     steps = step(1, "오른쪽 아래 <b>메뉴(≡)</b>를 누릅니다.")
       + step(2, "<b>홈 화면에 추가</b>를 누릅니다.")
-      + step(3, "이름을 <b>HS2 포털</b>로 두고 <b>추가</b>를 누릅니다.");
+      + step(3, "이름을 <b>HS2사업팀</b>로 두고 <b>추가</b>를 누릅니다.");
     tip = "삼성 인터넷은 자동 설치 대신 이 메뉴로 추가합니다.";
   } else if (p === "android-chrome") {
     title = "갤럭시 · 크롬";
@@ -5322,7 +5382,7 @@ function installGuideBodyHtml() {
   } else {
     steps = step(1, "브라우저 메뉴를 엽니다.")
       + step(2, "<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 찾아 누릅니다.")
-      + step(3, "홈 화면에 생긴 <b>HS2 포털</b> 아이콘으로 실행합니다.");
+      + step(3, "홈 화면에 생긴 <b>HS2사업팀</b> 아이콘으로 실행합니다.");
     tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
   }
   return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
@@ -5366,17 +5426,17 @@ const INSTALL_GUIDES = [
   { key: "android-chrome", title: "안드로이드 · 크롬", steps: [
     "화면 <b>오른쪽 위</b> 주소창 옆 <b>⋮(점 세 개)</b>를 누릅니다.",
     "목록에서 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누릅니다. — 보통 위에서 4~5번째에 있습니다.",
-    "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2 포털</b> 아이콘이 생깁니다."
+    "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다." },
   { key: "samsung", title: "삼성 인터넷", steps: [
     "화면 <b>오른쪽 아래</b> <b>≡(메뉴)</b> 버튼을 누릅니다.",
     "메뉴를 <b>위로 조금 올려</b> <b>홈 화면에 추가</b>를 누릅니다.",
-    "이름이 <b>HS2 포털</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
+    "이름이 <b>HS2사업팀</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
   ], tip: "삼성 인터넷은 자동 설치 창 대신 이 메뉴로 추가합니다." },
   { key: "ios-safari", title: "아이폰 · 사파리", steps: [
     "사파리에서 포털을 연 상태에서 화면 <b>아래 가운데</b>의 <b>공유 버튼</b>(□↑)을 누릅니다. — 홈 버튼이 있는 아이폰은 <b>오른쪽 위</b>에 있습니다.",
     "공유 목록을 <b>위로 올려 내린 뒤</b> <b>홈 화면에 추가</b>를 누릅니다. — 목록 아래쪽에 있습니다.",
-    "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2 포털</b> 아이콘이 생깁니다."
+    "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "아이폰은 사파리에서만 됩니다. 카카오톡·네이버 앱에서 열었다면 먼저 사파리로 열어 주세요." }
 ];
 function installGuideCardHtml() {
@@ -5613,7 +5673,7 @@ function applyTheme() {
   const t2 = $("#themeTxt2"); if (t2) t2.textContent = other;
   const b = $("#themeBtn"); if (b) b.setAttribute("aria-label", `${other} 모드로 전환`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "dark" ? "#070B13" : "#F2F5FA");
+  if (meta) meta.setAttribute("content", eff === "dark" ? "#060B14" : "#F3F8FE");
   const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (sb) sb.setAttribute("content", eff === "dark" ? "black-translucent" : "default");
   const liq = window.__liquid; if (liq) liq.recolor();
@@ -5690,7 +5750,8 @@ function render() {
   try { document.title = titleFor(segs); } catch (e) {}
   // 홈·전체메뉴 아코디언은 화면을 옮기면 기본(모두 닫힘)으로 돌아간다.
   if (state.accRoute !== first) { state.openAcc = null; state.accRoute = first; }
-  if (first === "login" || !state.authed) { updatePwBanner(); showLogin(); return; }
+  // 업데이트 이력(#/changelog)은 로그인 화면의 ver.1 배지에서도 열 수 있다(공개 안내 화면).
+  if ((first === "login" || !state.authed) && first !== "changelog") { updatePwBanner(); showLogin(); return; }
   stopLoginChrome();
   // 첫 로그인(개인정보 미동의) 계정은 다른 화면으로 가기 전에 동의 카드만 보여 준다.
   if (needsPrivacyGate()) { showPrivacyGate(); return; }
@@ -5709,6 +5770,7 @@ function render() {
   else if (first === "issues") view.innerHTML = pageIssues();
   else if (first === "handover") view.innerHTML = pageHandover();
   else if (first === "menu") view.innerHTML = pageMenu();
+  else if (first === "changelog") view.innerHTML = pageChangelog();
   else if (first === "board") view.innerHTML = pageBoard();
   else if (first === "me") view.innerHTML = pageMe();
   else if (first === "tbm") {
@@ -5789,7 +5851,7 @@ const NAV_TABS = [
 function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper", "changelog"].includes(cur);
   const items = NAV_TABS.map(t => {
     const active = t.key === "home" ? !cur : t.key === "live" ? cur === "live" : menuActive;
     if (t.badge === "live") return { ...t, active, badge: LIVE.items.length, badgeId: "tabLiveBadge" };
@@ -5828,6 +5890,7 @@ function renderCrumb(segs) {
   else if (first === "issues") parts.push({ t: "이슈·조치" });
   else if (first === "handover") parts.push({ t: "교대 인수인계" });
   else if (first === "menu") parts.push({ t: "전체메뉴" });
+  else if (first === "changelog") parts.push({ t: "업데이트 이력" });
   else if (first === "board") parts.push({ t: "공지·인수인계" });
   else if (first === "me") parts.push({ t: "내 계정·설정" });
   else if (first === "tbm") {
@@ -6952,6 +7015,13 @@ function shiftWeekNav() {
         <button class="btn ghost" data-act="week" data-d="0">이번 주</button>
         <button class="btn ghost" data-act="week" data-d="1">다음 주${icon("chev", "sm")}</button>`;
 }
+function shiftRerender() {
+  // v35 — 같은 화면 안에서 주를 바꿀 때는 페이지 진입 페이드(pageIn)를 다시 재생하지 않는다.
+  const v = $("#view"); if (!v) return;
+  v.innerHTML = pageShiftTable();
+  const pg = v.firstElementChild;
+  if (pg && pg.classList) pg.classList.add("no-anim");
+}
 function pageShiftTable() {
   const sw = SHIFT_CACHE[shiftWeek];
   const n = nowParts();
@@ -7546,14 +7616,17 @@ document.addEventListener("click", function (e) {
       const kind = el.dataset.kind, n = Number(el.dataset.n) || 0;
       const key = kind === "lik" ? "likelihood" : kind === "sev" ? "severity" : kind === "afterLik" ? "afterLikelihood" : "afterSeverity";
       v[key] = Number(v[key]) === n ? 0 : n;
-      paintKeeperRisk();
+      keeperSyncNumChips(kind);
+      keeperPaintRiskPanel();
       break;
     }
     case "keepMeasure": {
       const v = keeperV34Ensure(); const k = String(el.dataset.k || "");
       if (!k) break;
       if (v.measures[k]) delete v.measures[k]; else v.measures[k] = true;
-      paintKeeperMeasures();
+      const on = !!v.measures[k];
+      if (el.classList.contains("on") !== on) el.classList.toggle("on", on);
+      el.setAttribute("aria-pressed", on ? "true" : "false");
       break;
     }
     case "keepProposalToggle": {
@@ -7622,7 +7695,11 @@ document.addEventListener("click", function (e) {
       LIST.pin = v === "__pin";
       LIST.cat = LIST.pin ? "" : v;
       LIST.page = 1;
-      $$("#catChips .chip").forEach(c => c.classList.toggle("on", c === el));
+      $$("#catChips .chip").forEach(c => {
+        const on = c === el;
+        if (c.classList.contains("on") !== on) c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
       paintList();
       const kd = KIND[LIST.kind], ps = new URLSearchParams();
       if (LIST.cat) ps.set("cat", LIST.cat);
@@ -7643,11 +7720,11 @@ document.addEventListener("click", function (e) {
     case "week": {
       const d = Number(el.dataset.d);
       shiftWeek = d === 0 ? 0 : shiftWeek + d;
-      $("#view").innerHTML = pageShiftTable();
+      shiftRerender();
       if (!SHIFT_CACHE[shiftWeek]) {
         ensureShift(shiftWeek).then(() => {
           const { segs } = parseHash();
-          if (segs[0] === "shift" && segs[1] === "table") { const v = $("#view"); if (v) v.innerHTML = pageShiftTable(); }
+          if (segs[0] === "shift" && segs[1] === "table") shiftRerender();
         }).catch(err => toast(err.message || "근무표를 불러오지 못했습니다.", "alert"));
       }
       break;
@@ -7715,7 +7792,12 @@ document.addEventListener("click", function (e) {
     case "orgExpandAll": orgExpandAll(); break;
     case "orgCollapseAll": orgCollapseAll(); break;
     case "orgRetry": ORG.loaded = false; ORG.data = null; ORG.init = false; loadOrg(true); break;
-    case "propFilter": PROPOSALS.statusFilter = el.dataset.f || "all"; paintProposals(); loadProposals(); break;
+    case "propFilter": {
+      PROPOSALS.statusFilter = el.dataset.f || "all";
+      syncChipsInPlace("#propChips", c => (c.dataset.f || "all") === PROPOSALS.statusFilter);
+      loadProposals();
+      break;
+    }
     case "propRetry": loadProposals(); break;
     case "propGrade": {
       const g = el.dataset.g || "";
@@ -7727,13 +7809,17 @@ document.addEventListener("click", function (e) {
       });
       break;
     }
-    case "riskFilter": RISK.statusFilter = el.dataset.f || "all"; paintRisk(); loadRiskVoice(); break;
+    case "riskFilter": {
+      RISK.statusFilter = el.dataset.f || "all";
+      syncChipsInPlace("#riskChips", c => (c.dataset.f || "all") === RISK.statusFilter);
+      loadRiskVoice();
+      break;
+    }
     case "riskRetry": loadRiskVoice(); break;
     case "riskLevel": {
       const lv = el.dataset.l || "mid";
       RISK.form.level = lv; RISK.form.levelAuto = false;
-      const hid = $("#riskLevel"); if (hid) hid.value = lv;
-      const box = $("#riskLevelSeg"); if (box) box.innerHTML = riskLevelButtonsHtml();
+      paintRiskLevelButtons();
       break;
     }
     case "riskPadClear": e.preventDefault(); clearRiskPad(); break;
@@ -7746,7 +7832,8 @@ document.addEventListener("click", function (e) {
       if (cur.severity == null) cur.severity = "";
       RISK.checklist[no] = cur;
       riskSyncLevelFromChecklist();
-      paintRiskChecklist();
+      refreshRiskItem(no);
+      refreshRiskChecklistMeta();
       if (v === "bad") { const ta = $("#rvqP" + no); if (ta && ta.focus) ta.focus({ preventScroll: true }); }
       break;
     }
@@ -7757,13 +7844,13 @@ document.addEventListener("click", function (e) {
       cur.answer = "bad"; cur.severity = v;
       RISK.checklist[no] = cur;
       riskSyncLevelFromChecklist();
-      paintRiskChecklist();
+      refreshRiskItem(no);
+      refreshRiskChecklistMeta();
       break;
     }
     case "riskGroup": {
       const g = el.dataset.g; if (!g) break;
-      RISK.openGroups[g] = !RISK.openGroups[g];
-      paintRiskChecklist();
+      setRiskGroupOpen(g, !RISK.openGroups[g]);
       break;
     }
     case "riskAllOk": {
@@ -7771,13 +7858,15 @@ document.addEventListener("click", function (e) {
       for (const q of RISK_CHECKLIST) next[q.no] = { answer: "ok", problem: (RISK.checklist[q.no] && RISK.checklist[q.no].problem) || "", severity: "" };
       RISK.checklist = next; RISK.showErrors = false;
       riskSyncLevelFromChecklist();
-      paintRiskChecklist();
+      refreshRiskVisibleItems();
+      refreshRiskChecklistMeta();
       toast("21문항을 모두 '양호'로 표시했습니다", "check");
       break;
     }
     case "riskClear": {
       RISK.checklist = {}; RISK.showErrors = false;
-      paintRiskChecklist();
+      refreshRiskVisibleItems();
+      refreshRiskChecklistMeta();
       break;
     }
     case "cmLevel": {
@@ -7786,8 +7875,11 @@ document.addEventListener("click", function (e) {
       PROPOSALS.committee.levels[k] = i;
       const preset = cr.presets[i];
       PROPOSALS.committee.scores[k] = preset == null ? "" : String(preset);
-      paintProposalDetail();
-      if (preset == null) { const inp = $("#cmScore-" + k); if (inp && inp.focus) inp.focus(); }
+      cmPaintCritButtons(k);
+      const inp = $("#cmScore-" + k);
+      if (inp && inp.value !== String(PROPOSALS.committee.scores[k] ?? "")) inp.value = PROPOSALS.committee.scores[k] ?? "";
+      cmPaintLive();
+      if (preset == null) { if (inp && inp.focus) inp.focus({ preventScroll: true }); }
       break;
     }
     case "cmCancel": cmResetForm(); paintProposalDetail(); break;
@@ -7796,32 +7888,43 @@ document.addEventListener("click", function (e) {
     case "finScope": {
       const v = el.dataset.v || "";
       PROPOSALS.finalForm.appliedScope = PROPOSALS.finalForm.appliedScope === v ? "" : v;
-      paintProposalDetail();
+      finPaintScopeButtons();
       break;
     }
-    case "finGrade": PROPOSALS.finalForm.adjustedGrade = el.dataset.v || ""; paintProposalDetail(); break;
+    case "finGrade": PROPOSALS.finalForm.adjustedGrade = el.dataset.v || ""; finPaintGradeButtons(); break;
     case "keepItem": {
       const k = el.dataset.k, v = el.dataset.v;
       if (k && v && KEEPER.form.items[k] !== undefined) {
         KEEPER.form.items[k] = v;
-        const box = $("#keepItems"); if (box) box.innerHTML = keeperFormItemsHtml();
+        const row = el.closest ? el.closest(".kp-irow") : null;
+        if (row) row.querySelectorAll(".seg-btn").forEach(b => {
+          const on = b.dataset.v === v;
+          if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        else { const box = $("#keepItems"); if (box) box.innerHTML = keeperFormItemsHtml(); }
       }
       break;
     }
     case "keepPadClear": e.preventDefault(); clearKeepPad(); break;
-    case "keepFilter": KEEPER.statusFilter = el.dataset.f || "all"; paintKeeper(); loadKeeper(); break;
+    case "keepFilter": {
+      KEEPER.statusFilter = el.dataset.f || "all";
+      syncChipsInPlace("#keepChips", c => (c.dataset.f || "all") === KEEPER.statusFilter);
+      loadKeeper();
+      break;
+    }
     case "keepDateClear": {
       KEEPER.dateFilter = "";
       const di = $("#keepDateFilter"); if (di) di.value = "";
-      paintKeeper(); loadKeeper(); break;
+      syncChipsInPlace("#keepChips", c => (c.dataset.f || "all") === KEEPER.statusFilter);
+      loadKeeper(); break;
     }
     case "keepRetry": loadKeeper(); break;
     case "adminEdit": ADMIN_USERS.editId = Number(el.dataset.id) || null; paintAdminUsers(); break;
     case "adminEditCancel": ADMIN_USERS.editId = null; paintAdminUsers(); break;
     case "tbmDeptToggle": {
       const path = el.dataset.path; if (!path) break;
-      if (TBM.deptCollapsed[path]) delete TBM.deptCollapsed[path]; else TBM.deptCollapsed[path] = true;
-      paintTbmDeptTree();
+      tbmDeptToggleInPlace(path);
       break;
     }
     case "adminMore": ADMIN_USERS.limit += 80; paintAdminUsers(); break;
@@ -7878,7 +7981,12 @@ document.addEventListener("click", function (e) {
         .catch(err => { el.disabled = false; toast(err.message || "인계 확인을 기록하지 못했습니다.", "alert"); });
       break;
     }
-    case "hoFilter": HANDOVERS.zone = el.dataset.zone || "all"; paintHandovers(); break;
+    case "hoFilter": {
+      HANDOVERS.zone = el.dataset.zone || "all";
+      syncChipsInPlace("#hoChips", c => (c.dataset.zone || "all") === HANDOVERS.zone);
+      const hl = $("#handoverList"); if (hl) hl.innerHTML = handoverListHtml();
+      break;
+    }
     case "hoRetry": loadHandovers(true); break;
     case "tbmRetry": loadTbmList(); break;
     case "tbmDetailRetry": {
@@ -8045,7 +8153,7 @@ document.addEventListener("change", function (e) {
     if (t.checked) { v.proposalOpen = true; paintKeeperProposal(); }
     return;
   }
-  if (t.id === "keepDateFilter") { KEEPER.dateFilter = t.value || ""; paintKeeper(); loadKeeper(); return; }
+  if (t.id === "keepDateFilter") { KEEPER.dateFilter = t.value || ""; loadKeeper(); return; }
   if (t.id === "riskZone") {
     const place = $("#riskPlace");
     if (place && (!place.value.trim() || place.value.trim() === RISK.form.placeAuto)) { place.value = t.value; RISK.form.place = t.value; RISK.form.placeAuto = t.value; }
@@ -8533,6 +8641,7 @@ function menuGroups() {
     { k: "team", title: "사업팀 · 계정 관리", items: [
       { to: "#/about", t: "HS2 사업팀 소개" },
       { to: "#/about/org", t: "조직도" },
+      { to: "#/changelog", t: "업데이트 이력 (ver.1)" },
       { to: "#/me", t: "내 계정 · 설정" },
       ...(isAdmin() ? [{ to: "#/admin/overview", t: "운영 현황 · 활동 이력" }, { to: "#/admin/users", t: "계정 · 직원 관리" }] : [])
     ] }
@@ -8693,10 +8802,13 @@ function pageHome() {
   //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
-      ${HOME_HERO_SLIDES.map((s, i) => `<img class="home-hero-bg" src="${s.src}" data-mobile="${s.mobile || s.src}" alt="" aria-hidden="true" decoding="async" loading="${i === 0 ? "eager" : "lazy"}">`).join("\n      ")}
       ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
         alt="${s.alt}" decoding="async" loading="${i === 0 ? "eager" : "lazy"}"${i === 0 ? " fetchpriority=\"high\"" : ""}></picture>`).join("\n      ")}
       <div class="home-hero-scrim" aria-hidden="true"></div>
+      <div class="home-brand" aria-label="휴먼TSS HS2 사업팀">
+        <span class="home-brand-tile"><img src="/images/brand-htss-mark.png" alt="휴먼TSS" width="34" height="34" decoding="async"></span>
+        <span class="home-brand-tx"><b>휴먼TSS</b><i>HS2 사업팀 포털</i></span>
+      </div>
       <div class="home-hero-txt">
         <span class="hh-kicker">${icon("shieldc", "sm")}HUMAN TSS · HS2 사업팀</span>
         <h2>${esc(greet)}, ${esc(u.name || "근무자")} 님</h2>
@@ -9296,6 +9408,7 @@ function pageMenu() {
       ${installGuideCardHtml()}
       ${feedbackCardHtml()}
     </div>
+    ${verFootHtml()}
   </div>`;
 }
 function pageBoard() {
@@ -9405,6 +9518,54 @@ const ABOUT_EDU = [
   { ic: "hardhat", t: "산업안전 · 위험성평가", d: "산업안전보건법, 위험성평가, 안전지킴이 교육" },
   { ic: "star", t: "온라인 수강 · 자격증 상점제", d: "온라인 수강 지원 및 업무 관련 자격증 취득 상점 제도" }
 ];
+/* ---------- ver.1 공식 버전 표기 · 업데이트 이력 (#/changelog) ---------- */
+const APP_PUBLIC_VERSION = "ver.1";
+function verFootHtml() {
+  return `<div class="ver-foot"><span class="ver-foot-t">업데이트 이력</span><a class="ver-badge" href="#/changelog" data-act="go" data-to="#/changelog" aria-label="업데이트 이력 ${APP_PUBLIC_VERSION}">${APP_PUBLIC_VERSION}</a></div>`;
+}
+function pageChangelog() {
+  const rel = [
+    { ic: "clip", t: "위험요인 조사 21문항", d: "4개 분류 21문항을 양호·불량으로 원탭 기록하고, 불량 항목은 문제점·개선방향과 유해·위험 정도를 함께 남깁니다." },
+    { ic: "checkc", t: "산안위 등급 심사표 120점", d: "위원회 심사 6개 항목 120점 채점과 최고·최저점을 제외한 절사평균으로 가·나·다·라 등급을 산출합니다." },
+    { ic: "hardhat", t: "모바일 TBM 회의록 · QR 서명", d: "회의록·활동현황 양식을 모바일에서 작성하고, 현장 QR 링크로 비로그인 자필 서명까지 한곳에 모읍니다." },
+    { ic: "shieldc", t: "안전지킴이 통합양식 Ⅰ~Ⅴ", d: "가능성×중대성 곱셈법으로 위험성 크기를 자동 계산하고 개선 전후 비교·개선제안 연계까지 한 화면에 담았습니다." },
+    { ic: "download", t: "원클릭 엑셀 · 워드 · PDF 일괄 출력", d: "네 가지 현장 양식을 기간·구역별로 골라 공식 서식 그대로 내려받고 인쇄합니다." },
+    { ic: "refresh", t: "번쩍임 · 이질감 제거 최적화", d: "버튼 한 번에 화면이 다시 그려지며 생기던 깜빡임, 스크롤 튐, 입력 중 글자 손실을 없앴습니다." },
+    { ic: "star", t: "HS2사업팀 브랜드 아이콘 · 스플래시", d: "홈 화면 아이콘과 시작 화면에 공식 마크와 'HS2사업팀' 이름을 새겼습니다." }
+  ];
+  const prev = [
+    { t: "현장 페이퍼리스 기반", d: "개선제안 · 위험성평가 의견청취 · 안전지킴이 활동일지를 온라인으로 옮기고 자필 서명·사진 첨부·관리자 검토 흐름을 갖췄습니다." },
+    { t: "공식 서식 반영", d: "위원회 심사표·최종 심사표, 위험요인 조사표, TBM 회의록 등 현장에서 쓰던 공식 양식을 화면에 맞게 정리했습니다." },
+    { t: "모바일 포털 정리", d: "홈 · 실시간 톡 · 순회점검 · 이슈 조치 · 공지 · 교대 인수인계 · 안전자료실 · 보고서 · 조직도를 모바일 화면 하나로 묶었습니다." },
+    { t: "운영 · 보안 강화", d: "계정과 운영 현황 관리, 개인정보 수집 동의, 화면 최적화로 대규모 현장에서 안정적으로 쓸 수 있게 다듬었습니다." }
+  ];
+  return `<div class="page cl-page">
+    <div class="pagehead compact">
+      <div class="grow">
+        <div class="eyebrow">${icon("refresh", "sm")}업데이트 이력</div>
+        <h2 class="ptitle">업데이트 이력</h2>
+        <p class="desc">HS2사업팀 포털이 걸어온 길과 이번 공식 출시 내용을 정리했습니다.</p>
+      </div>
+    </div>
+    <section class="cl-hero" aria-labelledby="clHeroTitle">
+      <div class="cl-hero-top"><span class="cl-ver">${APP_PUBLIC_VERSION}</span><span class="cl-date">2026.12.22</span>${badge("공식 출시", "ok", true)}</div>
+      <h2 id="clHeroTitle">현장의 4대 실무를<br>하나의 모바일 포털로</h2>
+      <p>위험요인 조사부터 위원회 심사, TBM, 안전지킴이까지 — 종이로 하던 안전 실무를 한 화면에서 기록하고 공식 서식 그대로 출력합니다.</p>
+    </section>
+    <div class="cl-sec-h">${icon("star", "sm")}${APP_PUBLIC_VERSION} 공식 출시<span>2026.12.22</span></div>
+    <div class="cl-timeline">
+      ${rel.map(it => `<article class="cl-item is-now">
+        <div class="cl-item-top"><span class="cl-item-ic" aria-hidden="true">${icon(it.ic, "sm")}</span><b class="cl-item-t">${esc(it.t)}</b></div>
+        <p class="cl-item-d">${esc(it.d)}</p>
+      </article>`).join("")}
+    </div>
+    <div class="cl-sec-h">${icon("clock", "sm")}그 전까지의 준비<span>개발 과정 요약</span></div>
+    <div class="cl-old">
+      ${prev.map((it, i) => `<div class="cl-old-item"><span class="cl-old-n" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span><div class="cl-old-b"><b>${esc(it.t)}</b><span>${esc(it.d)}</span></div></div>`).join("")}
+    </div>
+    ${verFootHtml()}
+  </div>`;
+}
 function pageCompanyAbout() {
   const kpiHtml = ABOUT_KPIS.map(k => `<div class="abt-kpi">
       <span class="abt-kpi-ic" aria-hidden="true">${icon(k.ic, "sm")}</span>
@@ -9486,6 +9647,7 @@ function pageCompanyAbout() {
       </div>
       <div class="abt-foot-note">${icon("info", "sm")}본 내용은 휴먼TSS 공식 홈페이지(humantss.com)의 회사 소개를 기준으로 정리했습니다.</div>
     </section>
+    ${verFootHtml()}
   </div>`;
 }
 
@@ -11209,11 +11371,44 @@ function paintTbmDeptTree() {
   const box = $("#tbmDeptBox");
   if (box) box.hidden = !(tbmDeptReady() || TBM.candidatesErr || !TBM.candidates);
   const tree = $("#tbmDeptTree"); if (tree) tree.innerHTML = tbmDeptTreeHtml();
-  if (typeof document !== "undefined" && document.querySelectorAll) {
-    document.querySelectorAll(".tbm-dept-check").forEach(cb => {
-      if (typeof HTMLInputElement !== "undefined" && cb instanceof HTMLInputElement) cb.indeterminate = cb.dataset.state === "part";
-    });
+  tbmDeptPaintIndeterminate(tree || document);
+}
+function tbmDeptPaintIndeterminate(scope) {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  (scope || document).querySelectorAll(".tbm-dept-check").forEach(cb => {
+    if (typeof HTMLInputElement !== "undefined" && cb instanceof HTMLInputElement) cb.indeterminate = cb.dataset.state === "part";
+  });
+}
+/* v35 — 폴더 접기/펼치기 제자리 토글 (부서 트리 전체 innerHTML 재렌더 금지) */
+function tbmDeptToggleInPlace(path) {
+  if (!path) return;
+  const tree = (TBM.candidates && TBM.candidates.org) || [];
+  const node = tbmDeptFind(tree, path);
+  if (!node) return;
+  if (TBM.deptCollapsed[path]) delete TBM.deptCollapsed[path]; else TBM.deptCollapsed[path] = true;
+  const collapsed = !!TBM.deptCollapsed[path];
+  const btn = Array.from(document.querySelectorAll(".tbm-dept-tog")).find(b => b.dataset.path === path);
+  if (!btn) return;
+  const wrap = btn.closest ? btn.closest(".tbm-dept-node") : null;
+  if (!wrap) return;
+  let kids = null;
+  for (const ch of Array.from(wrap.children)) if (ch.classList && ch.classList.contains("tbm-dept-kids")) { kids = ch; break; }
+  const hasKids = (node.children || []).length > 0;
+  if (!collapsed) {
+    if (!kids && hasKids) {
+      kids = document.createElement("div");
+      kids.className = "tbm-dept-kids";
+      kids.innerHTML = node.children.map(tbmDeptRowHtml).join("");
+      wrap.appendChild(kids);
+      tbmDeptPaintIndeterminate(kids);
+    }
+    if (kids) kids.hidden = false;
+  } else if (kids) {
+    kids.hidden = true;
   }
+  btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  btn.setAttribute("aria-label", `${node.name} ${collapsed ? "펼치기" : "접기"}`);
+  btn.innerHTML = icon(collapsed ? "folder-plus" : "folder-minus", "sm");
 }
 function tbmDeptSetChecked(path, on) {
   const tree = (TBM.candidates && TBM.candidates.org) || [];
@@ -11452,7 +11647,7 @@ function pageMe() {
       <button class="btn ghost" type="button" data-act="logout" style="color:var(--bad)">${icon("out", "sm")}로그아웃</button>
       ${u.memberId ? `<a class="btn ghost" href="#/about/member/${u.memberId}">${icon("user", "sm")}내 프로필 카드</a>` : ""}
     </div>
-    <p class="me-ver">휴먼TSS 시설·안전 포털 · v4.4.0 · 모바일 우선</p>
+    <div class="ver-foot"><span class="ver-foot-t">휴먼TSS 시설·안전 포털</span><a class="ver-badge" href="#/changelog" data-act="go" data-to="#/changelog" aria-label="업데이트 이력 ver.1">ver.1</a></div>
   </div>`;
 }
 
@@ -11961,7 +12156,7 @@ function activityLogHtml(l) {
 function ovActListHtml() {
   const s = OV_ACT;
   if (s.err) return `<div class="card empty">${icon("alert")}<b>${esc(s.err)}</b><span>잠시 후 다시 시도해 주세요.</span><div style="margin-top:12px"><button type="button" class="btn ghost sm" data-act="ovActRetry">${icon("refresh", "sm")}다시 불러오기</button></div></div>`;
-  if (!s.loaded) return ovSkeleton(2);
+  if (!s.loaded && !(s.items && s.items.length)) return ovSkeleton(2);
   if (!s.items.length) return `<div class="card empty">${icon("search")}<b>조건에 맞는 활동 이력이 없습니다</b><span>검색어·유형·기간을 바꿔 보세요.</span></div>`;
   const rest = s.total - s.items.length;
   return s.items.map(activityLogHtml).join("") + (rest > 0 ? `<button type="button" class="btn ghost ov-more" data-act="ovMore">${icon("down", "sm")}더 보기 (남은 ${ovNum(rest)}건)</button>` : "");
@@ -12119,7 +12314,8 @@ async function loadOverview(force) {
 async function loadActivity(reset) {
   if (!isAdmin()) return;
   const s = OV_ACT;
-  if (reset) { s.offset = 0; s.items = []; s.loaded = false; s.total = 0; }
+  // v35 — 분류·기간을 바꿀 때 이미 보이는 목록을 스켈레톤으로 갈아 끼우지 않고 새 응답이 오면 교체한다.
+  if (reset) { s.offset = 0; s.loaded = false; if (!(s.items && s.items.length)) s.total = 0; }
   const seq = ++s.seq;
   s.loading = true; s.err = "";
   paintAdminOverview();
@@ -12583,7 +12779,30 @@ function cmPaintLive() { const box = $("#cmLive"); if (box) box.innerHTML = comm
 function cmPaintCritButtons(key) {
   const wrap = document.querySelector(`.cm-crit[data-crit="${key}"] .cm-segs`); if (!wrap) return;
   const lv = PROPOSALS.committee.levels[key];
-  wrap.querySelectorAll(".cm-seg").forEach(b => { const on = Number(b.dataset.i) === Number(lv); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+  wrap.querySelectorAll(".cm-seg").forEach(b => { const on = Number(b.dataset.i) === Number(lv); if (b.classList.contains("on") !== on) b.classList.toggle("on", on); const ap = on ? "true" : "false"; if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap); });
+}
+/* v35 — 최종 심사표 적용 범위·등급 조정 버튼도 제자리 갱신 (전체 innerHTML 교체 금지) */
+function finPaintScopeButtons() {
+  const f = PROPOSALS.finalForm;
+  document.querySelectorAll("#propFinalForm .cm-scope").forEach(b => {
+    const on = (b.dataset.v || "") === (f.appliedScope || "");
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false"; if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
+  const award = f.appliedScope === "전 그룹" || f.appliedScope === "일부 그룹";
+  const aw = $("#finAward");
+  if (aw) {
+    if (aw.hidden === award) aw.hidden = !award;
+    if (aw.classList.contains("is-on") !== award) aw.classList.toggle("is-on", award);
+  }
+}
+function finPaintGradeButtons() {
+  const g = PROPOSALS.finalForm.adjustedGrade || "";
+  document.querySelectorAll("#propFinalForm .cm-adjbtn").forEach(b => {
+    const on = (b.dataset.v || "") === g;
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false"; if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
 }
 
 /* ---------- 1) 산안위 개선제안 (#/proposals) ---------- */
@@ -12986,21 +13205,30 @@ function riskItemHasError(q) {
   if (it.answer === "bad" && (!String(it.problem || "").trim() || !it.severity)) return true;
   return false;
 }
-function riskItemHtml(q) {
-  const it = RISK.checklist[q.no] || {};
-  const ans = it.answer || "";
-  const err = riskItemHasError(q);
-  const cls = `rvq-item${ans ? " is-" + ans : " is-wait"}${err ? " is-err" : ""}`;
-  const flag = ans === "ok" ? `<span class="rvq-flag is-ok">${icon("check", "sm")}양호</span>`
+function riskItemCls(ans, err) {
+  return `rvq-item${ans ? " is-" + ans : " is-wait"}${err ? " is-err" : ""}`;
+}
+function riskFlagHtml(ans) {
+  return ans === "ok" ? `<span class="rvq-flag is-ok">${icon("check", "sm")}양호</span>`
     : ans === "bad" ? `<span class="rvq-flag is-bad">${icon("alert", "sm")}불량</span>`
     : `<span class="rvq-flag is-wait">미체크</span>`;
-  const badPanel = ans === "bad" ? `<div class="rvq-bad">
+}
+function riskBadPanelHtml(q, it, err) {
+  return `<div class="rvq-bad">
       <label class="rvq-bad-lb" for="rvqP${q.no}">문제점 · 개선방향 <em>필수</em></label>
       <textarea class="input rvq-bad-ta${err && !String(it.problem || "").trim() ? " is-err" : ""}" id="rvqP${q.no}" rows="2" maxlength="300" data-risk-problem="${q.no}" placeholder="불량 사유와 개선 방향을 적어 주세요">${esc(it.problem || "")}</textarea>
       <div class="rvq-sev"><span class="rvq-sev-lb">유해·위험 정도 <em>필수</em></span>
         <div class="rvq-sev-btns" role="group" aria-label="문항 ${q.no} 유해·위험 정도">${["high", "mid", "low"].map(s => `<button type="button" class="rvq-sevbtn is-${s}${it.severity === s ? " on" : ""}${err && !it.severity ? " is-err" : ""}" data-act="riskSev" data-no="${q.no}" data-v="${s}" aria-pressed="${it.severity === s ? "true" : "false"}">${RISK_SEVERITY_LABEL[s]}</button>`).join("")}</div>
       </div>
-    </div>` : "";
+    </div>`;
+}
+function riskItemHtml(q) {
+  const it = RISK.checklist[q.no] || {};
+  const ans = it.answer || "";
+  const err = riskItemHasError(q);
+  const cls = riskItemCls(ans, err);
+  const flag = riskFlagHtml(ans);
+  const badPanel = ans === "bad" ? riskBadPanelHtml(q, it, err) : "";
   return `<div class="${cls}" data-q="${q.no}">
     <div class="rvq-head"><span class="rvq-no">${String(q.no).padStart(2, "0")}</span><div class="rvq-txt"><b>${esc(q.text)}</b>${q.caption ? `<span>${esc(q.caption)}</span>` : ""}</div>${flag}</div>
     <div class="rvq-seg" role="group" aria-label="문항 ${q.no} 양호 불량">
@@ -13038,6 +13266,138 @@ function paintRiskChecklist() {
   const wrap = $("#riskChecklistWrap");
   if (wrap) wrap.innerHTML = riskChecklistHtml();
 }
+/* v35 — 제자리(in-place) 갱신: 전체 innerHTML 교체 없이 클래스·텍스트·속성만 바꿔 번쩍임 0 */
+function refreshRiskItem(no) {
+  const q = RISK_CHECKLIST.find(x => x.no === Number(no));
+  const el = document.querySelector(`.rvq-item[data-q="${Number(no)}"]`);
+  if (!q || !el) return;
+  const it = RISK.checklist[q.no] || {};
+  const ans = it.answer || "";
+  const err = riskItemHasError(q);
+  const cls = riskItemCls(ans, err);
+  if (el.className !== cls) el.className = cls;
+  const head = el.querySelector(".rvq-head");
+  const flag = el.querySelector(".rvq-flag");
+  if (head && flag) {
+    const fcls = "rvq-flag is-" + (ans === "ok" ? "ok" : ans === "bad" ? "bad" : "wait");
+    if (flag.className !== fcls) flag.className = fcls;
+    const key = ans === "ok" ? "ok" : ans === "bad" ? "bad" : "wait";
+    if (flag.dataset.state !== key) {
+      flag.dataset.state = key;
+      flag.innerHTML = ans === "ok" ? `${icon("check", "sm")}양호` : ans === "bad" ? `${icon("alert", "sm")}불량` : "미체크";
+    }
+  }
+  el.querySelectorAll(".rvq-btn").forEach(b => {
+    const on = b.dataset.v === ans;
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false";
+    if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
+  let panel = el.querySelector(".rvq-bad");
+  if (ans === "bad") {
+    if (!panel) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = riskBadPanelHtml(q, it, err).trim();
+      panel = tpl.content.firstElementChild;
+      if (panel) el.appendChild(panel);
+    } else {
+      // 이미 열린 불량 패널 — 입력 중인 textarea(포커스·글자)는 건드리지 않고 상태 표시만 제자리 갱신
+      const ta = panel.querySelector("textarea");
+      if (ta) {
+        const problem = String(it.problem || "");
+        if (document.activeElement !== ta && ta.value !== problem) ta.value = problem;
+        const terr = !!(err && !problem.trim());
+        if (ta.classList.contains("is-err") !== terr) ta.classList.toggle("is-err", terr);
+      }
+      panel.querySelectorAll(".rvq-sevbtn").forEach(b => {
+        const on = b.dataset.v === it.severity;
+        if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+        const ap = on ? "true" : "false";
+        if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+        const serr = !!(err && !it.severity);
+        if (b.classList.contains("is-err") !== serr) b.classList.toggle("is-err", serr);
+      });
+    }
+  } else if (panel) {
+    panel.remove();
+  }
+}
+function refreshRiskChecklistMeta() {
+  const card = $("#riskChecklistCard");
+  if (!card) return;
+  const cnt = riskChecklistCounts();
+  const pct = Math.round(cnt.answered / cnt.total * 100);
+  const top = card.querySelector(".rvq-prog-top");
+  if (top) {
+    const b = top.querySelector("b");
+    if (b) {
+      if (b.firstChild && b.firstChild.nodeType === 3) b.firstChild.nodeValue = String(cnt.answered);
+      else b.insertBefore(document.createTextNode(String(cnt.answered)), b.firstChild || null);
+      const i = b.querySelector("i"); if (i) i.textContent = `/ ${cnt.total}`;
+    }
+    const sok = top.querySelector(".rvq-cnt.is-ok"); if (sok) { const t = `양호 ${cnt.ok}`; if (sok.textContent !== t) sok.textContent = t; }
+    const sbad = top.querySelector(".rvq-cnt.is-bad"); if (sbad) { const t = `불량 ${cnt.bad}`; if (sbad.textContent !== t) sbad.textContent = t; }
+    const swait = top.querySelector(".rvq-cnt.is-wait");
+    const sdone = top.querySelector(".rvq-cnt.is-done");
+    if (cnt.unanswered) {
+      if (sdone) { sdone.className = "rvq-cnt is-wait"; const t = `미체크 ${cnt.unanswered}`; if (sdone.textContent !== t) sdone.textContent = t; }
+      else if (swait) { const t = `미체크 ${cnt.unanswered}`; if (swait.textContent !== t) swait.textContent = t; }
+    } else {
+      if (swait) { swait.className = "rvq-cnt is-done"; swait.innerHTML = `${icon("check", "sm")}모두 확인`; swait.dataset.state = "done"; }
+      else if (sdone && sdone.dataset.state !== "done") { sdone.dataset.state = "done"; sdone.innerHTML = `${icon("check", "sm")}모두 확인`; }
+    }
+  }
+  const bar = card.querySelector(".rvq-prog-bar > span");
+  if (bar) {
+    const w = pct + "%"; if (bar.style.width !== w) bar.style.width = w;
+    if (bar.classList.contains("has-bad") !== !!cnt.bad) bar.classList.toggle("has-bad", !!cnt.bad);
+  }
+  RISK_CHECKLIST_GROUPS.forEach(g => {
+    const gEl = card.querySelector(`.rvq-group[data-group="${g.key}"]`);
+    if (!gEl) return;
+    const gc = riskGroupCounts(g.key);
+    if (gEl.classList.contains("has-bad") !== !!gc.bad) gEl.classList.toggle("has-bad", !!gc.bad);
+    const hw = !!(gc.unanswered && cnt.answered);
+    if (gEl.classList.contains("has-wait") !== hw) gEl.classList.toggle("has-wait", hw);
+    const sum = gEl.querySelector(".rvq-gsum");
+    if (sum) {
+      const sig = `${gc.ok}|${gc.bad}|${gc.unanswered}`;
+      if (sum.dataset.sig !== sig) {
+        sum.dataset.sig = sig;
+        sum.innerHTML = [gc.ok ? `<span class="rvq-gchip is-ok">양호 ${gc.ok}</span>` : "", gc.bad ? `<span class="rvq-gchip is-bad">불량 ${gc.bad}</span>` : "", gc.unanswered ? `<span class="rvq-gchip is-wait">미체크 ${gc.unanswered}</span>` : ""].filter(Boolean).join("");
+      }
+    }
+  });
+}
+function setRiskGroupOpen(g, open) {
+  RISK.openGroups[g] = !!open;
+  const group = document.querySelector(`.rvq-group[data-group="${g}"]`);
+  if (!group) return;
+  const box = group.querySelector(".rvq-items");
+  const head = group.querySelector(".rvq-ghead");
+  if (open && box && !box.childElementCount) box.innerHTML = RISK_CHECKLIST.filter(q => q.group === g).map(riskItemHtml).join("");
+  if (group.classList.contains("is-open") !== !!open) group.classList.toggle("is-open", !!open);
+  if (head) { const ae = open ? "true" : "false"; if (head.getAttribute("aria-expanded") !== ae) head.setAttribute("aria-expanded", ae); }
+  if (box && box.hidden !== !open) box.hidden = !open;
+}
+function refreshRiskVisibleItems() {
+  RISK_CHECKLIST_GROUPS.forEach(g => {
+    if (!RISK.openGroups[g.key]) return;
+    const box = document.querySelector(`.rvq-group[data-group="${g.key}"] .rvq-items`);
+    if (!box || box.hidden || !box.childElementCount) return;
+    RISK_CHECKLIST.filter(q => q.group === g.key).forEach(q => refreshRiskItem(q.no));
+  });
+}
+function paintRiskLevelButtons() {
+  const hid = $("#riskLevel"); if (hid && hid.value !== RISK.form.level) hid.value = RISK.form.level;
+  const box = $("#riskLevelSeg"); if (!box) return;
+  box.querySelectorAll(".seg-btn").forEach(b => {
+    const on = b.dataset.l === RISK.form.level;
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false";
+    if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
+}
 function riskSyncLevelFromChecklist() {
   let worst = null;
   for (const q of RISK_CHECKLIST) {
@@ -13051,8 +13411,16 @@ function riskSyncLevelFromChecklist() {
   }
   if (worst) RISK.form.level = worst;
   else if (RISK.form.levelAuto) RISK.form.level = "mid";
-  const hid = $("#riskLevel"); if (hid) hid.value = RISK.form.level;
-  const box = $("#riskLevelSeg"); if (box) box.innerHTML = riskLevelButtonsHtml();
+  paintRiskLevelButtons();
+}
+/* v35 — 필터 칩 제자리 선택 표시 (칩 컨테이너 innerHTML 재생성·포커스 소실 방지) */
+function syncChipsInPlace(boxSel, isOn) {
+  document.querySelectorAll(boxSel + " .chip").forEach(c => {
+    const on = !!isOn(c);
+    if (c.classList.contains("on") !== on) c.classList.toggle("on", on);
+    const ap = on ? "true" : "false";
+    if (c.getAttribute("aria-pressed") !== ap) c.setAttribute("aria-pressed", ap);
+  });
 }
 function riskScrollToQuestion(no) {
   if (!no) return;
@@ -13646,15 +14014,60 @@ function pageKeeper() {
   </div>`;
 }
 function paintKeeperRisk() {
-  const v = keeperV34Ensure();
-  const set = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
-  set("#keepLikChips", keeperNumChipsHtml("lik", 5, v.likelihood, KEEPER_LIK_TXT));
-  set("#keepSevChips", keeperNumChipsHtml("sev", 4, v.severity, KEEPER_SEV_TXT));
-  set("#keepAfterLikChips", keeperNumChipsHtml("afterLik", 5, v.afterLikelihood, KEEPER_LIK_TXT));
-  set("#keepAfterSevChips", keeperNumChipsHtml("afterSev", 4, v.afterSeverity, KEEPER_SEV_TXT));
-  set("#keepRiskPanel", keeperRiskPanelHtml());
+  // v35 — 전체 innerHTML 교체 대신 칩·위험성 패널을 제자리 갱신
+  ["lik", "sev", "afterLik", "afterSev"].forEach(kind => keeperSyncNumChips(kind));
+  keeperPaintRiskPanel();
 }
-function paintKeeperMeasures() { const el = $("#keepMeasures"); if (el) el.innerHTML = keeperMeasuresHtml(); }
+function keeperSyncNumChips(kind) {
+  const v = keeperV34Ensure();
+  const sel = kind === "lik" ? v.likelihood : kind === "sev" ? v.severity : kind === "afterLik" ? v.afterLikelihood : v.afterSeverity;
+  document.querySelectorAll(`.kch[data-kind="${kind}"]`).forEach(b => {
+    const on = Number(b.dataset.n) === Number(sel);
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false"; if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
+}
+function keeperPaintRiskPanel() {
+  const v = keeperV34Ensure();
+  const root = document.querySelector("#keepRiskPanel .krz");
+  if (!root) { const el = $("#keepRiskPanel"); if (el) el.innerHTML = keeperRiskPanelHtml(); return; }
+  const score = (v.likelihood > 0 && v.severity > 0) ? v.likelihood * v.severity : null;
+  const level = keeperRiskLevelOf(score);
+  const afterScore = (v.afterLikelihood > 0 && v.afterSeverity > 0) ? v.afterLikelihood * v.afterSeverity : null;
+  const afterLevel = keeperRiskLevelOf(afterScore);
+  const sc = root.querySelector(".krz-score b");
+  const sTxt = score == null ? "–" : String(score);
+  if (sc && sc.textContent !== sTxt) sc.textContent = sTxt;
+  const info = root.querySelector(".krz-info");
+  if (info) {
+    const sig = level ? `${level.key}|${level.label}|${level.range}|${level.action}` : "none";
+    if (info.dataset.sig !== sig) {
+      info.dataset.sig = sig;
+      info.innerHTML = level
+        ? `<span class="krz-lv" data-k="${level.key}">${esc(level.label)} · ${esc(level.range)}</span><span class="krz-note">${esc(level.action)}</span>`
+        : `<span class="krz-note">가능성(1~5)과 중대성(1~4)을 고르면 곱셈법으로 자동 계산되고, 6단계 관리 기준이 점등됩니다.</span>`;
+    }
+  }
+  root.querySelectorAll(".krz-scale .krz-row").forEach((row, i) => {
+    const x = KEEPER_RISK_LEVELS[i];
+    const on = !!(level && x && level.key === x.key);
+    if (row.classList.contains("on") !== on) row.classList.toggle("on", on);
+  });
+  let cmp = root.querySelector(".krz-cmp");
+  if (afterScore != null) {
+    const html = `${icon("checkc", "sm")}<span>개선 전 <b>${score != null ? `${score}점 · ${level ? level.label : "-"}` : "-"}</b> → 개선 후 <b>${afterScore}점 · ${afterLevel ? afterLevel.label : "-"}</b>${score != null ? ` (${score - afterScore >= 0 ? "-" : "+"}${Math.abs(score - afterScore)}점)` : ""}</span>`;
+    if (!cmp) { cmp = document.createElement("div"); cmp.className = "krz-cmp"; cmp.style.margin = "8px"; root.appendChild(cmp); }
+    if (cmp.dataset.sig !== html) { cmp.dataset.sig = html; cmp.innerHTML = html; }
+  } else if (cmp) cmp.remove();
+}
+function paintKeeperMeasures() {
+  const v = keeperV34Ensure();
+  document.querySelectorAll("#keepMeasures .kp-ms").forEach(b => {
+    const on = !!v.measures[b.dataset.k];
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    const ap = on ? "true" : "false"; if (b.getAttribute("aria-pressed") !== ap) b.setAttribute("aria-pressed", ap);
+  });
+}
 function paintKeeperProposal() {
   const v = keeperV34Ensure();
   const acc = $("#keepProposalAcc");
@@ -14319,6 +14732,7 @@ function titleFor(segs) {
   if (first === "issues") return "이슈·조치 · 휴먼TSS 시설·안전 포털";
   if (first === "handover") return "교대 인수인계 · 휴먼TSS 시설·안전 포털";
   if (first === "menu") return "전체메뉴 · 휴먼TSS 시설·안전 포털";
+  if (first === "changelog") return "업데이트 이력 · 휴먼TSS 시설·안전 포털";
   if (first === "board") return "공지·인수인계 · 휴먼TSS 시설·안전 포털";
   if (first === "me") return "내 계정·설정 · 휴먼TSS 시설·안전 포털";
   if (first === "tbm") {

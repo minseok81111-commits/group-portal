@@ -29,6 +29,8 @@ let TBM = {            // 모바일 TBM (#/tbm) — 목록·상세·개설·자�
   deptCollapsed: {}, deptInit: false,
   creating: false,
   allowGuest: true,      // 개설 화면 'QR · 링크 비로그인 서명 허용' 토글 (기본 켜짐)
+  xp: { from: "", to: "", zone: "" },   // v34 문서 일괄 출력 기간·구역 필터
+  hostPad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 },
   qrModal: null,         // { id, code, title } — QR 모달 상태
   pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 },
   guest: {               // 비로그인 현장 서명 (#/tbm/sign/:code) 상태
@@ -114,10 +116,12 @@ let PROPOSALS = {      // 산안위 개선제안 등급 심사 (#/proposals)
   // v33 위원회 심사표(120점) · 최종 심사표
   criteria: [], gradeBands: [], scopes: [], reviewRule: "", gradeNotes: [], totalMax: 120,
   detailReviews: [], detailAggregate: null, saving: false,
+  xp: { from: "", to: "" }, sel: {},   // v34 문서 일괄 출력·선택 인쇄
   committee: { editingId: null, reviewerName: "", reviewDate: "", excluded: false, excludedReason: "", memo: "", scores: {}, levels: {} },
   finalForm: { chairName: "", finalDate: "", appliedScope: "", reviewOpinion: "", adjustedGrade: "" }
 };
 let RISK = {           // 위험성평가 근로자 의견청취 (#/risk-voice)
+  xp: { from: "", to: "", zone: "" },   // v34 문서 일괄 출력 기간·구역
   items: [], summary: null, statuses: [], levels: [],
   loaded: false, loading: false, err: "", statusFilter: "all", q: "",
   detail: null, patrol: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0, saving: false,
@@ -127,7 +131,8 @@ let RISK = {           // 위험성평가 근로자 의견청취 (#/risk-voice)
   showErrors: false,
   pad: { canvas: null, ctx: null, hasInk: false, drawing: false, lastX: 0, lastY: 0, cssW: 0, cssH: 0 }
 };
-let KEEPER = {         // 안전지킴이 활동일지 (#/keeper)
+let KEEPER = {         // 안전지킴이 활동 보고서 (#/keeper)
+  xp: { from: "", to: "", zone: "" },   // v34 문서 일괄 출력 기간·구역
   items: [], summary: null, statuses: [], itemsMeta: [], states: [],
   loaded: false, loading: false, err: "", statusFilter: "all", dateFilter: "", q: "",
   detail: null, detailId: null, detailLoading: false, detailErr: "", detailStatus: 0, saving: false,

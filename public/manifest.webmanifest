@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "휴먼TSS 시설·안전 포털",
-  "short_name": "HS2 포털",
+  "name": "HS2사업팀",
+  "short_name": "HS2사업팀",
   "description": "휴먼TSS 시설보안그룹 현장 포털 — 실시간 톡, 순회점검 사진, 이슈 조치, 공지·근무·안전자료",
   "lang": "ko",
   "dir": "ltr",
@@ -14,8 +14,8 @@
     "browser"
   ],
   "orientation": "any",
-  "background_color": "#F2F5FA",
-  "theme_color": "#1667B4",
+  "background_color": "#F3F8FE",
+  "theme_color": "#0D66B8",
   "categories": [
     "business",
     "productivity",

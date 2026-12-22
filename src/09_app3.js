@@ -26,6 +26,13 @@ function shiftWeekNav() {
         <button class="btn ghost" data-act="week" data-d="0">이번 주</button>
         <button class="btn ghost" data-act="week" data-d="1">다음 주${icon("chev", "sm")}</button>`;
 }
+function shiftRerender() {
+  // v35 — 같은 화면 안에서 주를 바꿀 때는 페이지 진입 페이드(pageIn)를 다시 재생하지 않는다.
+  const v = $("#view"); if (!v) return;
+  v.innerHTML = pageShiftTable();
+  const pg = v.firstElementChild;
+  if (pg && pg.classList) pg.classList.add("no-anim");
+}
 function pageShiftTable() {
   const sw = SHIFT_CACHE[shiftWeek];
   const n = nowParts();

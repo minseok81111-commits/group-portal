@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F2F5FA">
+<meta name="theme-color" content="#F3F8FE">
 <title>휴먼TSS 시설·안전 포털</title>
 <meta name="description" content="휴먼TSS 시설보안그룹 통합 포털 — 실시간 톡·순회점검 사진·이슈 조치·근무·안전자료">
 <!-- 홈 화면(바탕화면) 앱 설치: 정식 PWA manifest · 아이콘 · Service Worker (public/sw.js) -->
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="application-name" content="HS2 포털">
+<meta name="application-name" content="HS2사업팀">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="HS2 포털">
+<meta name="apple-mobile-web-app-title" content="HS2사업팀">
 <meta name="format-detection" content="telephone=no">
 <style>
 /* ============================================================
@@ -92,19 +92,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --r-full: 999px;
 
   /* 표면 — 배경 3단 · 카드 */
-  --bg: #F2F5FA;
-  --bg-2: #E8EDF5;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(47,131,196,.10), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(105,201,232,.09), transparent 62%);
+  --bg: #F3F8FE;
+  --bg-2: #E7F0FB;
+  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(15,136,208,.10), transparent 62%),
+             radial-gradient(620px 380px at -12% 108%, rgba(72,200,248,.10), transparent 62%);
   --surface: #FFFFFF;
-  --surface-2: #F6F8FC;
-  --surface-3: #EAF0F7;
-  --surface-4: #DFE7F2;
+  --surface-2: #F5F9FE;
+  --surface-3: #E8F1FB;
+  --surface-4: #D6E4F4;
   --panel: #FFFFFF;
   --acc-panel: #FFFFFF;
-  --line: #E2E8F0;
-  --line-2: #CFD8E5;
-  --line-3: #B3BFD1;
+  --line: #DCE8F5;
+  --line-2: #C4D6EA;
+  --line-3: #A6BCD6;
   --overlay: rgba(10,20,38,.42);
   --toast-bg: #0C1626;
   --toast-ink: #FFFFFF;
@@ -113,18 +113,18 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --ink: #0C1626;
   --ink-2: #33425A;
   --ink-3: #53627A;
-  --ink-4: #5F6E85;
+  --ink-4: #5B6A80;
   --ink-on: #FFFFFF;
   --ink-on-soft: rgba(255,255,255,.86);
 
   /* 브랜드 — 휴먼TSS 블루 */
-  --brand: #1667B4;
-  --brand-hi: #1C76CB;
-  --brand-lo: #0F5596;
-  --brand-2: #4F9FE0;
-  --brand-ink: #1461A8;
-  --brand-soft: #E7F0FA;
-  --brand-line: #B9D3EC;
+  --brand: #0D66B8;
+  --brand-hi: #1782D2;
+  --brand-lo: #0A4C8E;
+  --brand-2: #3FB2EA;
+  --brand-ink: #0A579F;
+  --brand-soft: #E5F1FC;
+  --brand-line: #B2D4F1;
   --on-brand: #FFFFFF;
 
   /* 상태 */
@@ -168,19 +168,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #070B13;
-    --bg-2: #050810;
-    --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(58,140,220,.14), transparent 62%),
-               radial-gradient(620px 380px at -12% 108%, rgba(62,190,220,.07), transparent 62%);
-    --surface: #0D1421;
-    --surface-2: #121B2B;
-    --surface-3: #19253A;
-    --surface-4: #22324C;
-    --panel: #0D1421;
-    --acc-panel: #121B2B;
-    --line: rgba(148,170,205,.14);
-    --line-2: rgba(148,170,205,.24);
-    --line-3: rgba(148,170,205,.36);
+    --bg: #060B14;
+    --bg-2: #04070D;
+    --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
+               radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
+    --surface: #0B1320;
+    --surface-2: #101A2A;
+    --surface-3: #17243A;
+    --surface-4: #20324E;
+    --panel: #0B1320;
+    --acc-panel: #101A2A;
+    --line: rgba(140,175,220,.15);
+    --line-2: rgba(140,175,220,.26);
+    --line-3: rgba(140,175,220,.38);
     --overlay: rgba(2,5,10,.62);
   --toast-bg: #26344D;
   --toast-ink: #EDF2FA;
@@ -188,13 +188,13 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
     --ink-2: #B4C0D6;
     --ink-3: #8C9BB5;
     --ink-4: #8292AC;
-    --brand: #1F6EBC;
-    --brand-hi: #2376C4;
-    --brand-lo: #175BA0;
-    --brand-2: #69B8F3;
-    --brand-ink: #6FB8F5;
-    --brand-soft: rgba(79,159,224,.15);
-    --brand-line: rgba(111,184,245,.38);
+    --brand: #1668B8;
+    --brand-hi: #1E86D8;
+    --brand-lo: #0E4E8E;
+    --brand-2: #58C4F2;
+    --brand-ink: #74BEF8;
+    --brand-soft: rgba(56,164,226,.16);
+    --brand-line: rgba(116,190,248,.40);
     --on-brand: #FFFFFF;
     --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
     --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
@@ -209,19 +209,19 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 /* ---------- 1c. 토큰 — 다크 (사용자 선택) ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #070B13;
-  --bg-2: #050810;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(58,140,220,.14), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(62,190,220,.07), transparent 62%);
-  --surface: #0D1421;
-  --surface-2: #121B2B;
-  --surface-3: #19253A;
-  --surface-4: #22324C;
-  --panel: #0D1421;
-  --acc-panel: #121B2B;
-  --line: rgba(148,170,205,.14);
-  --line-2: rgba(148,170,205,.24);
-  --line-3: rgba(148,170,205,.36);
+  --bg: #060B14;
+  --bg-2: #04070D;
+  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
+             radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
+  --surface: #0B1320;
+  --surface-2: #101A2A;
+  --surface-3: #17243A;
+  --surface-4: #20324E;
+  --panel: #0B1320;
+  --acc-panel: #101A2A;
+  --line: rgba(140,175,220,.15);
+  --line-2: rgba(140,175,220,.26);
+  --line-3: rgba(140,175,220,.38);
   --overlay: rgba(2,5,10,.62);
   --toast-bg: #26344D;
   --toast-ink: #EDF2FA;
@@ -229,13 +229,13 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --ink-2: #B4C0D6;
   --ink-3: #8C9BB5;
   --ink-4: #8292AC;
-  --brand: #1F6EBC;
-  --brand-hi: #2376C4;
-  --brand-lo: #175BA0;
-  --brand-2: #69B8F3;
-  --brand-ink: #6FB8F5;
-  --brand-soft: rgba(79,159,224,.15);
-  --brand-line: rgba(111,184,245,.38);
+  --brand: #1668B8;
+  --brand-hi: #1E86D8;
+  --brand-lo: #0E4E8E;
+  --brand-2: #58C4F2;
+  --brand-ink: #74BEF8;
+  --brand-soft: rgba(56,164,226,.16);
+  --brand-line: rgba(116,190,248,.40);
   --on-brand: #FFFFFF;
   --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
   --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
