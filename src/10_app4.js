@@ -1511,9 +1511,10 @@ function stopHeroSlides() {
   const hero = $(".home-hero.bleed");
   if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
 }
-/* v31 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 와도 잘리지 않고 전체가 보이게.
-   전면은 object-fit: contain, 배경은 같은 사진의 cover + blur. 높이는 사진 원본 비율에서 계산해
-   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다.
+/* v36 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 추가돼도 원본 전체(잘림 0% · 블러 0%)가 보이게.
+   사진의 naturalWidth/naturalHeight 비율 × width 100% 로 박스 높이(--hero-h)를 계산하고,
+   상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → object-fit: fill (왜곡 0 · 잘림 0).
+   상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
    v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
    text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
 function syncHeroBgSrc() {
@@ -1535,25 +1536,29 @@ function heroFit(img, animate) {
   if (!w) return;
   const mobile = isMobileHero();
   const vh = window.innerHeight || document.documentElement.clientHeight || 844;
-  const cap = mobile ? vh * 0.44 : 400;
-  const floor = mobile ? 220 : 260;
+  const cap = mobile ? vh * 0.72 : 560;              // 높이 안전 상한
   const ar = img.naturalWidth / img.naturalHeight;
-  const h = Math.round(Math.max(floor, Math.min(cap, w / ar)) * 10) / 10;
-  // contain 으로 실제 그려지는 사진의 좌우 경계와 가장자리 페이드 폭(%)을 계산해 마스크에 넘긴다.
-  const cw = Math.min(w, h * ar);
-  const left = (w - cw) / 2;
-  const feather = Math.min(24, cw * 0.08);
-  hero.style.setProperty("--fg-l", (left / w * 100).toFixed(2) + "%");
-  hero.style.setProperty("--fg-r", ((left + cw) / w * 100).toFixed(2) + "%");
-  hero.style.setProperty("--fg-f", (feather / w * 100).toFixed(2) + "%");
-  const prev = hero._heroH;
-  const changed = prev == null || Math.abs(prev - h) > 1;
-  if (!changed) return;
-  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
-  hero.style.transition = (animate && prev != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
-  hero._heroH = h;
-  hero.style.setProperty("--hero-h", h + "px");
+  const natural = w / ar;                             // width 100% 기준 원본 비율 높이
+  const capped = natural > cap + 0.5;                 // 상한에 걸릴 때만 contain
+  const h = Math.round(Math.min(cap, natural) * 10) / 10;
+  const mode = capped ? "contain" : "fill";
+  const prevH = hero._heroH;
+  const changedH = prevH == null || Math.abs(prevH - h) > 0.5;
+  const changedMode = hero._heroMode !== mode;
+  if (!changedH && !changedMode) return;
+  if (changedH) {
+    const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
+    hero.style.transition = (animate && prevH != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
+    hero._heroH = h;
+    hero.style.setProperty("--hero-h", h + "px");
+  }
+  if (changedMode) {
+    hero._heroMode = mode;
+    hero.style.setProperty("--hero-fit", mode);
+    hero.style.setProperty("--hero-pos", "50% 50%");
+    hero.style.setProperty("--hero-ar", img.naturalWidth + " / " + img.naturalHeight);
+  }
   if (hero._heroFitTimer != null) clearTimeout(hero._heroFitTimer);
   hero._heroFitTimer = setTimeout(() => { hero.style.transition = ""; hero._heroFitTimer = null; }, 520);
 }

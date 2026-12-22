@@ -2284,16 +2284,16 @@ html, body { max-width: 100%; }
 .view.is-home { display: flex; flex-direction: column; padding-top: 0; padding-bottom: var(--nav-h, 65px); }
 .view.is-home > .page.home { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; margin-top: 0; }
 .page.home { gap: 0; }
-/* v31 홈 히어로 — 사진 자동 맞춤(잘림 0):
-   (1) 배경 레이어 = 같은 사진을 cover + blur 로 확대해 박스 전체를 채우고
-   (2) 전면 레이어 = 원본 사진을 object-fit: contain 으로 통째로(발끝·머리끝까지 잘리지 않게) 보여 준다.
-   높이(--hero-h)는 사진 원본 비율(naturalWidth/naturalHeight)로 JS 가 계산해 넣는다(heroFit) —
-   로드 전에는 CSS 기본값(비율 placeholder)으로 자리를 잡아 화면이 흔들리지 않는다. */
+/* v36 홈 히어로 — 어떤 비율의 사진이 와도 원본 전체(잘림 0% · 블러 0%)가 나오게 자동 맞춤:
+   (1) 박스 높이(--hero-h)는 JS heroFit 이 사진의 naturalWidth/naturalHeight 비율 × width 100% 로 계산한다.
+   (2) 상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → fill(왜곡 0 · 잘림 0).
+   (3) 상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
+   높이는 heroFit 이 넣고, 로드 전에는 CSS 기본값(9:16 모바일 · 16:9 데스크톱, 상한 동일)으로 자리를 잡는다. */
 .home-hero.bleed {
   position: relative; overflow: hidden; display: flex; align-items: flex-end;
   margin: 0 calc(var(--page-pad) * -1); width: calc(100% + var(--page-pad) * 2); max-width: none;
   aspect-ratio: auto; height: var(--hero-h, 340px); min-height: 0; max-height: none;
-  border: 0; border-radius: 0; box-shadow: none; background: var(--surface-2);
+  border: 0; border-radius: 0; box-shadow: none; background: var(--surface);
   isolation: isolate;
 }
 /* 홈에서는 히어로가 남는 공간을 모두 채운다. */
@@ -2315,16 +2315,15 @@ html, body { max-width: 100%; }
 }
 .home-hero.bleed .home-hero-bg.is-active { opacity: 1; visibility: visible; z-index: 0; }
 .home-hero.bleed .home-hero-bg.is-prev { opacity: 1; visibility: visible; z-index: 0; }
-/* 전면: 원본 전체가 보이도록 contain(잘림 0). 사진 좌우 가장자리는 마스크로 살짝 흐려 블러 배경과 잇는다
-   (--fg-l/--fg-r = 사진이 실제로 그려지는 좌우 경계 %, --fg-f = 페이드 폭 % — heroFit 이 계산). */
-/* v35: 양옆 블러 배경 레이어 제거 — 사진 한 장이 히어로를 좌우 끝까지 꽉 채운다(cover).
-   얼굴·상반신이 위쪽에 오는 사진이라 상단 20% 기준 정렬. 그림자·비녜트 없음(v32 원칙 유지). */
+/* 전면: v36 — 박스 비율이 사진 원본 비율과 같아 fill 이어도 왜곡 0 · 잘림 0.
+   상한에 걸릴 때만 heroFit 이 --hero-fit: contain · --hero-pos: 50% 50% 로 바꾸고 배경 var(--surface) 위에 가운데 둔다.
+   그림자·비녜트·블러·마스크 없음(v32·v35 원칙 유지). */
 .home-hero.bleed .home-hero-img.hero-slide {
   position: absolute; inset: 0;
   width: 100%; height: 100%; aspect-ratio: auto;
   transform: none;
   box-shadow: none;
-  object-fit: cover; object-position: 50% 20%;
+  object-fit: var(--hero-fit, fill); object-position: var(--hero-pos, 50% 50%);
   -webkit-mask-image: none; mask-image: none;
   opacity: 0; visibility: hidden; transition: opacity .9s var(--ease); z-index: 2;
 }
@@ -3006,17 +3005,21 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 }
 
 /* ============================================================
-   첫 진입 · 세션 확인 스플래시 (#bootSplash)
+   첫 진입 · 세션 확인 스플래시 (#bootSplash) — v36 OS 스플래시와 이어지는 정중앙 고정 로고
    — 세션 복원(/api/me)을 기다리는 동안 로그인 화면이 먼저 번쩍이지 않게 한다.
+   — 배경은 manifest background_color 와 같은 #F3F8FE(라이트) / var(--bg)(다크).
+   — 로고(icon-512.png 1개)는 안드로이드 OS 기본 스플래시가 그리는 위치·크기대로 화면 정중앙
+     (top:50%; left:50%; translate(-50%,-50%))에 192px 로 고정한다. .boot 안에서 absolute 라
+     로딩 바·ver.1 유무와 상관없이 로고 중심은 뷰포트 (50%, 50%) 에서 1px 도 움직이지 않는다.
    ============================================================ */
-.boot { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: var(--bg); }
+.boot { position: fixed; inset: 0; z-index: 300; background: var(--bg); }
 .boot[hidden] { display: none; }
-.boot-in { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.boot-mark { width: 84px; height: 84px; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: var(--sh-1); }
+.boot-mark { position: absolute; top: 50%; left: 50%; width: 192px; height: 192px;
+  transform: translate(-50%, -50%); display: block; overflow: hidden;
+  background: #fff; border-radius: 0; box-shadow: none; }
 .boot-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
-.boot-name { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); color: var(--ink-2); }
-.boot-sub { font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: var(--ls-snug); color: var(--ink-3); margin-top: -8px; }
-.boot-bar { width: 96px; height: 3px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.boot-bar { position: absolute; top: calc(50% + 106px); left: 50%; transform: translateX(-50%);
+  width: 96px; height: 3px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .boot-bar i { display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--brand); animation: bootbar 1s var(--ease) infinite; }
 @keyframes bootbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
@@ -4149,11 +4152,11 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .acc-soon, .acc-badge { font-size: 11px; padding: 2px 8px; }
 
 /* v31 홈 히어로: 사진 원본 비율에 맞춰 높이 자동(--hero-h, JS heroFit) —
-   상한은 모바일 약 44vh(390×844에서 약 371px) · 데스크톱 400px, 하한은 모바일 220px · 데스크톱 260px.
+   상한은 모바일 72vh · 데스크톱 560px(상한에 걸릴 때만 contain + var(--surface)).
    사진 로드 전에는 같은 비율의 9:16(모바일)·16:9(데스크톱) placeholder 로 자리를 잡아 CLS 0. */
 @media (max-width: 699px) {
   .view.is-home .home-hero.bleed {
-    flex: none; height: var(--hero-h, min(calc(100vw * 16 / 9), 44dvh)); min-height: 0; max-height: none; aspect-ratio: auto;
+    flex: none; height: var(--hero-h, min(calc(100vw * 16 / 9), 72dvh)); min-height: 0; max-height: none; aspect-ratio: auto;
   }
   .home-hero.bleed .home-hero-txt { padding: 16px calc(var(--page-pad) + 4px) 17px; }
   .home-hero.bleed .hh-kicker { font-size: 10px; }
@@ -4163,7 +4166,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 }
 @media (min-width: 700px) {
   .view.is-home .home-hero.bleed {
-    flex: none; height: var(--hero-h, min(calc(min(100vw, 880px) * 9 / 16), 400px)); min-height: 0; max-height: none; aspect-ratio: auto;
+    flex: none; height: var(--hero-h, min(calc(min(100vw, 880px) * 9 / 16), 560px)); min-height: 0; max-height: none; aspect-ratio: auto;
   }
   .home-hero.bleed .home-hero-txt { padding: 18px 30px 18px; }
   .home-hero.bleed h2 { font-size: clamp(24px, 3vw, 30px); }
@@ -4767,14 +4770,13 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 
 <!-- ================= 첫 진입 · 세션 확인 스플래시 ================= -->
 <!-- 로그인 유지(세션 복원) 중에는 로그인 화면을 먼저 보여 주지 않고 이 스플래시만 보여 준 뒤
-     /api/me 결과에 따라 홈(#/) 또는 로그인 화면으로 넘어간다. (로그인 화면 깜빡임 방지) -->
+     /api/me 결과에 따라 홈(#/) 또는 로그인 화면으로 넘어간다. (로그인 화면 깜빡임 방지)
+     v36: OS 기본 스플래시와 같은 배경(#F3F8FE) · 같은 로고(icon-512.png 안에 'HS2사업팀' 포함)를
+     화면 정중앙(50%, 50%)에 1개만 고정해, OS 스플래시 → 이 화면 전환 때 로고가 1px도 튀지 않는다.
+     로고 아래에는 얇은 로딩 바와 하단 ver.1 만 둔다(중복 'HS2사업팀' 문구 없음). -->
 <div class="boot" id="bootSplash" aria-hidden="true">
-  <div class="boot-in">
-    <span class="boot-mark"><img src="/icons/icon-192.png" alt="" width="84" height="84"></span>
-    <b class="boot-name">HS2사업팀</b>
-    <span class="boot-sub">휴먼TSS 시설·안전 포털</span>
-    <span class="boot-bar"><i></i></span>
-  </div>
+  <span class="boot-mark"><img src="/icons/icon-512.png" alt="" width="192" height="192"></span>
+  <span class="boot-bar"><i></i></span>
   <span class="boot-ver">ver.1</span>
 </div>
 
@@ -8828,9 +8830,10 @@ function stopHeroSlides() {
   const hero = $(".home-hero.bleed");
   if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
 }
-/* v31 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 와도 잘리지 않고 전체가 보이게.
-   전면은 object-fit: contain, 배경은 같은 사진의 cover + blur. 높이는 사진 원본 비율에서 계산해
-   모바일 최대 44vh · 데스크톱 최대 400px (하한 모바일 220px · 데스크톱 260px) 안에서 맞춘다.
+/* v36 홈 히어로 자동 맞춤 — 어떤 비율의 사진이 추가돼도 원본 전체(잘림 0% · 블러 0%)가 보이게.
+   사진의 naturalWidth/naturalHeight 비율 × width 100% 로 박스 높이(--hero-h)를 계산하고,
+   상한(모바일 72vh · 데스크톱 560px) 안에서는 박스 비율 = 사진 비율 → object-fit: fill (왜곡 0 · 잘림 0).
+   상한에 걸릴 때만 object-fit: contain + 배경 var(--surface) 위에 사진을 가운데 둔다(블러 레이어 없음).
    v32: 사진을 어둡게 덮는 그림자·비녜트는 쓰지 않고, 맨 아래 얇은 그라데이션과 최소한의
    text-shadow 로만 문구 가독성을 받친다(사진은 원래 밝기·색감 그대로). */
 function syncHeroBgSrc() {
@@ -8852,25 +8855,29 @@ function heroFit(img, animate) {
   if (!w) return;
   const mobile = isMobileHero();
   const vh = window.innerHeight || document.documentElement.clientHeight || 844;
-  const cap = mobile ? vh * 0.44 : 400;
-  const floor = mobile ? 220 : 260;
+  const cap = mobile ? vh * 0.72 : 560;              // 높이 안전 상한
   const ar = img.naturalWidth / img.naturalHeight;
-  const h = Math.round(Math.max(floor, Math.min(cap, w / ar)) * 10) / 10;
-  // contain 으로 실제 그려지는 사진의 좌우 경계와 가장자리 페이드 폭(%)을 계산해 마스크에 넘긴다.
-  const cw = Math.min(w, h * ar);
-  const left = (w - cw) / 2;
-  const feather = Math.min(24, cw * 0.08);
-  hero.style.setProperty("--fg-l", (left / w * 100).toFixed(2) + "%");
-  hero.style.setProperty("--fg-r", ((left + cw) / w * 100).toFixed(2) + "%");
-  hero.style.setProperty("--fg-f", (feather / w * 100).toFixed(2) + "%");
-  const prev = hero._heroH;
-  const changed = prev == null || Math.abs(prev - h) > 1;
-  if (!changed) return;
-  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
-  hero.style.transition = (animate && prev != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
-  hero._heroH = h;
-  hero.style.setProperty("--hero-h", h + "px");
+  const natural = w / ar;                             // width 100% 기준 원본 비율 높이
+  const capped = natural > cap + 0.5;                 // 상한에 걸릴 때만 contain
+  const h = Math.round(Math.min(cap, natural) * 10) / 10;
+  const mode = capped ? "contain" : "fill";
+  const prevH = hero._heroH;
+  const changedH = prevH == null || Math.abs(prevH - h) > 0.5;
+  const changedMode = hero._heroMode !== mode;
+  if (!changedH && !changedMode) return;
+  if (changedH) {
+    const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // 사진 비율이 달라 높이가 바뀔 때만 부드럽게 보간, 같은 비율이면 그대로 두어 튀지 않는다.
+    hero.style.transition = (animate && prevH != null && !reduce) ? "height .45s cubic-bezier(.2,.7,.2,1)" : "none";
+    hero._heroH = h;
+    hero.style.setProperty("--hero-h", h + "px");
+  }
+  if (changedMode) {
+    hero._heroMode = mode;
+    hero.style.setProperty("--hero-fit", mode);
+    hero.style.setProperty("--hero-pos", "50% 50%");
+    hero.style.setProperty("--hero-ar", img.naturalWidth + " / " + img.naturalHeight);
+  }
   if (hero._heroFitTimer != null) clearTimeout(hero._heroFitTimer);
   hero._heroFitTimer = setTimeout(() => { hero.style.transition = ""; hero._heroFitTimer = null; }, 520);
 }
