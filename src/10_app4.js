@@ -2218,6 +2218,9 @@ function verFootHtml() {
 }
 function pageChangelog() {
   const rel = [
+    { ic: "camera", t: "사진·파일 첨부, 한글 버튼으로", d: "사진 선택·교체·삭제를 한글 버튼 하나로 끝내고, 고른 사진은 그 자리에서 미리보기로 바로 확인합니다." },
+    { ic: "star", t: "화면 전체를 한 단계 더 정돈", d: "카드 테두리와 그림자, 제목과 설명의 글자 크기·굵기, 여백과 버튼 반응을 다듬어 라이트·다크 모두에서 더 또렷하고 차분하게 보입니다." },
+    { ic: "list", t: "하단 메뉴 표시선과 정렬 개선", d: "홈·실시간톡·전체메뉴 세 버튼의 표시선과 정렬을 바로잡아, 작은 화면에서도 카드와 하단 메뉴가 겹치지 않게 정리했습니다." },
     { ic: "clip", t: "위험요인 조사 21문항", d: "4개 분류 21문항을 양호·불량으로 원탭 기록하고, 불량 항목은 문제점·개선방향과 유해·위험 정도를 함께 남깁니다." },
     { ic: "checkc", t: "산안위 등급 심사표 120점", d: "위원회 심사 6개 항목 120점 채점과 최고·최저점을 제외한 절사평균으로 가·나·다·라 등급을 산출합니다." },
     { ic: "hardhat", t: "모바일 TBM 회의록 · QR 서명", d: "회의록·활동현황 양식을 모바일에서 작성하고, 현장 QR 링크로 비로그인 자필 서명까지 한곳에 모읍니다." },
@@ -3172,8 +3175,8 @@ function tbmEditFormHtml(d) {
           <div class="tbm-daily" id="tbmEditDailyBox">${TBM_DAILY_LABELS.map(([k, lb]) => { const v = dc[k] === "N" ? "N" : "Y"; return `<div class="tbm-daily-row"><span>${esc(lb)}</span><div class="tbm-yn" role="group"><button type="button" class="${v === "Y" ? "on" : ""}" data-act="tbmEditDaily" data-k="${k}" data-v="Y" aria-pressed="${v === "Y"}">Y</button><button type="button" class="${v === "N" ? "on" : ""}" data-act="tbmEditDaily" data-k="${k}" data-v="N" aria-pressed="${v === "N"}">N</button></div></div>`; }).join("")}</div></div>
         <div class="fld"><label>활동 사진 추가 · 교체</label>
           <div class="kp-photo-grid">
-            <label class="kp-photo-f"><span>사진 1 ${t.photo1AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto1" type="file" accept="image/*,.heic,.heif"></label>
-            <label class="kp-photo-f"><span>사진 2 ${t.photo2AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto2" type="file" accept="image/*,.heic,.heif"></label>
+            <div class="kp-photo-f"><span class="kp-photo-lb">사진 1 ${t.photo1AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto1" type="file" accept="image/*,.heic,.heif"></div>
+            <div class="kp-photo-f"><span class="kp-photo-lb">사진 2 ${t.photo2AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto2" type="file" accept="image/*,.heic,.heif"></div>
           </div></div>
         <div class="fp-pad-card" id="tbmEditHostPadCard">
           <div class="fp-pad-lead">${icon("paperclip", "sm")} 활동주관 서명 (다시 서명하면 교체됩니다)</div>
@@ -3396,6 +3399,7 @@ function paintTbmDetail() {
   const box = $("#tbmDetail");
   if (!box) return;
   box.innerHTML = tbmDetailHtml();
+  try { enhanceFileInputs(box); } catch (e) {}   // v39: 회의록 보완 폼의 사진 추가·교체 UI
   const pw = $("#tbmPrintWrap");
   if (pw) pw.innerHTML = (TBM.detail && TBM.detail.isAdmin)
     ? (`<div class="bp-page">${tbmRecordPrintHtml(TBM.detail)}</div><div class="bp-page">${tbmPrintHtml(TBM.detail)}</div>`) : "";
@@ -3914,8 +3918,8 @@ function pageTbmNew() {
         </div></div>
       <div class="fld"><label>활동 사진 <em>1~2장 · 촬영일자 자동 표기</em></label>
         <div class="kp-photo-grid">
-          <label class="kp-photo-f"><span>사진 1</span><input class="ps-file-input" id="tbmPhoto1" type="file" accept="image/*,.heic,.heif"></label>
-          <label class="kp-photo-f"><span>사진 2</span><input class="ps-file-input" id="tbmPhoto2" type="file" accept="image/*,.heic,.heif"></label>
+          <div class="kp-photo-f"><span class="kp-photo-lb">사진 1</span><input class="ps-file-input" id="tbmPhoto1" type="file" accept="image/*,.heic,.heif"></div>
+          <div class="kp-photo-f"><span class="kp-photo-lb">사진 2</span><input class="ps-file-input" id="tbmPhoto2" type="file" accept="image/*,.heic,.heif"></div>
         </div></div>
       <details class="kp-acc" style="padding:0 0 0 0">
         <summary class="kp-acc-h" style="list-style:none;cursor:pointer"><b>${icon("building", "sm")} 조직 정보 (사업팀 · 그룹 · 부서명)</b><span class="kp-acc-chev">${icon("chev", "sm")}</span></summary>
@@ -6658,15 +6662,15 @@ function pageKeeper() {
         <div class="v34-sec-b">
           <div class="kp-photo-grp"><b>${icon("camera", "sm")}개선 전 / 개선 후 (최대 2쌍)</b>
             <div class="kp-photo-grid">
-              <label class="kp-photo-f"><span>개선 전 1</span><input class="ps-file-input" id="keepPhotoBefore1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 후 1</span><input class="ps-file-input" id="keepPhotoAfter1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 전 2</span><input class="ps-file-input" id="keepPhotoBefore2" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 후 2</span><input class="ps-file-input" id="keepPhotoAfter2" type="file" accept="image/*,.heic,.heif"></label>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 전 1</span><input class="ps-file-input" id="keepPhotoBefore1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 후 1</span><input class="ps-file-input" id="keepPhotoAfter1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 전 2</span><input class="ps-file-input" id="keepPhotoBefore2" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 후 2</span><input class="ps-file-input" id="keepPhotoAfter2" type="file" accept="image/*,.heic,.heif"></div>
             </div></div>
           <div class="kp-photo-grp"><b>${icon("alert", "sm")}아차사고 발생 가능 사항 (2장)</b>
             <div class="kp-photo-grid">
-              <label class="kp-photo-f"><span>아차사고 1</span><input class="ps-file-input" id="keepPhotoNear1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>아차사고 2</span><input class="ps-file-input" id="keepPhotoNear2" type="file" accept="image/*,.heic,.heif"></label>
+              <div class="kp-photo-f"><span class="kp-photo-lb">아차사고 1</span><input class="ps-file-input" id="keepPhotoNear1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">아차사고 2</span><input class="ps-file-input" id="keepPhotoNear2" type="file" accept="image/*,.heic,.heif"></div>
             </div></div>
           <div class="fld"><label for="keepPhotoNote">사진 위치 · 설명</label><input class="input" id="keepPhotoNote" maxlength="500" data-keep="photoNote" value="${esc(v.photoNote || "")}" placeholder="예: 정문 검색대 앞 바닥"></div>
         </div>
@@ -7462,6 +7466,152 @@ function titleFor(segs) {
   return "시설보안 그룹 포털";
 }
 
+
+/* ============================================================
+   v39 — 사진·파일 첨부: 한글 커스텀 업로드 버튼 + 인라인 썸네일 미리보기
+   ------------------------------------------------------------
+   브라우저 기본 영문 "Choose File / No file chosen" 대신 화이트&블루 톤의
+   한글 버튼(사진 선택 → 사진 교체 · 삭제 ✕)과 선택 즉시 고정 종횡비 썸네일
+   (.fup-prev)을 보여 준다.
+   · 원본 <input type="file"> 의 id·files 는 그대로 유지하므로 제출 코드는 그대로다.
+   · 순회점검(#/patrol)의 .ps-file 사진 슬롯은 자체 UI(사진 촬영/선택 + 미리보기)가 있어 건드리지 않는다.
+   · 모든 동작은 render() → hydrate() 끝에서 enhanceFileInputs() 로 한 번에 붙는다.
+   ============================================================ */
+function fupSizeLabel(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+  return (Math.round(n / 1024 / 1024 * 10) / 10) + " MB";
+}
+function enhanceFileInputs(root) {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return 0;
+  const scope = (root && typeof root.querySelectorAll === "function") ? root : document;
+  const inputs = Array.from(scope.querySelectorAll('input[type="file"]'));
+  let done = 0;
+  inputs.forEach(inp => {
+    try {
+      if (!inp || !inp.dataset || inp.dataset.fupReady === "1") return;
+      if (inp.classList && inp.classList.contains("ps-file")) return;
+      if (!inp.parentNode || typeof inp.parentNode.insertBefore !== "function" || typeof document.createElement !== "function") return;
+      inp.dataset.fupReady = "1";
+      const accept = String((inp.getAttribute && inp.getAttribute("accept")) || "");
+      const isImg = /image\//.test(accept);
+      const multi = !!inp.multiple;
+      const compact = !!(inp.closest && inp.closest(".kp-photo-f"));
+      const id = inp.id || "file";
+      if (inp.removeAttribute) inp.removeAttribute("style");   // 인라인 스타일(있으면) 제거 — .fup-native 가 숨긴다
+      inp.classList.add("fup-native");
+      inp.setAttribute("tabindex", "-1");
+      inp.setAttribute("aria-hidden", "true");
+
+      const wrap = document.createElement("div");
+      wrap.className = "fup" + (isImg ? " fup-img" : " fup-file") + (compact ? " is-compact" : "") + (multi ? " is-multi" : "");
+      wrap.setAttribute("data-fup", id);
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      const bar = document.createElement("div"); bar.className = "fup-bar";
+      const pick = document.createElement("button");
+      pick.type = "button"; pick.className = "fup-pick"; pick.setAttribute("data-fup-act", "pick");
+      const pickIdle = isImg ? "사진 선택" : "파일 선택";
+      const pickSwap = multi ? "파일 다시 선택" : (isImg ? "사진 교체" : "파일 교체");
+      pick.innerHTML = `${icon(isImg ? "camera" : "file", "sm")}<span class="fup-pick-t">${pickIdle}</span>`;
+      const nm = document.createElement("span"); nm.className = "fup-name"; nm.setAttribute("aria-live", "polite");
+      const idleText = isImg ? "선택한 사진 없음" : "선택한 파일 없음";
+      nm.textContent = idleText;
+      const clr = document.createElement("button");
+      clr.type = "button"; clr.className = "fup-clear"; clr.setAttribute("data-fup-act", "clear");
+      clr.hidden = true;
+      clr.setAttribute("aria-label", isImg ? "선택한 사진 삭제" : "선택한 파일 삭제");
+      clr.innerHTML = icon("x", "sm");
+      bar.appendChild(pick); bar.appendChild(nm); bar.appendChild(clr);
+      wrap.appendChild(bar);
+
+      let prev = null, thumb = null, heicNote = null, list = null;
+      if (isImg) {
+        prev = document.createElement("div"); prev.className = "fup-prev"; prev.hidden = true;
+        thumb = document.createElement("img"); thumb.className = "fup-thumb"; thumb.alt = "선택한 사진 미리보기"; thumb.decoding = "async";
+        prev.appendChild(thumb);
+        wrap.appendChild(prev);
+        heicNote = document.createElement("span"); heicNote.className = "fup-heic"; heicNote.hidden = true;
+        heicNote.innerHTML = `${icon("camera", "sm")}<span>HEIC 사진 · 미리보기는 지원되지 않지만 그대로 저장됩니다</span>`;
+        wrap.appendChild(heicNote);
+      }
+      if (multi) {
+        list = document.createElement("div"); list.className = "fup-list"; list.hidden = true;
+        wrap.appendChild(list);
+      }
+      const pickT = pick.querySelector(".fup-pick-t");
+      const revoke = () => {
+        if (wrap._fupUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          try { URL.revokeObjectURL(wrap._fupUrl); } catch (e) {}
+        }
+        wrap._fupUrl = "";
+      };
+      const reset = () => {
+        revoke();
+        wrap.classList.remove("has-file", "is-heic");
+        if (pickT) pickT.textContent = pickIdle;
+        nm.textContent = idleText;
+        clr.hidden = true;
+        if (prev) { prev.hidden = true; if (thumb && thumb.removeAttribute) thumb.removeAttribute("src"); }
+        if (heicNote) heicNote.hidden = true;
+        if (list) { list.hidden = true; list.innerHTML = ""; }
+      };
+      pick.addEventListener("click", () => { try { inp.click(); } catch (e) {} });
+      clr.addEventListener("click", () => { try { inp.value = ""; } catch (e) {} reset(); });
+      inp.addEventListener("change", () => {
+        const files = inp.files ? Array.from(inp.files) : [];
+        if (!files.length) { reset(); return; }
+        revoke();
+        wrap.classList.add("has-file");
+        wrap.classList.remove("is-heic");
+        clr.hidden = false;
+        if (pickT) pickT.textContent = pickSwap;
+        if (multi) {
+          const shown = files.slice(0, 6);
+          if (list) {
+            list.innerHTML = shown.map(f => `<span class="fup-item">${icon("file", "sm")}<b>${esc(f.name)}</b><i>${esc(fupSizeLabel(f.size))}</i></span>`).join("")
+              + (files.length > shown.length ? `<span class="fup-more">외 ${files.length - shown.length}개 더</span>` : "");
+            list.hidden = false;
+          }
+          nm.textContent = `파일 ${files.length}개 선택됨`;
+          return;
+        }
+        const f = files[0];
+        nm.textContent = `${f.name} · ${fupSizeLabel(f.size)}`;
+        if (!isImg) return;
+        const showUrl = url => {
+          if (!url || !thumb || !prev) return;
+          wrap._fupUrl = url;
+          thumb.src = url;
+          prev.hidden = false;
+          if (heicNote) heicNote.hidden = true;
+        };
+        if (typeof isHeicFile === "function" && isHeicFile(f)) {
+          if (prev) prev.hidden = true;
+          if (heicNote) heicNote.hidden = false;
+          wrap.classList.add("is-heic");
+          try {
+            const conv = heicToJpeg(f);
+            if (conv && typeof conv.then === "function") {
+              conv.then(c => {
+                try { if (c && c !== f && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") showUrl(URL.createObjectURL(c)); }
+                catch (e) {}
+              }).catch(() => {});
+            }
+          } catch (e) {}
+          return;
+        }
+        try { if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") showUrl(URL.createObjectURL(f)); }
+        catch (e) {}
+      });
+      done++;
+    } catch (e) { /* 입력칸 하나의 문제로 화면 전체가 막히지 않게 */ }
+  });
+  return done;
+}
+
 function hydrate(segs) {
   const first = segs[0] || "";
 
@@ -7562,6 +7712,8 @@ function hydrate(segs) {
       go("#/search" + (v ? "?q=" + encodeURIComponent(v) : ""));
     });
   }
+  // v39: 이 화면의 사진·파일 첨부 input 을 한글 커스텀 업로드 UI 로 바꾼다.
+  try { enhanceFileInputs(document); } catch (e) {}
 }
 
 async function boot() {

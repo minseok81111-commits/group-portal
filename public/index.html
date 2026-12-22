@@ -4781,6 +4781,323 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
   .app.is-home-fit .view.is-home > .page.home { overflow: visible; }
   .app.is-home-fit .view.is-home .home-hero.bleed { flex: none; height: 260px; min-height: 0; }
 }
+
+/* ============================================================
+   v39 — UI·디자인 전면 고도화 (화이트 & 코퍼레이트 블루)
+   ------------------------------------------------------------
+   ① 카드 테두리·미세 그림자(라이트/다크 깊이감) ② 타이포 위계
+   ③ 버튼·칩·배지·포커스/액티브 피드백 ④ 상단 앱바·하단 탭바 정렬·대비
+   ⑤ 전체메뉴 아코디언 카드화·문서 일괄 출력 카드 ⑥ 사진·파일 첨부(.fup)
+   ⑦ 홈 카드-탭바 사이 여유 확보 · 탭 활성 표시선을 탭 안쪽으로(걸침 0)
+   ※ v38 한 화면 맞춤(100dvh)·히어로·스플래시·번쩍임 0 구조는 그대로 둔다.
+   ============================================================ */
+:root {
+  --v39-line: #D2E2F3;
+  --v39-line-2: #BFD4EA;
+  --v39-card-sh: 0 1px 2px rgba(13,27,50,.05), 0 2px 6px -2px rgba(13,27,50,.06), 0 14px 26px -20px rgba(13,27,50,.28);
+  --v39-card-sh-hover: 0 2px 6px rgba(13,27,50,.06), 0 16px 30px -18px rgba(13,27,50,.32);
+  --v39-appbar-bg: color-mix(in srgb, #FFFFFF 78%, transparent);
+  --v39-appbar-sh: 0 1px 0 rgba(13,27,50,.05), 0 10px 24px -22px rgba(13,27,50,.42);
+  --v39-tabbar-bg: color-mix(in srgb, #FFFFFF 95%, transparent);
+  --v39-tabbar-sh: 0 -1px 0 rgba(13,27,50,.04), 0 -14px 30px -24px rgba(13,27,50,.5);
+  --v39-tab-pill: var(--brand-soft);
+  --v39-tab-ring: var(--brand-line);
+  --v39-chip-sh: 0 1px 2px rgba(13,27,50,.04);
+  --v39-solid-top: #1272C8;
+  --v39-solid-mid: #0D66B8;
+  --v39-solid-bot: #0A579F;
+  --v39-solid-hover-top: #1A80D4;
+  --v39-solid-hover-mid: #0F6FC4;
+  --v39-solid-hover-bot: #0C62B0;
+  --v39-solid-sh: 0 1px 2px rgba(10,76,142,.28), 0 10px 20px -14px rgba(10,76,142,.6), inset 0 1px 0 rgba(255,255,255,.20);
+  --v39-fup-btn: var(--brand-soft);
+  --v39-fup-btn-ink: var(--brand-ink);
+  --v39-fup-btn-line: var(--brand-line);
+  --v39-prev-bg: var(--surface-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --v39-line: rgba(140,175,220,.21);
+    --v39-line-2: rgba(140,175,220,.31);
+    --v39-card-sh: 0 1px 2px rgba(0,0,0,.45), 0 12px 24px -16px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.045);
+    --v39-card-sh-hover: 0 2px 6px rgba(0,0,0,.45), 0 18px 32px -18px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
+    --v39-appbar-bg: color-mix(in srgb, #070E1A 88%, transparent);
+    --v39-appbar-sh: 0 1px 0 rgba(255,255,255,.05), 0 10px 24px -22px rgba(0,0,0,.92);
+    --v39-tabbar-bg: color-mix(in srgb, #0A121F 95%, transparent);
+    --v39-tabbar-sh: 0 -1px 0 rgba(140,175,220,.20), 0 -14px 30px -24px rgba(0,0,0,.95);
+    --v39-tab-pill: rgba(56,164,226,.20);
+    --v39-tab-ring: rgba(116,190,248,.42);
+    --v39-chip-sh: 0 1px 2px rgba(0,0,0,.35);
+    --v39-solid-top: #1C79CE;
+    --v39-solid-mid: #1668B8;
+    --v39-solid-bot: #115A9F;
+    --v39-solid-hover-top: #2487DC;
+    --v39-solid-hover-mid: #1B73C6;
+    --v39-solid-hover-bot: #1464AF;
+    --v39-solid-sh: 0 1px 2px rgba(0,0,0,.4), 0 10px 20px -12px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.16);
+    --v39-fup-btn: rgba(56,164,226,.20);
+    --v39-fup-btn-ink: var(--brand-ink);
+    --v39-fup-btn-line: rgba(116,190,248,.46);
+    --v39-prev-bg: #0E1828;
+  }
+}
+:root[data-theme="dark"] {
+  --v39-line: rgba(140,175,220,.21);
+  --v39-line-2: rgba(140,175,220,.31);
+  --v39-card-sh: 0 1px 2px rgba(0,0,0,.45), 0 12px 24px -16px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.045);
+  --v39-card-sh-hover: 0 2px 6px rgba(0,0,0,.45), 0 18px 32px -18px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
+  --v39-appbar-bg: color-mix(in srgb, #070E1A 88%, transparent);
+  --v39-appbar-sh: 0 1px 0 rgba(255,255,255,.05), 0 10px 24px -22px rgba(0,0,0,.92);
+  --v39-tabbar-bg: color-mix(in srgb, #0A121F 95%, transparent);
+  --v39-tabbar-sh: 0 -1px 0 rgba(140,175,220,.20), 0 -14px 30px -24px rgba(0,0,0,.95);
+  --v39-tab-pill: rgba(56,164,226,.20);
+  --v39-tab-ring: rgba(116,190,248,.42);
+  --v39-chip-sh: 0 1px 2px rgba(0,0,0,.35);
+  --v39-solid-top: #1C79CE;
+  --v39-solid-mid: #1668B8;
+  --v39-solid-bot: #115A9F;
+  --v39-solid-hover-top: #2487DC;
+  --v39-solid-hover-mid: #1B73C6;
+  --v39-solid-hover-bot: #1464AF;
+  --v39-solid-sh: 0 1px 2px rgba(0,0,0,.4), 0 10px 20px -12px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.16);
+  --v39-fup-btn: rgba(56,164,226,.20);
+  --v39-fup-btn-ink: var(--brand-ink);
+  --v39-fup-btn-line: rgba(116,190,248,.46);
+  --v39-prev-bg: #0E1828;
+}
+
+/* ---------- ① 카드 — 테두리·미세 그림자 깊이감 (과하지 않게) ---------- */
+.card,
+.soon-card,
+.admin-import,
+.admin-add,
+.admin-search {
+  border-color: var(--v39-line);
+  box-shadow: var(--v39-card-sh);
+}
+.card.hoverable { box-shadow: var(--v39-card-sh); }
+.card.hoverable:hover { border-color: var(--brand-line); box-shadow: var(--v39-card-sh-hover); }
+.hsc-card {
+  border-color: var(--v39-line);
+  border-radius: 18px;
+  box-shadow: var(--v39-card-sh);
+}
+.hsc-card:hover { border-color: var(--hsc-line, var(--brand-line)); box-shadow: var(--v39-card-sh-hover); }
+.hsc-card:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.cl-item { border-color: var(--v39-line); box-shadow: var(--v39-card-sh); }
+.cl-item.is-now { border-color: var(--brand-line); }
+.cl-hero { box-shadow: var(--v39-card-sh-hover); }
+
+/* ---------- ② 타이포 위계 ---------- */
+.pagehead .eyebrow { font-size: 11.5px; font-weight: 750; letter-spacing: .012em; color: var(--brand-ink); }
+.ptitle { letter-spacing: -.035em; font-weight: 800; }
+.pagehead .desc { font-size: 13px; line-height: 1.55; color: var(--ink-3); }
+.pagehead.compact .ptitle { font-size: 22px; }
+.pagehead.compact .desc { font-size: 12.5px; }
+.card-h h3 { font-size: 14.5px; font-weight: 750; letter-spacing: -.025em; }
+.fc-title { font-size: 15px; font-weight: 800; letter-spacing: -.02em; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.fld > label, .field > label { font-size: 12px; font-weight: 660; letter-spacing: -.005em; color: var(--ink-2); }
+.fld label em, .field label em { font-style: normal; font-weight: 550; font-size: 11px; color: var(--ink-3); margin-left: 4px; }
+.badge { font-weight: 700; letter-spacing: 0; padding: 2px 9px; }
+.v34-sec { border-radius: 18px; }
+.v34-sec-h { padding: 13px 15px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.v34-sec-h b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+.v34-num { box-shadow: 0 2px 5px -2px rgba(10,76,142,.55), inset 0 1px 0 rgba(255,255,255,.25); }
+.v34-sec-b { padding: 13px 15px; gap: 11px; }
+.kp-acc { border-color: var(--v39-line); box-shadow: var(--v39-card-sh); }
+.kp-acc-h b { font-weight: 800; letter-spacing: -.015em; }
+.kp-acc-i { border-color: var(--v39-line); }
+
+/* ---------- ③ 버튼·칩·포커스/액티브 피드백 ---------- */
+.btn { border-radius: 12px; font-weight: 650; letter-spacing: -.012em; }
+.btn.sm { border-radius: 11px; font-weight: 650; }
+.btn.ghost { background: color-mix(in srgb, var(--surface) 86%, transparent); border-color: var(--line-2); }
+.btn.ghost:hover { background: var(--surface-3); border-color: var(--line-3); }
+.btn.ghost .ic { color: var(--brand-ink); }
+.btn.solid {
+  background: linear-gradient(180deg, var(--v39-solid-top) 0%, var(--v39-solid-mid) 52%, var(--v39-solid-bot) 100%);
+  box-shadow: var(--v39-solid-sh);
+}
+.btn.solid:hover { background: linear-gradient(180deg, var(--v39-solid-hover-top) 0%, var(--v39-solid-hover-mid) 52%, var(--v39-solid-hover-bot) 100%); }
+.btn.solid:active { background: var(--brand-lo); box-shadow: inset 0 2px 5px rgba(0,0,0,.22); }
+.btn:active { transform: scale(.975); }
+.btn:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.btn:disabled { box-shadow: none; }
+.chip { box-shadow: var(--v39-chip-sh); font-weight: 650; }
+.chip.on { background: linear-gradient(180deg, var(--v39-solid-top), var(--brand)); border-color: transparent; box-shadow: var(--v39-solid-sh); }
+.chip:active { transform: scale(.97); }
+.input, .select, textarea.input { border-color: var(--line-2); background: var(--surface-2); }
+.input:hover, .select:hover, textarea.input:hover { border-color: var(--line-3); }
+.input:focus, .select:focus, textarea.input:focus { border-color: var(--brand-ink); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-soft); }
+.fp-pad-card { border-color: var(--v39-line); border-top: 3px solid var(--brand); border-radius: 14px; }
+
+/* ---------- ④ 상단 앱바 ---------- */
+.appbar {
+  background: var(--v39-appbar-bg);
+  border-bottom: 1px solid var(--v39-line);
+  transition: box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.appbar.is-compact { box-shadow: var(--v39-appbar-sh); }
+.appbar .ab-brand { border-color: var(--v39-line); box-shadow: 0 1px 2px rgba(13,27,50,.07); }
+.appbar .ab-brand-name { letter-spacing: -.035em; }
+.appbar #abDate { color: var(--ink-3); letter-spacing: -.005em; }
+.appbar .ab-user .badge { font-weight: 700; letter-spacing: 0; }
+.iconbtn { border-radius: 12px; }
+.iconbtn:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ---------- ⑤ 하단 탭바 — 활성 표시선을 탭 안쪽으로(카드/탭바 경계 걸침 0) ---------- */
+.tab-item { position: relative; }
+.tab-ic { transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur-fast) var(--ease); }
+.tab-item.active .tab-ic { background: var(--v39-tab-pill); box-shadow: inset 0 0 0 1px var(--v39-tab-ring); }
+.tab-item:active .tab-ic { transform: scale(.95); }
+.tab-item .tab-lb { letter-spacing: -.012em; }
+.tab-item .tab-badge { box-shadow: 0 0 0 2px var(--surface); }
+@media (max-width: 699px) {
+  .tabbar {
+    background: var(--v39-tabbar-bg);
+    border-top: 1px solid var(--v39-line);
+    box-shadow: var(--v39-tabbar-sh);
+    padding-bottom: calc(7px + env(safe-area-inset-bottom));
+  }
+  /* v38 결함 수정: ::before 가 top:-6px 로 탭바 위 테두리 밖(카드 아래)까지 걸치던 문제 → 탭 안쪽 상단에 떠 있는 짧은 바 */
+  .tab-item.active::before {
+    top: 2px; left: 50%; width: 20px; height: 3px; margin-left: -10px;
+    border-radius: var(--r-full); background: var(--brand);
+  }
+  .tab-item { padding-top: 8px; }
+}
+@media (min-width: 700px) {
+  .tabbar .tab-item.active::before { display: none; }
+}
+
+/* ---------- ⑥ 전체메뉴 — 아코디언을 카드 한 장으로 · 검색창 필드형 ---------- */
+.menu-search {
+  background: var(--surface); border: 1px solid var(--v39-line); border-radius: 14px;
+  padding: 0 8px 0 12px; gap: 6px; min-height: 52px; box-shadow: var(--v39-card-sh);
+}
+.menu-search-ic { color: var(--ink-3); }
+.menu-search .input { font-size: 15px; padding: 0 4px; min-height: 50px; }
+.home-menu {
+  background: var(--surface); border: 1px solid var(--v39-line); border-radius: var(--r-l);
+  box-shadow: var(--v39-card-sh); padding: 0 14px; overflow: hidden;
+}
+.home-menu .acc { border-top: 0; }
+.home-menu .acc-item { border-bottom: 1px solid var(--line); }
+.home-menu .acc-item:last-child { border-bottom: 0; }
+.home-menu .acc-btn { min-height: 58px; padding: 0 2px; }
+.home-menu .acc-title { font-size: 15px; font-weight: 750; letter-spacing: -.025em; }
+.home-menu .acc-chev {
+  width: 30px; height: 30px; border-radius: 50%; background: var(--surface-3); color: var(--ink-2);
+  transition: transform var(--dur-slow) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.home-menu .acc-item.open .acc-chev { background: var(--brand); color: var(--on-brand); }
+.home-menu .acc-body { padding: 0 0 14px; }
+.home-menu .acc-list { border-radius: 14px; background: var(--surface-2); }
+
+/* ---------- ⑦ 문서 일괄 출력 카드 · 실무 폼 ---------- */
+.xp-card {
+  position: relative; overflow: hidden; border-top: 1px solid var(--v39-line);
+  padding: 16px 14px 14px; gap: 11px;
+  background: var(--surface);
+}
+.xp-card::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: linear-gradient(90deg, var(--brand-hi) 0%, var(--brand) 46%, var(--brand-2) 100%);
+}
+.xp-head { gap: 7px; }
+.xp-head > .ic { color: var(--brand-ink); }
+.xp-head b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+.xp-sub { font-size: 11.5px; font-weight: 550; }
+.xp-date label { font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.xp-hint { font-size: 11.5px; color: var(--ink-3); }
+.cl-sec-h { font-size: 15px; letter-spacing: -.02em; }
+.cl-item-t { letter-spacing: -.02em; }
+.cl-old-item { border-color: var(--v39-line); }
+
+/* ---------- ⑧ 홈 4대 실무 카드 — 탭바와 시각적 분리(여유 6px 추가) ---------- */
+@media (max-width: 959px) {
+  .app.is-home-fit .view.is-home { padding-bottom: calc(var(--nav-h, 65px) + 6px); }
+}
+
+/* ---------- ⑨ 사진·파일 첨부 — 한글 커스텀 업로드 버튼 + 인라인 썸네일 ---------- */
+.fup { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
+.fup > input.fup-native {
+  position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; opacity: 0 !important; overflow: hidden !important;
+  clip: rect(0 0 0 0) !important; pointer-events: none !important; white-space: nowrap !important;
+}
+.fup-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fup-pick {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  min-height: 44px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--v39-fup-btn-line); background: var(--v39-fup-btn); color: var(--v39-fup-btn-ink);
+  font-size: 13px; font-weight: 750; letter-spacing: -.015em; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.fup-pick .ic { width: 16px; height: 16px; }
+.fup-pick:hover { background: var(--surface-3); border-color: var(--brand); }
+.fup-pick:active { transform: scale(.97); }
+.fup-pick:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.fup.has-file .fup-pick { background: var(--surface); border-color: var(--brand-line); box-shadow: none; }
+.fup .fup-pick-t { font-size: 13px; font-weight: 750; color: inherit; letter-spacing: inherit; line-height: 1; }
+.fup-name {
+  flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink-3); letter-spacing: -.005em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fup.has-file .fup-name { color: var(--ink-2); font-weight: 650; }
+.fup-clear {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink-2);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.fup-clear:hover { border-color: var(--bad-line); background: var(--bad-soft); color: var(--bad); }
+.fup-clear:active { transform: scale(.95); }
+.fup-clear:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.fup-prev {
+  position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 190px; overflow: hidden;
+  border-radius: 14px; border: 1px solid var(--v39-line); background: var(--v39-prev-bg);
+}
+.fup-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fup-heic {
+  display: flex; align-items: center; gap: 6px; padding: 9px 11px; border-radius: 11px;
+  border: 1px dashed var(--line-3); background: var(--surface-2);
+  font-size: 11.5px; font-weight: 600; color: var(--ink-2); line-height: 1.45;
+}
+.fup-heic .ic { color: var(--brand-ink); flex: none; }
+.fup .fup-heic span { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.fup-list { display: flex; flex-direction: column; gap: 6px; }
+.fup-item {
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--ink-2);
+}
+.fup-item .ic { color: var(--brand-ink); flex: none; }
+.fup-item b { font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+.fup-item i { font-style: normal; flex: none; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.fup-more { font-size: 11.5px; color: var(--ink-3); padding: 0 2px; }
+
+/* 좁은 2열 사진 카드(.kp-photo-f) 안의 컴팩트 변형 */
+.kp-photo-f { gap: 6px; padding: 10px; border-style: solid; border-color: var(--line-2); border-radius: 14px; background: var(--surface-2); }
+.kp-photo-f > .kp-photo-lb { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 750; color: var(--ink-2); letter-spacing: -.01em; }
+.kp-photo-f > .kp-photo-lb::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-2); flex: none; }
+.fup.is-compact { gap: 6px; }
+.fup.is-compact .fup-bar { flex-wrap: wrap; gap: 6px; }
+/* 1행: [사진 선택] [✕] · 2행: 파일명 · 3행: 썸네일 (order 로 줄바꿈 순서를 고정) */
+.fup.is-compact .fup-pick { order: 1; flex: 1 1 auto; min-height: 44px; padding: 0 6px; gap: 4px; font-size: 11.5px; border-radius: 11px; }
+.fup.is-compact .fup-pick .ic { width: 15px; height: 15px; }
+.fup.is-compact .fup-pick-t { font-size: 11.5px; }
+.fup.is-compact .fup-clear { order: 2; width: 44px; height: 44px; border-radius: 11px; }
+.fup.is-compact .fup-name { order: 3; flex: 1 1 100%; font-size: 11px; min-height: 16px; line-height: 16px; }
+.fup.is-compact .fup-prev { order: 4; aspect-ratio: 4 / 3; border-radius: 11px; }
+
+/* 관리자 엑셀·CSV 일괄 등록 줄 */
+.admin-import .ai-row > .fup { flex: 1 1 220px; min-width: 0; }
+.admin-import input[type="file"].fup-native { flex: none; }
+@media (max-width: 520px) { .admin-import .ai-row > .fup { flex: 1 1 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .chip, .hsc-card, .tab-ic, .acc-chev, .fup-pick, .fup-clear { transition: none !important; }
+}
 </style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -9643,6 +9960,9 @@ function verFootHtml() {
 }
 function pageChangelog() {
   const rel = [
+    { ic: "camera", t: "사진·파일 첨부, 한글 버튼으로", d: "사진 선택·교체·삭제를 한글 버튼 하나로 끝내고, 고른 사진은 그 자리에서 미리보기로 바로 확인합니다." },
+    { ic: "star", t: "화면 전체를 한 단계 더 정돈", d: "카드 테두리와 그림자, 제목과 설명의 글자 크기·굵기, 여백과 버튼 반응을 다듬어 라이트·다크 모두에서 더 또렷하고 차분하게 보입니다." },
+    { ic: "list", t: "하단 메뉴 표시선과 정렬 개선", d: "홈·실시간톡·전체메뉴 세 버튼의 표시선과 정렬을 바로잡아, 작은 화면에서도 카드와 하단 메뉴가 겹치지 않게 정리했습니다." },
     { ic: "clip", t: "위험요인 조사 21문항", d: "4개 분류 21문항을 양호·불량으로 원탭 기록하고, 불량 항목은 문제점·개선방향과 유해·위험 정도를 함께 남깁니다." },
     { ic: "checkc", t: "산안위 등급 심사표 120점", d: "위원회 심사 6개 항목 120점 채점과 최고·최저점을 제외한 절사평균으로 가·나·다·라 등급을 산출합니다." },
     { ic: "hardhat", t: "모바일 TBM 회의록 · QR 서명", d: "회의록·활동현황 양식을 모바일에서 작성하고, 현장 QR 링크로 비로그인 자필 서명까지 한곳에 모읍니다." },
@@ -10597,8 +10917,8 @@ function tbmEditFormHtml(d) {
           <div class="tbm-daily" id="tbmEditDailyBox">${TBM_DAILY_LABELS.map(([k, lb]) => { const v = dc[k] === "N" ? "N" : "Y"; return `<div class="tbm-daily-row"><span>${esc(lb)}</span><div class="tbm-yn" role="group"><button type="button" class="${v === "Y" ? "on" : ""}" data-act="tbmEditDaily" data-k="${k}" data-v="Y" aria-pressed="${v === "Y"}">Y</button><button type="button" class="${v === "N" ? "on" : ""}" data-act="tbmEditDaily" data-k="${k}" data-v="N" aria-pressed="${v === "N"}">N</button></div></div>`; }).join("")}</div></div>
         <div class="fld"><label>활동 사진 추가 · 교체</label>
           <div class="kp-photo-grid">
-            <label class="kp-photo-f"><span>사진 1 ${t.photo1AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto1" type="file" accept="image/*,.heic,.heif"></label>
-            <label class="kp-photo-f"><span>사진 2 ${t.photo2AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto2" type="file" accept="image/*,.heic,.heif"></label>
+            <div class="kp-photo-f"><span class="kp-photo-lb">사진 1 ${t.photo1AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto1" type="file" accept="image/*,.heic,.heif"></div>
+            <div class="kp-photo-f"><span class="kp-photo-lb">사진 2 ${t.photo2AttachmentId ? "(등록됨)" : ""}</span><input class="ps-file-input" id="tbmEditPhoto2" type="file" accept="image/*,.heic,.heif"></div>
           </div></div>
         <div class="fp-pad-card" id="tbmEditHostPadCard">
           <div class="fp-pad-lead">${icon("paperclip", "sm")} 활동주관 서명 (다시 서명하면 교체됩니다)</div>
@@ -10821,6 +11141,7 @@ function paintTbmDetail() {
   const box = $("#tbmDetail");
   if (!box) return;
   box.innerHTML = tbmDetailHtml();
+  try { enhanceFileInputs(box); } catch (e) {}   // v39: 회의록 보완 폼의 사진 추가·교체 UI
   const pw = $("#tbmPrintWrap");
   if (pw) pw.innerHTML = (TBM.detail && TBM.detail.isAdmin)
     ? (`<div class="bp-page">${tbmRecordPrintHtml(TBM.detail)}</div><div class="bp-page">${tbmPrintHtml(TBM.detail)}</div>`) : "";
@@ -11339,8 +11660,8 @@ function pageTbmNew() {
         </div></div>
       <div class="fld"><label>활동 사진 <em>1~2장 · 촬영일자 자동 표기</em></label>
         <div class="kp-photo-grid">
-          <label class="kp-photo-f"><span>사진 1</span><input class="ps-file-input" id="tbmPhoto1" type="file" accept="image/*,.heic,.heif"></label>
-          <label class="kp-photo-f"><span>사진 2</span><input class="ps-file-input" id="tbmPhoto2" type="file" accept="image/*,.heic,.heif"></label>
+          <div class="kp-photo-f"><span class="kp-photo-lb">사진 1</span><input class="ps-file-input" id="tbmPhoto1" type="file" accept="image/*,.heic,.heif"></div>
+          <div class="kp-photo-f"><span class="kp-photo-lb">사진 2</span><input class="ps-file-input" id="tbmPhoto2" type="file" accept="image/*,.heic,.heif"></div>
         </div></div>
       <details class="kp-acc" style="padding:0 0 0 0">
         <summary class="kp-acc-h" style="list-style:none;cursor:pointer"><b>${icon("building", "sm")} 조직 정보 (사업팀 · 그룹 · 부서명)</b><span class="kp-acc-chev">${icon("chev", "sm")}</span></summary>
@@ -14083,15 +14404,15 @@ function pageKeeper() {
         <div class="v34-sec-b">
           <div class="kp-photo-grp"><b>${icon("camera", "sm")}개선 전 / 개선 후 (최대 2쌍)</b>
             <div class="kp-photo-grid">
-              <label class="kp-photo-f"><span>개선 전 1</span><input class="ps-file-input" id="keepPhotoBefore1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 후 1</span><input class="ps-file-input" id="keepPhotoAfter1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 전 2</span><input class="ps-file-input" id="keepPhotoBefore2" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>개선 후 2</span><input class="ps-file-input" id="keepPhotoAfter2" type="file" accept="image/*,.heic,.heif"></label>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 전 1</span><input class="ps-file-input" id="keepPhotoBefore1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 후 1</span><input class="ps-file-input" id="keepPhotoAfter1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 전 2</span><input class="ps-file-input" id="keepPhotoBefore2" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">개선 후 2</span><input class="ps-file-input" id="keepPhotoAfter2" type="file" accept="image/*,.heic,.heif"></div>
             </div></div>
           <div class="kp-photo-grp"><b>${icon("alert", "sm")}아차사고 발생 가능 사항 (2장)</b>
             <div class="kp-photo-grid">
-              <label class="kp-photo-f"><span>아차사고 1</span><input class="ps-file-input" id="keepPhotoNear1" type="file" accept="image/*,.heic,.heif"></label>
-              <label class="kp-photo-f"><span>아차사고 2</span><input class="ps-file-input" id="keepPhotoNear2" type="file" accept="image/*,.heic,.heif"></label>
+              <div class="kp-photo-f"><span class="kp-photo-lb">아차사고 1</span><input class="ps-file-input" id="keepPhotoNear1" type="file" accept="image/*,.heic,.heif"></div>
+              <div class="kp-photo-f"><span class="kp-photo-lb">아차사고 2</span><input class="ps-file-input" id="keepPhotoNear2" type="file" accept="image/*,.heic,.heif"></div>
             </div></div>
           <div class="fld"><label for="keepPhotoNote">사진 위치 · 설명</label><input class="input" id="keepPhotoNote" maxlength="500" data-keep="photoNote" value="${esc(v.photoNote || "")}" placeholder="예: 정문 검색대 앞 바닥"></div>
         </div>
@@ -14887,6 +15208,152 @@ function titleFor(segs) {
   return "시설보안 그룹 포털";
 }
 
+
+/* ============================================================
+   v39 — 사진·파일 첨부: 한글 커스텀 업로드 버튼 + 인라인 썸네일 미리보기
+   ------------------------------------------------------------
+   브라우저 기본 영문 "Choose File / No file chosen" 대신 화이트&블루 톤의
+   한글 버튼(사진 선택 → 사진 교체 · 삭제 ✕)과 선택 즉시 고정 종횡비 썸네일
+   (.fup-prev)을 보여 준다.
+   · 원본 <input type="file"> 의 id·files 는 그대로 유지하므로 제출 코드는 그대로다.
+   · 순회점검(#/patrol)의 .ps-file 사진 슬롯은 자체 UI(사진 촬영/선택 + 미리보기)가 있어 건드리지 않는다.
+   · 모든 동작은 render() → hydrate() 끝에서 enhanceFileInputs() 로 한 번에 붙는다.
+   ============================================================ */
+function fupSizeLabel(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+  return (Math.round(n / 1024 / 1024 * 10) / 10) + " MB";
+}
+function enhanceFileInputs(root) {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return 0;
+  const scope = (root && typeof root.querySelectorAll === "function") ? root : document;
+  const inputs = Array.from(scope.querySelectorAll('input[type="file"]'));
+  let done = 0;
+  inputs.forEach(inp => {
+    try {
+      if (!inp || !inp.dataset || inp.dataset.fupReady === "1") return;
+      if (inp.classList && inp.classList.contains("ps-file")) return;
+      if (!inp.parentNode || typeof inp.parentNode.insertBefore !== "function" || typeof document.createElement !== "function") return;
+      inp.dataset.fupReady = "1";
+      const accept = String((inp.getAttribute && inp.getAttribute("accept")) || "");
+      const isImg = /image\//.test(accept);
+      const multi = !!inp.multiple;
+      const compact = !!(inp.closest && inp.closest(".kp-photo-f"));
+      const id = inp.id || "file";
+      if (inp.removeAttribute) inp.removeAttribute("style");   // 인라인 스타일(있으면) 제거 — .fup-native 가 숨긴다
+      inp.classList.add("fup-native");
+      inp.setAttribute("tabindex", "-1");
+      inp.setAttribute("aria-hidden", "true");
+
+      const wrap = document.createElement("div");
+      wrap.className = "fup" + (isImg ? " fup-img" : " fup-file") + (compact ? " is-compact" : "") + (multi ? " is-multi" : "");
+      wrap.setAttribute("data-fup", id);
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      const bar = document.createElement("div"); bar.className = "fup-bar";
+      const pick = document.createElement("button");
+      pick.type = "button"; pick.className = "fup-pick"; pick.setAttribute("data-fup-act", "pick");
+      const pickIdle = isImg ? "사진 선택" : "파일 선택";
+      const pickSwap = multi ? "파일 다시 선택" : (isImg ? "사진 교체" : "파일 교체");
+      pick.innerHTML = `${icon(isImg ? "camera" : "file", "sm")}<span class="fup-pick-t">${pickIdle}</span>`;
+      const nm = document.createElement("span"); nm.className = "fup-name"; nm.setAttribute("aria-live", "polite");
+      const idleText = isImg ? "선택한 사진 없음" : "선택한 파일 없음";
+      nm.textContent = idleText;
+      const clr = document.createElement("button");
+      clr.type = "button"; clr.className = "fup-clear"; clr.setAttribute("data-fup-act", "clear");
+      clr.hidden = true;
+      clr.setAttribute("aria-label", isImg ? "선택한 사진 삭제" : "선택한 파일 삭제");
+      clr.innerHTML = icon("x", "sm");
+      bar.appendChild(pick); bar.appendChild(nm); bar.appendChild(clr);
+      wrap.appendChild(bar);
+
+      let prev = null, thumb = null, heicNote = null, list = null;
+      if (isImg) {
+        prev = document.createElement("div"); prev.className = "fup-prev"; prev.hidden = true;
+        thumb = document.createElement("img"); thumb.className = "fup-thumb"; thumb.alt = "선택한 사진 미리보기"; thumb.decoding = "async";
+        prev.appendChild(thumb);
+        wrap.appendChild(prev);
+        heicNote = document.createElement("span"); heicNote.className = "fup-heic"; heicNote.hidden = true;
+        heicNote.innerHTML = `${icon("camera", "sm")}<span>HEIC 사진 · 미리보기는 지원되지 않지만 그대로 저장됩니다</span>`;
+        wrap.appendChild(heicNote);
+      }
+      if (multi) {
+        list = document.createElement("div"); list.className = "fup-list"; list.hidden = true;
+        wrap.appendChild(list);
+      }
+      const pickT = pick.querySelector(".fup-pick-t");
+      const revoke = () => {
+        if (wrap._fupUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          try { URL.revokeObjectURL(wrap._fupUrl); } catch (e) {}
+        }
+        wrap._fupUrl = "";
+      };
+      const reset = () => {
+        revoke();
+        wrap.classList.remove("has-file", "is-heic");
+        if (pickT) pickT.textContent = pickIdle;
+        nm.textContent = idleText;
+        clr.hidden = true;
+        if (prev) { prev.hidden = true; if (thumb && thumb.removeAttribute) thumb.removeAttribute("src"); }
+        if (heicNote) heicNote.hidden = true;
+        if (list) { list.hidden = true; list.innerHTML = ""; }
+      };
+      pick.addEventListener("click", () => { try { inp.click(); } catch (e) {} });
+      clr.addEventListener("click", () => { try { inp.value = ""; } catch (e) {} reset(); });
+      inp.addEventListener("change", () => {
+        const files = inp.files ? Array.from(inp.files) : [];
+        if (!files.length) { reset(); return; }
+        revoke();
+        wrap.classList.add("has-file");
+        wrap.classList.remove("is-heic");
+        clr.hidden = false;
+        if (pickT) pickT.textContent = pickSwap;
+        if (multi) {
+          const shown = files.slice(0, 6);
+          if (list) {
+            list.innerHTML = shown.map(f => `<span class="fup-item">${icon("file", "sm")}<b>${esc(f.name)}</b><i>${esc(fupSizeLabel(f.size))}</i></span>`).join("")
+              + (files.length > shown.length ? `<span class="fup-more">외 ${files.length - shown.length}개 더</span>` : "");
+            list.hidden = false;
+          }
+          nm.textContent = `파일 ${files.length}개 선택됨`;
+          return;
+        }
+        const f = files[0];
+        nm.textContent = `${f.name} · ${fupSizeLabel(f.size)}`;
+        if (!isImg) return;
+        const showUrl = url => {
+          if (!url || !thumb || !prev) return;
+          wrap._fupUrl = url;
+          thumb.src = url;
+          prev.hidden = false;
+          if (heicNote) heicNote.hidden = true;
+        };
+        if (typeof isHeicFile === "function" && isHeicFile(f)) {
+          if (prev) prev.hidden = true;
+          if (heicNote) heicNote.hidden = false;
+          wrap.classList.add("is-heic");
+          try {
+            const conv = heicToJpeg(f);
+            if (conv && typeof conv.then === "function") {
+              conv.then(c => {
+                try { if (c && c !== f && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") showUrl(URL.createObjectURL(c)); }
+                catch (e) {}
+              }).catch(() => {});
+            }
+          } catch (e) {}
+          return;
+        }
+        try { if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") showUrl(URL.createObjectURL(f)); }
+        catch (e) {}
+      });
+      done++;
+    } catch (e) { /* 입력칸 하나의 문제로 화면 전체가 막히지 않게 */ }
+  });
+  return done;
+}
+
 function hydrate(segs) {
   const first = segs[0] || "";
 
@@ -14987,6 +15454,8 @@ function hydrate(segs) {
       go("#/search" + (v ? "?q=" + encodeURIComponent(v) : ""));
     });
   }
+  // v39: 이 화면의 사진·파일 첨부 input 을 한글 커스텀 업로드 UI 로 바꾼다.
+  try { enhanceFileInputs(document); } catch (e) {}
 }
 
 async function boot() {
