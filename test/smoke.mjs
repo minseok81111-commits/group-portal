@@ -297,11 +297,13 @@ const heroStarts = vm.runInContext('(function(){ const a = []; let p = -1; for (
 check("home hero random start covers all 7 and never repeats previous", new Set(heroStarts).size === 7 && heroStarts.every((v, i) => v >= 0 && v < 7 && (i === 0 || v !== heroStarts[i - 1])));
 check("home hero autoplay timer is cleared on route change", vm.runInContext('state.heroTimer = 123; state.heroFadeTimer = 456; stopHeroSlides(); state.heroTimer === null && state.heroFadeTimer === null', sandbox));
 check("home branding + greeting only (no chips/buttons/numbers)", homeHtml.includes("HUMAN TSS · HS2 사업팀") && homeHtml.includes("님</h2>") && !homeHtml.includes("hero-actions") && !homeHtml.includes("hero-meta") && !homeHtml.includes("hero-lead") && !homeHtml.includes("hh-meta"));
-// v30 — 히어로 → 현장 페이퍼리스 4대 실무 카드(모바일 2×2 · 데스크톱 4열) → 실시간 톡 카드. 그 밖의 홈 블록은 없다.
+// v38 — 히어로 → 현장 페이퍼리스 4대 실무 카드까지. 실시간 톡 미리보기 카드는 홈에서 완전히 뺐고(탭바 '실시간톡' #/live 로만 진입),
+//       홈일 때만 .app 에 is-home-fit 이 붙어 100dvh 한 화면 자동 맞춤. 그 밖의 홈 블록은 없다.
 const homeAfterHero = homeHtml.replace(/^[\s\S]*?<\/section>/, "").trim();
 const homeShortAt = homeAfterHero.indexOf('class="home-shortcuts"');
-const homeLiveAt = homeAfterHero.indexOf('id="homeLive"');
-check("v30 home = hero → 4 shortcut cards → live chat card, nothing else", (homeHtml.match(/<section/g) || []).length === 2 && homeAfterHero.startsWith('<div class="home-shortcuts" id="homeShortcuts"') && homeLiveAt > homeShortAt && /^<div class="home-shortcuts"[^>]*>\s*<div class="hsc-grid">[\s\S]*<\/div>\s*<\/div>\s*<div class="home-live" id="homeLive"><section class="card livechat compact"/.test(homeAfterHero) && homeAfterHero.includes('id="liveList"') && homeAfterHero.includes('id="liveForm"') && homeAfterHero.includes('aria-label="실시간 현장 톡"') && homeAfterHero.endsWith("</section></div>\n  </div>") && !homeAfterHero.includes("home-body") && !homeAfterHero.includes("home-menu") && !homeAfterHero.includes("wxCard") && !homeAfterHero.includes("install-cta") && !homeAfterHero.includes('href="#/patrol"') && !homeAfterHero.includes('href="#/issues"') && !homeAfterHero.includes("<p") && !homeAfterHero.includes("<ul"), JSON.stringify({ sec: (homeHtml.match(/<section/g) || []).length, homeShortAt, homeLiveAt, head: homeAfterHero.slice(0, 100), tail: homeAfterHero.slice(-60), p: homeAfterHero.includes("<p"), ul: homeAfterHero.includes("<ul") }));
+check("v38 home = hero → 4 shortcut cards only (no live chat preview), nothing else", (homeHtml.match(/<section/g) || []).length === 1 && homeAfterHero.startsWith('<div class="home-shortcuts" id="homeShortcuts"') && homeShortAt >= 0 && /^<div class="home-shortcuts"[^>]*>\s*<div class="hsc-grid">[\s\S]*<\/div>\s*<\/div>$/.test(homeAfterHero) && !homeHtml.includes("homeLive") && !homeHtml.includes("home-live") && !homeHtml.includes("liveList") && !homeHtml.includes("liveForm") && !homeHtml.includes('aria-label="실시간 현장 톡"') && !homeAfterHero.includes("home-body") && !homeAfterHero.includes("home-menu") && !homeAfterHero.includes("wxCard") && !homeAfterHero.includes("install-cta") && !homeAfterHero.includes('href="#/patrol"') && !homeAfterHero.includes('href="#/issues"') && !homeAfterHero.includes("<p") && !homeAfterHero.includes("<ul"), JSON.stringify({ sec: (homeHtml.match(/<section/g) || []).length, homeShortAt, head: homeAfterHero.slice(0, 100), tail: homeAfterHero.slice(-60), live: homeHtml.includes("homeLive") || homeHtml.includes("liveList") || homeHtml.includes('aria-label="실시간 현장 톡"'), p: homeAfterHero.includes("<p"), ul: homeAfterHero.includes("<ul") }));
+check("v38 home #app flagged is-home-fit (100dvh one-screen fit)", sandbox.document.querySelector("#app").classList.contains("is-home-fit"));
+check("v38 home has no 실시간 톡 preview text in #view", !view.innerHTML.includes("실시간 톡") && !view.innerHTML.includes("실시간 현장 톡"));
 check("home 4 shortcut cards (route · icon · count) in order", (homeHtml.match(/class="hsc-card /g) || []).length === 4 && ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"].every((r, i) => homeHtml.indexOf('href="' + r + '"') > 0 && homeHtml.indexOf('href="' + r + '"') < (i < 3 ? homeHtml.indexOf('href="' + ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"][i + 1] + '"') : 1e9)) && ["산안위 개선제안", "위험성평가 의견청취", "모바일 TBM", "안전지킴이"].every(t => homeHtml.includes('>' + t + '</span>')) && ["#i-file", "#i-chat", "#i-hardhat", "#i-shieldc"].every(i => homeHtml.includes(i)) && (homeHtml.match(/class="hsc-n"><b>(–|0)<\/b>/g) || []).length === 4);
 vm.runInContext('WORK = { proposals: { total: 5, pending: 2, submitted: 2, reviewing: 0, adopted: 3 }, risk: { total: 4, pending: 1, open: 1, linked: 0, resolved: 3 }, keeper: { total: 7, today: 2, pending: 3, confirmed: 4 }, tbm: { total: 6, open: 2, pending: 1 } }; location.hash = "#/"; render();', sandbox);
 const homeWorkHtml = view.innerHTML;
@@ -315,7 +317,7 @@ check("v30 bottom tabbar = 홈 · 실시간톡 · 전체메뉴 3 tabs (순회사
 
 // 전체메뉴(#/menu)에만 대분류 4개 아코디언 + 검색창 · 15개 라우트 (기본 닫힘 · 한 번에 하나만)
 location.hash = "#/menu"; sandbox.render();
-check("menu view not is-home", !view.classList.contains("is-home"));
+check("menu view not is-home", !view.classList.contains("is-home") && !sandbox.document.querySelector("#app").classList.contains("is-home-fit"));
 const menuHtml = view.innerHTML;
 const accItems = menuHtml.match(/class="acc-item/g) || [];
 const accBtns = menuHtml.match(/class="acc-btn"/g) || [];
@@ -455,7 +457,7 @@ check("v33 proposal legacy print still contains old 결과서 when no committee 
 
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/live"; render();', sandbox);
 check("weather body renders", vm.runInContext('weatherBodyHtml()', sandbox).includes("실시간 현장 날씨") && vm.runInContext('weatherInfo(0).t', sandbox) === "맑음");location.hash = "#/live"; sandbox.render();
-check("live page renders", view.innerHTML.includes('id="liveList"') && view.innerHTML.includes('id="liveInput"') && view.innerHTML.includes('type="submit"'));
+check("live page renders", view.innerHTML.includes('id="liveList"') && view.innerHTML.includes('id="liveInput"') && view.innerHTML.includes('type="submit"') && !sandbox.document.querySelector("#app").classList.contains("is-home-fit"));
 check("live item html", vm.runInContext('liveItemHtml({id:1,authorId:2,authorName:"테스트",authorRole:"user",authorRoleLabel:"일반",deviceLabel:"모바일 · Android",content:"현장 확인",createdAt:new Date().toISOString(),timeLabel:"12/18 13:30",canDelete:true})', sandbox).includes("lc-del"));
 location.hash = "#/patrol"; sandbox.render();
 check("patrol form", view.innerHTML.includes('id="inspForm"') && view.innerHTML.includes('id="inspBefore"') && view.innerHTML.includes('id="inspAfter"'));

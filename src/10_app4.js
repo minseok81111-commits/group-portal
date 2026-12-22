@@ -1101,12 +1101,13 @@ function liveItemHtml(c) {
 }
 function paintLiveComments(opts) {
   const list = $("#liveList");
-  if (!list) return;
   const items = LIVE.items;
-  const cnt = $("#liveCount");
-  if (cnt) cnt.textContent = items.length ? `메시지 ${items.length}개` : "메시지 없음";
+  // v38: 홈에는 실시간 톡 미리보기 카드가 없어 #liveList 가 없다 — 그래도 하단 탭바 '실시간톡' 배지는 홈에서도 계속 갱신한다.
   const tabBadge = $("#tabLiveBadge");
   if (tabBadge) { tabBadge.textContent = String(items.length); tabBadge.hidden = !items.length; }
+  if (!list) return;
+  const cnt = $("#liveCount");
+  if (cnt) cnt.textContent = items.length ? `메시지 ${items.length}개` : "메시지 없음";
   if (!items.length) {
     list.innerHTML = `<div class="lc-empty">${icon("chat")}<b>아직 메시지가 없습니다</b><span>첫 메시지를 남겨 다른 기기에서 바로 보이는지 확인해 보세요.</span></div>`;
     return;
@@ -1385,6 +1386,11 @@ const HOME_HERO_SLIDES = [
 ];
 /* 작은 화면(모바일 세로)에서는 세로형 사진을 써서 히어로 영역을 위아래 빈 공간 없이 채운다.
    (가로형 16:9 사진을 세로 화면에 cover 로 채우면 양옆 인물이 잘리기 때문) */
+/* v38 — 사진별 머리카락 맨 윗선(원본 세로 0~1) · v37 검증 때 사진을 직접 확인해 잰 값.
+   히어로가 낮아지는 소형 화면(예: 360×640 → 히어로 약 303px)에서도 머리·얼굴이 절대 잘리지 않도록
+   heroFit() 이 세로 초점을 자동으로 위로 보정한다. (충분히 큰 화면에서는 v37 초점을 그대로 쓴다) */
+const HERO_HEAD_M = [0.485, 0.355, 0.415, 0.415, 0.215, 0.255, 0.315];
+const HERO_HEAD_D = [0.180, 0.110, 0.210, 0.415, 0.080, 0.120, 0.090];
 const HERO_MOBILE_MQ = "(max-width: 699px)";
 function isMobileHero() {
   try { return !!(window.matchMedia && window.matchMedia(HERO_MOBILE_MQ).matches); } catch (e) { return false; }
@@ -1463,6 +1469,8 @@ function paintHomeShortcuts() {
   if (!el) return;
   const grid = el.querySelector(".hsc-grid") || el;
   grid.innerHTML = homeShortcutCardsHtml();
+  // v38: 실시간 건수·배지가 도착해 카드 높이가 바뀌면 히어로 높이도 함께 바뀌므로 초점을 다시 보정한다.
+  if (typeof heroFitActive === "function" && $(".home-hero.bleed")) heroFitActive(false);
 }
 async function loadWorkSummary() {
   try {
@@ -1484,8 +1492,8 @@ function pageHome() {
   const u = AUTH.user || {};
   const hour = n.h;
   const greet = hour < 5 ? "야간 근무 수고 많습니다" : hour < 11 ? "좋은 아침입니다" : hour < 18 ? "좋은 오후입니다" : "좋은 저녁입니다";
-  // 홈: 메인 사진(4.5초마다 자동 순환, 비중 축소) + 회사·사업팀 인사
-  //     → 바로 아래 4대 실무 바로가기 카드 → 그 아래 실시간 톡 카드. 그 밖의 홈 블록은 두지 않는다.
+  // 홈: 메인 사진(4.5초마다 자동 순환) + 회사·사업팀 인사 → 바로 아래 4대 실무 바로가기 카드. 그 밖의 홈 블록은 두지 않는다.
+  // v38: 실시간 톡 미리보기 카드는 홈에서 완전히 뺐다 — 하단 탭바 '실시간톡'(#/live)으로 들어가야만 보인다.
   return `<div class="page home">
     <section class="home-hero bleed" aria-label="HUMAN TSS · HS2 사업팀">
       ${HOME_HERO_SLIDES.map((s, i) => `<picture><source media="${HERO_MOBILE_MQ}" srcset="${s.mobile || s.src}"><img class="home-hero-img hero-slide${i === 0 ? " is-active" : ""}" src="${s.src}" style="--hpos-m:${s.m || "50% 100%"};--hpos-d:${s.d || "50% 100%"}" onerror="this.onerror=null;this.src='/assets/hero-team.svg'"
@@ -1499,7 +1507,6 @@ function pageHome() {
     <div class="home-shortcuts" id="homeShortcuts" aria-label="현장 페이퍼리스 4대 실무">
       <div class="hsc-grid">${homeShortcutCardsHtml()}</div>
     </div>
-    <div class="home-live" id="homeLive">${liveCardHtml({ compact: true })}</div>
   </div>`;
 }
 /* 홈 메인 사진 자동 슬라이드: 4.5초마다 다음 사진으로 0.9초 크로스페이드.
@@ -1509,6 +1516,7 @@ function stopHeroSlides() {
   if (state.heroFadeTimer != null) { clearTimeout(state.heroFadeTimer); state.heroFadeTimer = null; }
   const hero = $(".home-hero.bleed");
   if (hero && hero._heroFitTimer != null) { clearTimeout(hero._heroFitTimer); hero._heroFitTimer = null; hero.style.transition = ""; }
+  if (hero && hero._heroRO) { try { hero._heroRO.disconnect(); } catch (e) {} hero._heroRO = null; }
 }
 /* v37 홈 히어로 — 위쪽 빈 천장 크롭.
    높이(모바일 clamp · 데스크톱 420px)와 object-fit: cover, 사진별 초점(--hpos-m · --hpos-d)은
@@ -1526,7 +1534,33 @@ function syncHeroBgSrc() {
     }
   });
 }
-function heroFit() { /* v37: 고정 크롭 — CSS 가 높이·초점을 정한다. */ }
+function heroFit(slide) {
+  /* v38 — 히어로 높이는 CSS flex(남는 공간 자동 채움)가 정하고, 여기서는 세로 초점만 보정한다.
+     · 충분히 큰 화면(390×844 이상)에서는 v37 에서 정한 사진별 초점(--hpos-m · --hpos-d) 그대로.
+     · 히어로가 낮아진 소형 화면에서는 머리 위 안전선(HERO_HEAD_M)을 지키도록 초점을 위로 당긴다.
+       (cover 배율로 보이는 세로 비율 f 일 때, 보이는 맨 위 = (1-f)·py ≤ head-1%p 가 되게 py 를 제한) */
+  const hero = slide && slide.closest ? slide.closest(".home-hero.bleed") : null;
+  if (!hero) return;
+  const imgs = [...hero.querySelectorAll(".hero-slide")];
+  const i = imgs.indexOf(slide);
+  const r = hero.getBoundingClientRect();
+  const nw = slide.naturalWidth || 0, nh = slide.naturalHeight || 0;
+  if (i < 0 || !r.width || !r.height || !nw || !nh) return;
+  const mobile = isMobileHero();
+  const def = (mobile ? slide.style.getPropertyValue("--hpos-m") : slide.style.getPropertyValue("--hpos-d")) || "50% 100%";
+  const parts = def.trim().split(/\s+/);
+  const px = parts[0] || "50%";
+  const pyDef = Math.min(1, Math.max(0, (parseFloat(parts[1]) || 100) / 100));
+  const scale = Math.max(r.width / nw, r.height / nh);
+  const drawH = nh * scale;
+  const f = Math.min(1, r.height / drawH);
+  const head = (mobile ? HERO_HEAD_M : HERO_HEAD_D)[i];
+  if (head == null || f <= 0.001 || f >= 0.999) { slide.style.removeProperty("object-position"); return; }
+  const pyMax = Math.max(0, (head - 0.01) / (1 - f));
+  const py = Math.min(pyDef, pyMax);
+  if (Math.abs(py - pyDef) < 0.0005) slide.style.removeProperty("object-position");
+  else slide.style.objectPosition = `${px} ${(py * 100).toFixed(2)}%`;
+}
 function heroFitActive(animate) {
   const hero = $(".home-hero.bleed");
   if (!hero) return;
@@ -1537,7 +1571,7 @@ function bindHeroFit(slides) {
   slides.forEach(s => {
     if (s._fitBound) return;
     s._fitBound = true;
-    s.addEventListener("load", () => { if (s.classList.contains("is-active")) heroFit(s, true); });
+    s.addEventListener("load", () => { heroFit(s, true); });
   });
 }
 function heroOnResize() {
@@ -1558,6 +1592,12 @@ function startHeroSlides() {
   if (slides.length < 2) return;
   syncHeroBgSrc();
   bindHeroFit(slides);
+  // v38: 기종 높이에 따라 히어로 높이가 바뀌면(주소창·화면 회전·카드 높이 변동) 초점을 다시 보정한다.
+  const heroEl = $(".home-hero.bleed");
+  if (heroEl && typeof ResizeObserver !== "undefined" && !heroEl._heroRO) {
+    heroEl._heroRO = new ResizeObserver(() => { heroFitActive(false); });
+    heroEl._heroRO.observe(heroEl);
+  }
   let idx = slides.findIndex(s => s.classList.contains("is-active"));
   if (idx < 0) { idx = 0; slides[0].classList.add("is-active"); }
   let prevStart = -1;

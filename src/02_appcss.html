@@ -4276,5 +4276,65 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .cl-old-b b { display: block; font-size: var(--fs-sm); font-weight: 750; color: var(--ink); }
 .cl-old-b span { display: block; margin-top: 2px; font-size: var(--fs-xs); line-height: 1.62; color: var(--ink-3); word-break: keep-all; }
 @media (max-width: 359px) { .cl-item-d { margin-left: 0; } }
+
+/* ============================================================
+   v38 — 홈: 실시간 톡 미리보기 제거 · 모든 휴대폰 기종 한 화면(100dvh) 자동 맞춤
+   ============================================================ */
+/* (1) 모바일(≤959px)에서 홈(#/)이 열렸을 때만 .app 에 is-home-fit 이 붙는다.
+       화면 높이를 100dvh 로 고정하고 flex 세로 배분: 상단 헤더(flex 0) → 홈 본문(flex 1)
+       안에서 히어로(flex 1 1 auto · 남는 높이 자동) + 4대 실무 카드(flex 0) → 하단 탭바(fixed · var(--nav-h) 여백).
+       다른 화면(#/menu · #/live 등)에는 클래스가 붙지 않아 기존 스크롤 그대로(영향 0). */
+@media (max-width: 959px) {
+  .app.is-home-fit {
+    height: 100svh;            /* dvh 미지원 기기에 대한 폴백 */
+    height: 100dvh;            /* 주소창 유무에 따라 변하는 실제 화면 높이에 정확히 맞춘다 */
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app.is-home-fit .appbar,
+  .app.is-home-fit .app-subbar,
+  .app.is-home-fit .pw-banner { flex: 0 0 auto; }
+  .app.is-home-fit .view.is-home {
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column;
+    padding-top: 0; padding-bottom: var(--nav-h, 65px); overflow: hidden;
+  }
+  .app.is-home-fit .view.is-home > .page.home {
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0; overflow: hidden;
+  }
+  .app.is-home-fit .home-shortcuts { flex: 0 0 auto; }
+  .app.is-home-fit .tabbar { flex: 0 0 auto; }
+}
+/* (2) 휴대폰(≤699px): 히어로가 남은 세로 공간을 기종마다 자동 계산해 꽉 채운다(고정 높이 해제).
+       v37 의 object-fit: cover · 사진별 초점(--hpos-m) · 블러/여백 0 은 그대로. */
+@media (max-width: 699px) {
+  .app.is-home-fit .view.is-home .home-hero.bleed {
+    flex: 1 1 auto; height: auto; min-height: 180px; max-height: none; aspect-ratio: auto;
+  }
+}
+/* (3) 태블릿(700~959px): 가로 사진 비율이 무너지지 않게 히어로는 v37 높이(420px) 그대로 두고
+       남는 공간은 카드 아래 여백으로 정리한다(스크롤 0). */
+@media (min-width: 700px) and (max-width: 959px) {
+  .app.is-home-fit .view.is-home .home-hero.bleed { flex: 0 0 auto; height: 420px; }
+}
+/* (4) 화면 높이가 작은 기종(≤700px, 예: 360×640): 4대 실무 카드를 살짝 컴팩트하게 줄여
+       히어로가 최소 180px 를 지켜도 4장이 탭바 위에 전부 들어오게 한다. */
+@media (max-width: 699px) and (max-height: 700px) {
+  .app.is-home-fit .home-shortcuts { padding-top: 4px; padding-bottom: 2px; }
+  .app.is-home-fit .home-shortcuts .hsc-grid { gap: 6px; }
+  .app.is-home-fit .hsc-card { min-height: 96px; padding: 9px 10px 8px; }
+  .app.is-home-fit .hsc-top { margin-bottom: 4px; }
+  .app.is-home-fit .hsc-ic { width: 30px; height: 30px; border-radius: 10px; }
+  .app.is-home-fit .hsc-ic .ic { width: 16px; height: 16px; }
+  .app.is-home-fit .hsc-badge { min-height: 20px; padding: 1px 7px; font-size: 10px; }
+  .app.is-home-fit .hsc-t { font-size: 12.5px; }
+  .app.is-home-fit .hsc-n b { font-size: 20px; }
+}
+/* (5) 아주 낮은 가로 화면(높이 ≤480px)은 잘림 방지를 위해 한 화면 고정을 풀고 기존 스크롤로 둔다. */
+@media (max-width: 959px) and (max-height: 480px) {
+  .app.is-home-fit { height: auto; min-height: 100dvh; overflow: visible; }
+  .app.is-home-fit .view.is-home { overflow: visible; }
+  .app.is-home-fit .view.is-home > .page.home { overflow: visible; }
+  .app.is-home-fit .view.is-home .home-hero.bleed { flex: none; height: 260px; min-height: 0; }
+}
 </style>
 </head>

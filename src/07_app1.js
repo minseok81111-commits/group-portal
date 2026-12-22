@@ -651,6 +651,9 @@ function render() {
   renderNav();
   const view = $("#view");
   view.classList.toggle("is-home", !first);
+  // v38: 홈(#/)일 때만 .app 에 is-home-fit 을 붙여 100dvh 한 화면 자동 맞춤(다른 화면 스크롤에는 영향 0).
+  const appEl = $("#app");
+  if (appEl) appEl.classList.toggle("is-home-fit", !first);
 
   if (!first) view.innerHTML = pageHome();
   else if (first === "live") view.innerHTML = pageLive();
