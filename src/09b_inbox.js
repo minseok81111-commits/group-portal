@@ -509,6 +509,6 @@ function paintNetBanner() {
 }
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("offline", paintNetBanner);
-  window.addEventListener("online", () => { paintNetBanner(); toast("다시 연결되었습니다", "check"); refreshInbox(true); });
+  window.addEventListener("online", () => { paintNetBanner(); if (state.booting) { boot(true); return; } toast("다시 연결되었습니다", "check"); refreshInbox(true); });
 }
 if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (document.hidden) draftFlush(); else refreshInbox(false); });

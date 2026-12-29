@@ -86,6 +86,7 @@ projects/group-portal/
 ├─ db.js              ★ 모든 SQL 이 한 파일에 모여 있음 (DB 교체 시 이 파일만 교체)
 ├─ org.js             트리형 조직도 — 기본 부서 골격(HS2사업팀 등)·부서 경로(`>`) 파싱·계층 트리 생성
 ├─ mailer.js          순회점검·이슈 사진/내용 자동 메일 발송 (Brevo → Resend, HTTPS API)
+├─ duties.js          안전보건 일정(#/duties) — 주기·다음 예정일 계산, 법정 기본 항목 16종(근거·원문 주소·확인 날짜)
 ├─ r2.js              Cloudflare R2(S3 호환) 오브젝트 스토리지 — Node 내장 crypto 로 SigV4 서명(외부 패키지 0)
 ├─ office.js          (v34) 공식 양식 문서 생성기 — 엑셀(.xlsx, ExcelJS)·워드(.docx, docx) · TBM 회의록(별첨3-8)·TBM 활동현황(별첨3-7)·안전지킴이 활동보고서(통합양식)·개선제안 심사표·위험요인 조사 21문항·위험성평가 6단계/우선순위 상수
 ├─ seed.js            시드 스크립트 (기존 데모 52건 등을 DB에 넣음)
@@ -98,13 +99,17 @@ projects/group-portal/
 ├─ public/
 │  ├─ index.html      빌드된 화면 (외부 의존 0 — 직접 수정하지 말 것)
 │  ├─ manifest.webmanifest  홈 화면 앱 설치(PWA) 매니페스트 — start_url·scope "/"
-│  ├─ sw.js           Service Worker (화면 오프라인 폴백, /api/* 는 절대 캐시 안 함)
+│  ├─ sw.js           Service Worker (연결이 끊기면 마지막 화면 또는 안내 화면, /api/* 는 절대 캐시 안 함)
 │  ├─ favicon.png
 │  ├─ icons/          icon-192.png · icon-512.png · apple-touch-icon.png
 │  ├─ images/hero-3d-team.webp · hero-3d-couple.webp · hero-3d-scanner.webp · hero-3d-lobby2~4.webp   홈 히어로 자동 순환 이미지(모바일용 *-portrait.webp · hero-3d-lobby-portrait.webp 포함 7종)
+│  ├─ images/brand-htss-mark.webp  화면에 쓰는 공식 마크(4.5KB · 원본은 같은 이름의 png)
 │  └─ assets/hero-team.svg      비상용(이미지 로드 실패 시) 폴백 일러스트
 ├─ src/               화면 소스 조각
-│  └─ 01_head.html, 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
+│  ├─ 01_head.html(색·글자·간격 토큰), 02_appcss.html, 03_shell.html, 04_data.js, 07~10_app*.js
+│  ├─ 02b_v40.css     화면 정돈 층 — build.mjs 가 </style> 바로 앞에 붙이므로 같은 선택자면 여기 규칙이 이긴다
+│  ├─ 09b_inbox.js    할 일·알림·내 기록, 빠른 검색, 임시저장, 글씨 크기, 연결 끊김 안내
+│  └─ 09c_duties.js   안전보건 일정, 상시평가 현황, 위험성 지도, 안전보건 월간 보고서
 ├─ scripts/
 │  ├─ make-icons.py   홈 화면 아이콘 생성(Pillow) — npm run icons
 │  ├─ verify-org.py   조직도·TBM 부서 일괄 초대 실브라우저(Playwright) 전수 점검 + 스크린샷
@@ -216,7 +221,7 @@ projects/group-portal/
 | GET | `/api/attachments/:id/view` | 로그인 | 사진 인라인 미리보기(이미지 첨부만, `Content-Disposition: inline`) |
 | GET | `/api/patrol-inspections` | 로그인 | 순회점검·조치사진 피드(최근 100건, 전/후 사진 URL 포함) |
 | POST | `/api/patrol-inspections` | 로그인 | `{zone, content, beforeAttachmentId?, afterAttachmentId?, deviceLabel?}` |
-| GET | `/api/issues?status=open|doing|done` | 로그인 | 이슈 목록(미조치 → 조치중 → 조치완료 순) |
+| GET | `/api/issues?status=open|doing|done` | 로그인 | 이슈 목록(미조치 → 조치 중 → 조치 완료 순) |
 | POST | `/api/issues` | 로그인 | `{title, description?, location?, photoAttachmentId?}` — 초기 상태 `open`(미조치) |
 | PATCH | `/api/issues/:id/status` | 로그인 | `{status: open|doing|done}` — 원탭 상태 변경, 완료 시 `resolved_at` 기록 |
 | GET | `/api/mail/status` | 로그인 | 메일 발송 설정 상태 `{configured, provider, providerLabel, from, to, toSource, fallbackTo, transport:'https-api'}` — **키 값은 내려주지 않음**. `toSource`: `db`(포털에서 바꾼 주소) / `env`(`DEFAULT_REPORT_EMAIL`) / `default` |
@@ -242,13 +247,13 @@ projects/group-portal/
 | PATCH | `/api/proposals/:id/final` | 관리자·최고관리자(일반 403) | (v33) 최종 심사표 확정 — `chairName`·`finalDate`·`appliedScope`(전 그룹/일부 그룹/사업팀 내/해당 그룹/해당 없음)·`reviewOpinion`·`adjustedGrade`(가/나/다/라, ''=자동). 확정 시 상태 `adopted`(보류 제외), `'전 그룹·일부 그룹'`은 `award:true`(대표이사 시상 대상) |
 | GET | `/api/proposals/export-reviews.csv` | 관리자·최고관리자(일반 403) | (v33) 위원회 심사표 CSV(UTF-8 BOM · `hs2-proposal-committee-sheets.csv`) — 번호·제목·심사일·심사위원·제척 여부·제척 사유·타당성(15)·창의성(20)·효율성(25)·기여도(25)·지속성(20)·노력 정도(15)·총점(120)·비고 |
 | GET | `/api/proposals/export-final.csv` · `/api/proposals/:id/export-final.csv` | 관리자·최고관리자(일반 403) | (v33) 최종 심사표 CSV(`hs2-proposal-final-sheets.csv`) — 번호·심사일·심사위원장·제목·6개 항목 절사평균·총점(120)·등급·조정 등급·적용 등급·적용 범위·검토 의견·유효 위원·제척 위원·평균 방식 |
-| GET | `/api/risk-opinions?status=&level=&q=&patrolId=` | 로그인 | 위험성평가 근로자 의견청취 목록(`risk_opinions`) — 상태(`open` 검토중/`linked` 순회점검 연계/`resolved` 조치완료)·위험수준(`high`/`mid`/`low`)·검색, `summary{total,open,linked,resolved,high,mid,low,pending}`, `levels`·`statuses` 메타 |
+| GET | `/api/risk-opinions?status=&level=&q=&patrolId=` | 로그인 | 위험성평가 근로자 의견청취 목록(`risk_opinions`) — 상태(`open` 검토 중/`linked` 순회점검 연계/`resolved` 조치 완료)·위험수준(`high`/`mid`/`low`)·검색, `summary{total,open,linked,resolved,high,mid,low,pending}`, `levels`·`statuses` 메타 |
 | POST | `/api/risk-opinions` | 로그인 | 의견 등록 — `zone`·`hazard`(유해·위험요인)·`level`(high/mid/low)·`opinion`·`photoAttachmentId`·`patrolId`(선택, 기존 순회점검 연계 시 상태 `linked`)·`signatureData`(자필 서명 PNG DataURL, 휴대폰 손가락 패드), 감사로그 `risk.create`. 검증 400 `EMPTY_ZONE`·`EMPTY_HAZARD`·`BAD_LEVEL`·`EMPTY_SIGNATURE`·`BAD_SIGNATURE`·`SIGNATURE_TOO_LARGE`·`BAD_PATROL` |
 | GET | `/api/risk-opinions/:id` | 로그인 | 의견 상세 + 연계 순회점검 요약(`patrol{id,zone,content,createdLabel}`), 없으면 404 |
 | PATCH | `/api/risk-opinions/:id` | 관리자·최고관리자(일반 403) | 관리자 검토·조치 — `status`(open/linked/resolved)·`actionResult`(조치결과/답변, `resolved` 시 필수)·`patrolId`(연계/해제, 상태 미지정 시 `linked`/`open` 자동), 조치자·조치일시 기록, 감사로그 `risk.update`. 400 `EMPTY_ACTION`·`BAD_STATUS`·`BAD_PATROL` |
 | GET | `/api/risk-opinions/export.csv` | 관리자·최고관리자(일반 403) | 의견청취 CSV(UTF-8 BOM · `hs2-risk-opinions.csv` · 18열: 번호·등록일시·상태·위험수준·구역·유해·위험요인·근로자의견·작성자·아이디·사번·부서·사진·연계순회점검·연계점검구역·조치결과·답변·조치자·조치일시·자필서명(제출)), 감사로그 `risk.export` |
 | GET | `/api/risk-opinions/export-checklist.csv` | 관리자·최고관리자(일반 403) | (v33) 공식 양식 「위험요인 조사(사업장 순회점검)」 21문항 CSV(UTF-8 BOM · `hs2-risk-checklist.csv`) — 번호·점검일·소속·조사 업무 또는 점검 장소·근로자 성명·구분·점검내용(공식 원문)·양호/불량·문제점/개선방향·위험정도·작성자·상태 (기록당 21행) |
-| GET | `/api/keeper-logs?status=&date=&from=&to=&q=` | 로그인 | 안전지킴이 활동일지 목록(`keeper_logs`) — 상태(`pending` 확인대기/`confirmed` 확인완료)·활동일(`date=YYYY-MM-DD`)·기간·검색, `summary{total,pending,confirmed,today}`, `items`(현장 6대 점검항목 메타)·`states`·`statuses` |
+| GET | `/api/keeper-logs?status=&date=&from=&to=&q=` | 로그인 | 안전지킴이 활동일지 목록(`keeper_logs`) — 상태(`pending` 확인 대기/`confirmed` 확인 완료)·활동일(`date=YYYY-MM-DD`)·기간·검색, `summary{total,pending,confirmed,today}`, `items`(현장 6대 점검항목 메타)·`states`·`statuses` |
 | POST | `/api/keeper-logs` | 로그인 | 활동일지 제출 — `logDate`(기본 오늘 KST)·`shift`(주간/야간/교대)·`zone`·`items{ppe,equip,floor,fire,exit,thermal}`(각 `ok` 양호/`warn` 주의/`bad` 불량, 빠진 항목은 `ok`)·`guidance`(계도·시정)·`notes`·`photoAttachmentId`·`signatureData`(지킴이 자필 서명 PNG DataURL), 상태 `pending`, 감사로그 `keeper.create`. 검증 400 `BAD_DATE`·`BAD_SHIFT`·`EMPTY_ZONE`·`BAD_ITEM`·`EMPTY_SIGNATURE`·`BAD_SIGNATURE`·`BAD_PHOTO` |
 | POST | `/api/keeper-logs` (v34 확장) | 로그인 | 통합양식 필드 추가 허용 — `hireDate`·`activityPeriod`·`surveyResult`·`actionContent`·`requestContent`·`nearMissShare`·`hazardFactor`·`hazardType`·`likelihood`(1~5)·`severity`(1~4)·`afterLikelihood`·`afterSeverity`·`measures`(1~4 다중)·`photoBefore1~2`·`photoAfter1~2`·`photoNear1~2`·`photoNote`·`proposal{linked,kind,topic,purpose,current,problem,plan,effect,grade}` → 위험성 크기 자동 계산(6단계 라벨) · `proposal.linked=true` 면 `safety_proposals` 자동 생성 후 `proposal_id` 연결(기존 6대 항목·서명 필수 검증 유지)
 | GET | `/api/keeper-logs/:id` | 로그인 | 활동일지 상세, 없으면 404 |
@@ -268,6 +273,20 @@ projects/group-portal/
 | GET | `/api/keeper-logs/export.docx?from=&to=&zone=` · `/api/keeper-logs/:id/export.docx` | 관리자·최고관리자(일반 403) | (v34) 안전지킴이 활동보고서(통합양식 Ⅰ~Ⅴ) 워드 — 일괄 페이지 나눔 · 건별 `hs2-keeper-report-ID.docx` |
 | GET | `/api/keeper-logs/export-data?from=&to=&zone=` | 관리자·최고관리자(일반 403) | (v34) 안전지킴이 일괄 PDF 인쇄용 JSON(6단계 `riskLevels`·우선순위 `measureDefs` 포함) |
 | GET | `/api/work-summary` | 로그인 | 홈 4대 실무 바로가기 카드 실시간 건수 — `proposals{total,pending}`, `risk{total,pending}`, `keeper{total,today,pending}`, `tbm{total,open,pending}`(내 미서명). `GET /api/bootstrap` 응답에도 `work` 로 포함 |
+| GET | `/api/inbox/count` | 로그인 | (v40) 종 버튼·홈의 할 일 띠에 쓰는 요약 — `inbox{todoCount,unread,first}`. `GET /api/bootstrap` 에도 같은 값이 들어 있다 |
+| GET | `/api/inbox` | 로그인 | (v40) 할 일과 알림 — `todos[{key,type,title,body,status,tone,link}]`(서명·확인·심사·법정 일정 등을 실제 기록에서 그때그때 계산) · `notifications[…]`(최근 60건) |
+| POST | `/api/notifications/read` | 로그인 | (v40) `{ids:[…]}` 또는 `{all:true}` → `{changed,unread}` — 본인 알림만 바뀌고 다른 사람의 번호는 무시 |
+| GET | `/api/my-records` | 로그인 | (v40) 내가 올린 제안·의견·활동보고서·인수인계·TBM 서명의 진행 단계 `items[{type,title,steps,step,done,statusLabel,link}]` + `waiting` |
+| GET | `/api/duties` | 관리자·최고관리자(일반 403) | (v40) 안전보건 일정 `items` + `summary{total,late,soon,ok}` + 법정 기본 항목 `templates`(이미 넣은 것은 `imported:true`) + 근거를 확인한 날짜 `basisCheckedAt` |
+| POST | `/api/duties` | 관리자·최고관리자(일반 403) | (v40) 일정 추가 — `title`·`category`·`cycle`(once/weekly/monthly/quarterly/half/yearly/biennial)·`nextDue`·`ownerName`·`basis`·`basisUrl`·`note`·`checkNeeded`. 오류 `EMPTY_TITLE`·`TOO_LONG`·`BAD_URL`·`BAD_CYCLE`·`BAD_DATE` |
+| POST | `/api/duties/import-template` | 관리자·최고관리자(일반 403) | (v40) `{keys:[…]}` → `{added,skipped}` — 고른 법정 기본 항목만 넣고, 이미 있는 항목은 건드리지 않음 |
+| GET · PATCH · DELETE | `/api/duties/:id` | 관리자·최고관리자(일반 403) | (v40) 상세(완료 기록 포함)·수정·삭제 — 완료 기록이 있으면 삭제 409 `HAS_LOGS`(‘쓰지 않기’로 안내) |
+| POST | `/api/duties/:id/logs` | 관리자·최고관리자(일반 403) | (v40) 완료 기록 `{doneDate,memo,attachmentId,due}` → 다음 예정일 자동 계산. 다른 사람이 먼저 처리했으면 409 `STALE`, 앞날이면 400 `FUTURE_DATE` |
+| DELETE | `/api/duties/:id/logs/:logId` | 관리자·최고관리자(일반 403) | (v40) 완료 기록 취소 — 가장 최근 기록이면 예정일도 되돌림(`restored`) |
+| GET | `/api/duties/export.xlsx` | 관리자·최고관리자(일반 403) | (v40) 안전보건 일정과 이행 기록 엑셀(맑은 고딕 · 2시트) |
+| GET | `/api/continuous-assessment?month=YYYY-MM` | 관리자·최고관리자(일반 403) | (v40) 상시평가 현황 — 월 1회 근로자 참여 평가, 주간 점검회의, 작업일 TBM 기록이 있는 날과 빈 날 |
+| GET | `/api/reports/monthly?month=YYYY-MM` | 관리자·최고관리자(일반 403) | (v40) 월간 보고서 결론 문장 초안 `{month,label,conclusion}` |
+| POST | `/api/reports/monthly.docx` | 관리자·최고관리자(일반 403) | (v40) `{month,conclusion,request}` → 안전보건 월간 보고서 워드(`hs2-monthly-report-YYYY-MM.docx`). 결론·요청은 1,000자 이하, `BAD_MONTH`·`FUTURE_MONTH` |
 | GET | `/api/reports/summary?range=week|month|30d` | 로그인 | 보고서·통계 집계(가짜 샘플 0 · 실제 테이블 `patrol_inspections`·`issues`·`tbm_sessions`·`tbm_invites`·`tbm_guest_signatures`·`handovers`·`posts`·`notice_reads`·`users`). `range=month`(이번 달 1일~말일, 기본)·`week`(이번 주 월~일)·`30d`(오늘 포함 최근 30일) 또는 `start`·`end`(YYYY-MM-DD, KST · 최대 366일). 응답: `range`, `patrol{total,flagged,needsAction,resolved,daily,byZone}`, `issues{total,open,doing,done,doneRate,byStatus}`, `tbm{sessions,closed,invites,signed,signRate,guests}`, `handovers{total,acked,ackRate}`, `notices{activeUsers,recent,avgReadRate}(최근 발행 공지 5건)`, `teams[{team,members,patrols,issues,tbmSigned}]`. 잘못된 기간 400 `BAD_RANGE`·`BAD_DATE` |
 | GET | `/api/reports/summary.csv?range=…` | 로그인 | 보고서 CSV(UTF-8 BOM · CRLF · `hs2-report-<range>-<from>_<to>.csv`) — 핵심 지표·순회점검 일자별/구역별·이슈 현황·모바일 TBM·인수인계·공지 열람률·팀별 활동 요약, 감사로그 `report.export`(보고서 CSV 내보내기) |
 
@@ -322,6 +341,11 @@ projects/group-portal/
 - `keeper_logs`(v34 추가 컬럼 · 자동): hire_date, activity_period, survey_result, action_content, request_content, near_miss_share, hazard_factor, hazard_type, likelihood, severity, risk_score, risk_level, after_likelihood, after_severity, after_score, after_level, measures_json, photo_before_1, photo_before_2, photo_after_1, photo_after_2, photo_near_1, photo_near_2, photo_note, proposal_linked, proposal_id, proposal_json
 - 문서 생성 패키지(v34): `exceljs@4.4.0`(서버 .xlsx) · `docx@9.19.0`(서버 .docx) — Render 512MB 환경에서 표·테두리·여백을 서버에서 가볍게 생성하고, PDF 는 한글 폰트/OOM 없이 클라이언트 `@media print` A4 공식 양식(`window.print()` → 인쇄 / PDF 저장, 일괄은 건당 1페이지)으로 출력
 
+- `notifications`(v40): id, user_id, kind, title, body, link, created_at, read_at — 내가 올린 기록의 처리 결과와 새 공지 알림
+- `safety_duties`(v40): id, tpl_key, title, category, cycle, next_due(YYYY-MM-DD), owner_name, basis, basis_url, note, check_needed, active(0 = 쓰지 않음), created_by, created_by_name, created_at, updated_at — 안전보건 일정
+- `duty_logs`(v40): id, duty_id, due_date, done_date, memo, attachment_id, by_id, by_name, created_at — 안전보건 일정의 이행 기록
+- 세 테이블 모두 서버 시작 때 자동으로 만들어지며(SQLite·PostgreSQL 공통) 기존 표와 데이터는 바꾸지 않습니다. 일정과 이행 기록은 전체 백업 JSON 에도 들어갑니다(개인 알림은 제외).
+
 **주민등록번호 칼럼은 없습니다.** 개인정보 처리방침 초안은 `downloads/privacy-kit/` 를 그대로 쓰세요(이 프로젝트에서 새로 만들지 않음).
 
 ## 7. 백업과 복구
@@ -342,12 +366,20 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 - PC 에 `pg_dump` 가 있으면: `pg_dump "$DATABASE_URL" -Fc -f backup.dump`
 - `npm run backup` 은 PostgreSQL 모드에서 백업 대신 위 방법을 안내하고 종료합니다.
 
-## 7.5 모바일 우선 실무 앱 개편 (2026-12-18)
+## 7.5 화면 구성과 주소
 
-- **앱 셸**: 상단 앱바(맨 왼쪽 `≡`/`✕` 메뉴 버튼(44×44px) · 아바타 · `휴먼TSS 시설·안전 포털` · 오늘 날짜 · 테마 · 계정 · 로그아웃) + 하단 고정 탭바(`홈 · 실시간톡 · 순회사진 · 이슈 · 전체메뉴`). 데스크톱(760px 이상)에서는 `max-width 880px` 본문 + 중앙 플로팅 탭바로 반응형 표시.
-- **홈 `#/`**: 메인 사진 히어로 하나만 — 상단바와 하단 탭바 사이를 꽉 채우는 풀블리드(자동 순환 메인 사진 3장 + `HUMAN TSS · HS2 사업팀` + 짧은 인사). 4.5초마다 `team → couple → scanner` 순서로 0.9초 크로스페이드 전환하며, 다른 화면으로 이동하면 타이머를 지웁니다. 아코디언·목록·카드·버튼은 두지 않습니다. 대분류 4개 아코디언과 검색창은 전체메뉴 `#/menu`에만 있습니다.
-- **주요 라우트**: `#/` 홈, `#/live` 실시간 톡, `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/menu` 전체메뉴, `#/board` 공지·인수인계, `#/gates` 게이트 현황, `#/tbm` TBM·교육, `#/me` 내 계정/설정, `#/reports` 보고서·통계(실제 DB 집계), `#/safety` 안전자료실(실제 DB posts `kind=safety` · `#/safety/p/:id` 상세 · `#/safety/list` 같은 화면), `#/about` 회사 소개(휴먼TSS 공식 홈페이지 기준), `#/about/org` 조직도. 기존 공지·근무·출입·보고서 문서(`#/reports/list`·`#/reports/p/:id`)·검색·글쓰기 라우트는 그대로 동작합니다.
-- **이미지**: `public/images/hero-3d-team.webp`(근무자 3명, WebP 59KB), `public/images/hero-3d-couple.webp`(정장 남녀 2명, WebP 66KB), `public/images/hero-3d-scanner.webp`(금속탐지기 안내 보안요원, WebP 73KB) — 세 장 모두 1200px 이하 WebP이며 홈 히어로에서 자동 순환합니다. 원본 PNG는 각 1.3MB입니다.
+- **상단바**: 공식 마크와 `휴먼TSS HS2사업팀`, 날짜와 캠퍼스 · 찾기 · 종(할 일과 알림 수) · 내 계정. PC(960px 이상)에서는 홈·실시간톡·전체메뉴도 상단바에 있습니다.
+- **하단 탭바**(휴대폰): `홈` · `실시간톡` · `전체메뉴`.
+- **홈 `#/`**: 자동으로 바뀌는 사진 7장 + 인사말 + `할 일` 띠 + 4대 실무 카드 4개. 휴대폰에서는 스크롤 없이 한 화면에 들어옵니다.
+- **주요 주소**
+  - 할 일: `#/inbox`(할 일 · 알림 · 내 기록), `#/duties`(안전보건 일정 · 상시평가 현황, 관리자)
+  - 4대 실무: `#/proposals` 산안위 개선제안, `#/risk-voice` 위험성평가 의견청취, `#/tbm` 모바일 TBM, `#/keeper` 안전지킴이 활동보고서
+  - 소통: `#/live` 실시간 톡, `#/handover` 교대 인수인계, `#/board` 공지·인수인계
+  - 자료: `#/safety` 안전자료실, `#/reports` 보고서·통계(위험성 지도 · 안전보건 월간 보고서)
+  - 사업팀·계정: `#/about` HS2사업팀 소개, `#/about/org` 조직도, `#/changelog` 업데이트 이력, `#/me` 내 계정·설정, `#/admin/overview` 운영 현황·활동 이력, `#/admin/users` 계정·직원 관리
+  - 메뉴에는 없지만 주소로 열리는 화면: `#/patrol` 순회점검·사진, `#/issues` 이슈·조치, `#/gates`, `#/access`, `#/shift`
+- 메뉴·경로·제목·창 이름은 **한 화면에 한 이름**만 씁니다(`COPY-STYLE.md` 4장).
+- **이미지**: `public/images/hero-3d-*.webp` 7장면(가로 7장 · 휴대폰용 `*-portrait.webp` 포함, 장당 53~98KB). 홈은 지금 보이는 사진과 다음 사진만 내려받습니다.
 - **날씨**: Open-Meteo 무료 API를 브라우저에서 직접 호출(키 불필요). 화성 반월동/수원/오산/평택 선택(10분 캐시·오프라인 저장값 폴백).
 
 ## 7.6 홈 화면(바탕화면) 앱 설치 — 정식 PWA (2026-12-18)
@@ -357,7 +389,8 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
   바로가기 3개(순회점검·이슈·실시간톡). **절대 주소가 없어 어떤 도메인에서도 그대로 동작합니다.**
 - `public/icons/`: `npm run icons`(=`python3 scripts/make-icons.py`, Pillow)로 만든 **휴먼TSS 공식 HS2 로고**(파란 그라데이션 H 마크 + HS2 문구) 흰 바탕 아이콘. 원본은 `scripts/source-logo.jpg`.
 - `public/sw.js`: 화면(navigation)은 네트워크 우선 + 마지막 화면 폴백, 아이콘·manifest만 캐시 우선,
-  **`/api/*` 와 GET 이외 요청은 절대 캐시하지 않습니다.**  오프라인이면 안내 화면을 보여 줍니다.
+  **`/api/*` 와 GET 이외 요청은 절대 캐시하지 않습니다.** 첫 화면에 필요한 5개 파일만 미리 받고 사진은 처음 나올 때 저장합니다.
+- 연결이 끊긴 채 열면 로그인 칸 대신 **‘연결이 끊겨 있습니다’** 화면이 나오고, 연결되면 저절로 이어집니다(5·10·20·30초 간격으로 다시 시도). 쓰던 중에 끊기면 상단에 안내 띠가 뜨고 글은 이 기기에 임시저장됩니다.
 - 화면: 홈과 `#/me` 에 **`📲 바탕화면(홈 화면)에 앱 추가`** 버튼.
   - `beforeinstallprompt` 를 잡아 두었다가 버튼을 누르면 **설치 창을 바로** 띄웁니다(안드로이드 크롬·엣지·PC 크롬).
   - 자동 설치가 없는 브라우저(아이폰 사파리, 삼성 인터넷, 이미 설치된 기기)에서는 **브라우저별 ‘메뉴 → 홈 화면에 추가’ 안내 시트**를 띄웁니다.
@@ -408,23 +441,25 @@ npm run backup     # → backups/<시각>/portal.db + uploads/ 복사 (SQLite on
 3. 안내되는 **CNAME**(보통 `htss-hs2.onrender.com`)을 도메인 업체 DNS에 추가 → 인증서 자동 발급(수 분)
 4. `COOKIE_SECURE=true`, `TRUST_PROXY=true` 유지(HTTPS 쿠키·프록시 인식)
 
-## 8. 화면(UI) — 이번 리프레시 요점과 사진 교체
+## 8. 화면(UI) — 디자인 규칙과 사진 교체
 
-- 대시보드 최상단은 **풀와이드 히어로 배너**입니다. 배경 이미지는 `public/images/hero-3d-team.webp`
-  (다크 네이비 정장·흰 셔츠·네이비 넥타이·왼쪽 가슴 명찰, 스피드게이트/검색대 로비 배경의 가상 3D 근무자 3명)이며,
-  하단으로 부드럽게 페이지 배경에 녹아드는 그라데이션 오버레이 + 그룹 타이틀(`휴먼TSS 시설보안그룹`) + 인사말 +
-  가슴 위 빠른 버튼 2개(`오늘 근무·공지 보기` → #/notice, `순찰·출입 기록` → #/access/list?cat=순찰)가 올라갑니다.
-- 히어로 바로 아래 **4개 핵심 카테고리 비주얼 카드**(공지사항 · 근무·교대 · 출입·순찰 · 안전자료실):
-  데스크톱 4열, 1080px 이하 2×2. 카드마다 색상 그라데이션 비주얼·아이콘·문서 수·최근 문서 제목이 있고 누르면 각 카테고리로 이동합니다.
-- 그 아래 **그룹 핵심 현황**(구성원 9명 · 운영 게이트 6곳 · 오늘 순찰 완료율 83% · 미종결 위험요인) →
-  **최근 공지 + 다가오는 일정**(2열) → 이번 주 운영 지표 → 오늘 근무·순찰 · 게이트 · 출입/위험요인 순으로 자연스럽게 이어집니다.
-- **사진 교체 방법**: `public/images/` 에 새 이미지(가로 1600px 이상 권장)를 넣고
-  `src/07_app1.js` 의 `pageDashboard()` 안 `id="heroPhoto"` 의 `src="images/hero-3d-team.webp"` 를 새 파일명으로 바꾼 뒤
-  `npm run build` (또는 `node build.mjs`). HTML 의 `<img class="hero-img">` 슬롯 구조 그대로이며, 로드 실패 시 `assets/hero-team.svg` 로 자동 대체됩니다.
-- 카드 모서리·그림자·여백을 키우고(KPI·요약 박스 밀도 완화), 상단바는 미니멀하게 정리했습니다:
-  - 데스크톱: 메뉴 버튼 · 현재 위치 · 검색 · 관제 7110 · 사용자(이름+권한 배지) · 로그아웃(아이콘) · 테마 · 알림
-  - 모바일: 메뉴 · 시설보안 그룹 워드마크 · 검색 아이콘 · 사용자(이름) · 로그아웃 · 알림 (테마는 서랍 안)
-- 메뉴 서랍: 섹션 구분선, 둥근 모서리, 0.42s 커브 전환, 반투명+블러 스크림.
+**디자인 규칙** (2026-12-29 정리 · `src/01_head.html` 의 토큰과 `src/02b_v40.css`)
+
+| 항목 | 규칙 |
+|---|---|
+| 색 | 공식 마크의 파랑과 회색, 상태색(정상·주의·위험)만 사용. 그라데이션과 장식 무늬는 쓰지 않음 |
+| 글자 | Pretendard 한 가지, 크기 10단계(`--fs-2xs` 12px ~ `--fs-4xl` 34px), 내 계정에서 보통·크게·더 크게 선택 |
+| 카드 | 1px 선으로만 구분. 그림자는 검색창·대화상자·알림처럼 화면 위에 뜨는 것에만 사용 |
+| 화면 머리 | 제목 → 한 줄 설명 → 탭(`쓰기` / `기록`) 순서로 모든 화면이 같음 |
+| 누르는 칸 | 높이 44px 이상(보조 단추 40px), 키보드로 이동할 때 파란 테두리 표시 |
+| 라이트·다크 | 색을 각각 골라 쓰며 글자 대비 4.5:1 이상 |
+
+**사진 바꾸는 방법**
+
+1. `public/images/` 에 새 사진을 넣습니다. PC용은 가로 사진, 휴대폰용은 이름 끝에 `-portrait` 를 붙인 세로 사진이며 100KB 안팎의 WebP를 권합니다.
+2. `src/10_app4.js` 의 `HOME_HERO_SLIDES` 에서 파일 이름과 설명을 바꿉니다. 얼굴 위치가 다르면 `m`(휴대폰)·`d`(PC) 초점 값도 맞춥니다.
+3. 로그인 화면에서도 같은 사진을 쓰므로 `src/03_shell.html` 의 `data-pool` 도 함께 바꿉니다.
+4. `npm run build` 로 `public/index.html` 을 다시 만듭니다.
 
 ## 9. 호스팅(클라우드) — 무료 테스트 배포
 

@@ -55,7 +55,7 @@ const LOCK_MINUTES = 15;
 const ALLOWED_EXT = new Set(['.pdf', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.txt', '.zip', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
 const ISSUE_STATUS = ['open', 'doing', 'done'];
-const ISSUE_STATUS_LABEL = { open: '미조치', doing: '조치중', done: '조치완료' };
+const ISSUE_STATUS_LABEL = { open: '미조치', doing: '조치 중', done: '조치 완료' };
 const HANDOVER_ZONES = ['정문', '서문', '검색대', '주차장', '계단실·옥상', '기타'];
 const HANDOVER_SHIFTS = ['주간', '야간', '교대'];
 const FEEDBACK_CATEGORIES = ['오류', '건의'];
@@ -66,19 +66,19 @@ const TBM_SIGN_MAX_BYTES = 200 * 1024;                       // 자필 서명 �
 const TBM_SIGN_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 const PROPOSAL_CATEGORIES = ['작업환경 개선', '보호구·안전장비', '시설·설비', '절차·교육', '아차사고 예방'];
 const PROPOSAL_STATUS = ['submitted', 'reviewing', 'adopted', 'hold'];
-const PROPOSAL_STATUS_LABEL = { submitted: '접수대기', reviewing: '심사중', adopted: '채택·시행', hold: '보류' };
+const PROPOSAL_STATUS_LABEL = { submitted: '심사 대기', reviewing: '심사 중', adopted: '채택·시행', hold: '보류' };
 const PROPOSAL_GRADES = ['S', 'A', 'B', 'C', '보류'];
 const RISK_LEVELS = ['high', 'mid', 'low'];
 const RISK_LEVEL_LABEL = { high: '상', mid: '중', low: '하' };
 const RISK_STATUS = ['open', 'linked', 'resolved'];
-const RISK_STATUS_LABEL = { open: '검토중', linked: '순회점검 연계', resolved: '조치완료' };
+const RISK_STATUS_LABEL = { open: '검토 중', linked: '순회점검 연계', resolved: '조치 완료' };
 const KEEPER_SHIFTS = ['주간', '야간', '교대'];
 const KEEPER_ITEMS = ['ppe', 'equip', 'floor', 'fire', 'exit', 'thermal'];
 const KEEPER_ITEM_LABEL = { ppe: '개인보호구 착용', equip: '검색대·장비 안전', floor: '통로·바닥 전도예방', fire: '화재·난방기구', exit: '비상구·소화기', thermal: '한랭·온열질환 예방' };
 const KEEPER_STATES = ['ok', 'warn', 'bad'];
 const KEEPER_STATE_LABEL = { ok: '양호', warn: '주의', bad: '불량' };
 const KEEPER_STATUS = ['pending', 'confirmed'];
-const KEEPER_STATUS_LABEL = { pending: '확인대기', confirmed: '확인완료' };
+const KEEPER_STATUS_LABEL = { pending: '확인 대기', confirmed: '확인 완료' };
 
 /* ============================================================
    v33 — 공식 회사 양식 2종
@@ -2109,7 +2109,7 @@ app.patch('/api/issues/:id/status', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return err(res, 400, '이슈 번호가 올바르지 않습니다.', 'VALIDATION');
   const status = String((req.body && req.body.status) || '');
-  if (!ISSUE_STATUS.includes(status)) return err(res, 400, '상태는 open(미조치)·doing(조치중)·done(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  if (!ISSUE_STATUS.includes(status)) return err(res, 400, '상태는 open(미조치)·doing(조치 중)·done(조치 완료) 중 하나여야 합니다.', 'BAD_STATUS');
   const existing = await db.getIssue(id);
   if (!existing) return err(res, 404, '이슈를 찾을 수 없습니다.', 'NOT_FOUND');
   if (existing.status === status) return res.json({ ok: true, issue: issueView(existing, req.user), unchanged: true });
@@ -2147,7 +2147,7 @@ app.get('/api/patrol-inspections.csv', requireAdmin, async (req, res) => {
 
 app.get('/api/issues.csv', requireAdmin, async (req, res) => {
   const raw = String(req.query.status == null || req.query.status === '' ? 'all' : req.query.status).trim().toLowerCase();
-  if (raw !== 'all' && !ISSUE_STATUS.includes(raw)) return err(res, 400, '상태는 all(전체)·open(미조치)·doing(조치중)·done(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  if (raw !== 'all' && !ISSUE_STATUS.includes(raw)) return err(res, 400, '상태는 all(전체)·open(미조치)·doing(조치 중)·done(조치 완료) 중 하나여야 합니다.', 'BAD_STATUS');
   const status = raw === 'all' ? null : raw;
   const rows = await db.listIssuesForExport(status);
   const header = ['번호', '등록일시', '상태', '위치', '제목', '설명', '작성자', '아이디', '사번', '사진', '조치자', '수정일시'];
@@ -2368,7 +2368,7 @@ app.patch('/api/proposals/:id/review', requireAdmin, async (req, res) => {
   if (!existing) return err(res, 404, '개선제안을 찾을 수 없습니다.', 'NOT_FOUND');
   const body = req.body || {};
   let status = body.status !== undefined && body.status !== '' ? String(body.status).trim() : existing.status;
-  if (!PROPOSAL_STATUS.includes(status)) return err(res, 400, '상태는 submitted(접수대기)·reviewing(심사중)·adopted(채택·시행)·hold(보류) 중 하나여야 합니다.', 'BAD_STATUS');
+  if (!PROPOSAL_STATUS.includes(status)) return err(res, 400, '상태는 submitted(심사 대기)·reviewing(심사 중)·adopted(채택·시행)·hold(보류) 중 하나여야 합니다.', 'BAD_STATUS');
   let grade = body.grade !== undefined ? String(body.grade == null ? '' : body.grade).trim() : (existing.grade || '');
   if (grade === '') grade = null;
   if (grade !== null && !PROPOSAL_GRADES.includes(grade)) return err(res, 400, '등급은 S·A·B·C·보류 중 하나여야 합니다.', 'BAD_GRADE');
@@ -2751,10 +2751,10 @@ app.patch('/api/risk-opinions/:id', requireAdmin, async (req, res) => {
     }
     if (body.status === undefined) status = patrolId ? (existing.status === 'resolved' ? 'resolved' : 'linked') : (existing.status === 'linked' ? 'open' : existing.status);
   }
-  if (!RISK_STATUS.includes(status)) return err(res, 400, '상태는 open(검토중)·linked(순회점검 연계)·resolved(조치완료) 중 하나여야 합니다.', 'BAD_STATUS');
+  if (!RISK_STATUS.includes(status)) return err(res, 400, '상태는 open(검토 중)·linked(순회점검 연계)·resolved(조치 완료) 중 하나여야 합니다.', 'BAD_STATUS');
   const actionResult = body.actionResult !== undefined ? String(body.actionResult == null ? '' : body.actionResult).replace(/\r\n/g, '\n').trim() : existing.actionResult;
   if (actionResult.length > 2000) return err(res, 400, '조치결과·답변은 2000자 이하로 입력해 주세요.', 'TOO_LONG');
-  if (status === 'resolved' && !actionResult) return err(res, 400, '조치완료 처리 시 조치결과·답변을 입력해 주세요.', 'EMPTY_ACTION');
+  if (status === 'resolved' && !actionResult) return err(res, 400, '조치 완료 처리 시 조치결과·답변을 입력해 주세요.', 'EMPTY_ACTION');
   const now = nowIso();
   const resolvedNow = status === 'resolved';
   await db.updateRiskOpinion(id, {
@@ -3374,7 +3374,7 @@ function reportCsvBody(data, range, req) {
   const lines = [];
   const row = (...cells) => lines.push(cells.map(csvCell).join(','));
   const blank = () => lines.push('');
-  row('휴먼TSS 시설·안전 포털 — 보고서 · 통계');
+  row('휴먼TSS 시설·안전 포털 — 보고서·통계');
   row('생성 일시', kstFull(data.generatedAt));
   row('생성자', `${req.user.name || req.user.login_id} (${req.user.login_id})`);
   row('조회 기간', `${range.label} (${range.from} ~ ${range.to})`);
@@ -3382,11 +3382,11 @@ function reportCsvBody(data, range, req) {
   row('[핵심 지표]');
   row('지표', '값', '비고');
   row('순회점검', data.patrol.total, `이상·조치 필요 ${data.patrol.flagged}건 · 조치 후 사진 ${data.patrol.resolved}건`);
-  row('이슈 처리율', `${data.issues.doneRate}%`, `조치완료 ${data.issues.done} · 조치중 ${data.issues.doing} · 미조치 ${data.issues.open} (총 ${data.issues.total}건)`);
+  row('이슈 처리율', `${data.issues.doneRate}%`, `조치 완료 ${data.issues.done} · 조치 중 ${data.issues.doing} · 미조치 ${data.issues.open} (총 ${data.issues.total}건)`);
   row('TBM 서명률', `${data.tbm.signRate}%`, `개설 ${data.tbm.sessions}회차 · 서명 ${data.tbm.signed}/${data.tbm.invites}명 · 현장 서명 ${data.tbm.guests}건`);
   row('산안위 개선제안', data.proposals.total, `채택·시행 ${data.proposals.adopted}건 (${data.proposals.adoptRate}%) · 평균 점수 ${data.proposals.avgScore == null ? '-' : data.proposals.avgScore + '점'}`);
-  row('위험성평가 의견청취', data.riskOpinions.total, `조치완료 ${data.riskOpinions.resolved}건 (${data.riskOpinions.resolveRate}%) · 상 위험 ${data.riskOpinions.high}건 · 순회점검 연계 ${data.riskOpinions.linkedPatrol}건`);
-  row('안전지킴이 활동일지', data.keeperLogs.total, `확인완료 ${data.keeperLogs.confirmed}건 (${data.keeperLogs.confirmRate}%) · 주의 ${data.keeperLogs.warn} · 불량 ${data.keeperLogs.bad}`);
+  row('위험성평가 의견청취', data.riskOpinions.total, `조치 완료 ${data.riskOpinions.resolved}건 (${data.riskOpinions.resolveRate}%) · 상 위험 ${data.riskOpinions.high}건 · 순회점검 연계 ${data.riskOpinions.linkedPatrol}건`);
+  row('안전지킴이 활동일지', data.keeperLogs.total, `확인 완료 ${data.keeperLogs.confirmed}건 (${data.keeperLogs.confirmRate}%) · 주의 ${data.keeperLogs.warn} · 불량 ${data.keeperLogs.bad}`);
   row('공지·인수인계', `인수인계 ${data.handovers.total}건`, `인계 확인 ${data.handovers.acked}건 (${data.handovers.ackRate}%) · 최근 공지 평균 열람률 ${data.notices.avgReadRate}%`);
   blank();
   row('[순회점검 일자별 추이]');
@@ -3445,8 +3445,8 @@ function reportCsvBody(data, range, req) {
   row('[안전지킴이 활동일지]');
   row('항목', '값');
   row('일지 건수', data.keeperLogs.total);
-  row('확인완료', data.keeperLogs.confirmed);
-  row('확인대기', data.keeperLogs.pending);
+  row('확인 완료', data.keeperLogs.confirmed);
+  row('확인 대기', data.keeperLogs.pending);
   row('활동 일수', data.keeperLogs.days);
   row('주의 항목 수', data.keeperLogs.warn);
   row('불량 항목 수', data.keeperLogs.bad);
@@ -3900,8 +3900,8 @@ function proposalAdminWorkbook(recs, q) {
   const statusCount = k => recs.filter(p => p.status === k).length;
   const summaryRows = [
     ['총 제안', { v: recs.length, bold: true, align: 'right' }],
-    ['접수대기', { v: statusCount('submitted'), align: 'right' }],
-    ['심사중', { v: statusCount('reviewing'), align: 'right' }],
+    ['심사 대기', { v: statusCount('submitted'), align: 'right' }],
+    ['심사 중', { v: statusCount('reviewing'), align: 'right' }],
     ['채택·시행', { v: statusCount('adopted'), align: 'right' }],
     ['보류', { v: statusCount('hold'), align: 'right' }],
     ['가 등급', { v: gradeCount('가'), align: 'right' }],
@@ -4001,7 +4001,7 @@ function riskAdminWorkbook(recs, q) {
     ['21문항 점검표 작성', { v: recs.filter(o => o.checklist && o.checklist.items.length).length, align: 'right' }],
     ['양호 / 불량 응답', `${totalOk} / ${totalBad}`],
     ['불량 위험정도 (상/중/하)', `${sevHigh} / ${sevMid} / ${sevLow}`],
-    ['조치 상태 (검토중/연계/조치완료)', `${recs.filter(o => o.status === 'open').length} / ${recs.filter(o => o.status === 'linked').length} / ${recs.filter(o => o.status === 'resolved').length}`],
+    ['조치 상태 (검토 중/연계/조치 완료)', `${recs.filter(o => o.status === 'open').length} / ${recs.filter(o => o.status === 'linked').length} / ${recs.filter(o => o.status === 'resolved').length}`],
     ['기간', rangeLabel(q.from, q.to)],
     ['추출일시', todayKstLabel()]
   ];
@@ -4103,7 +4103,7 @@ function keeperAdminWorkbook(recs, q) {
   });
   const summaryRows = [
     ['총 활동보고서', { v: recs.length, bold: true, align: 'right' }],
-    ['확인대기 / 확인완료', `${recs.filter(l => l.status === 'pending').length} / ${recs.filter(l => l.status === 'confirmed').length}`],
+    ['확인 대기 / 확인 완료', `${recs.filter(l => l.status === 'pending').length} / ${recs.filter(l => l.status === 'confirmed').length}`],
     ['위험성평가 작성', { v: recs.filter(l => l.riskScore != null).length, align: 'right' }],
     ['허용 불가·중대한 (15점 이상)', { v: recs.filter(l => Number(l.riskScore) >= 15).length, align: 'right' }],
     ['개선제안 연계', { v: recs.filter(l => l.proposalLinked).length, align: 'right' }],

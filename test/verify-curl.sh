@@ -307,11 +307,11 @@ ISSID=$(jget "$WORK/issue.json" "d['issue']['id']")
 check "9-8" "201|open|미조치" "$c_iss|$(jget "$WORK/issue.json" "d['issue']['status']")|$(jget "$WORK/issue.json" "d['issue']['statusLabel']")" "신규 이슈 등록(사진 첨부) → id=$ISSID, 초기 상태 미조치"
 
 c_st1=$(curl -s -o "$WORK/issue_st1.json" -w "%{http_code}" -b "$NB" -X PATCH -H "Content-Type: application/json" -d '{"status":"doing"}' "$BASE/api/issues/$ISSID/status")
-check "9-9" "200|doing" "$c_st1|$(jget "$WORK/issue_st1.json" "d['issue']['status']")" "다른 계정에서 원탭 상태 변경: 미조치 → 조치중"
+check "9-9" "200|doing" "$c_st1|$(jget "$WORK/issue_st1.json" "d['issue']['status']")" "다른 계정에서 원탭 상태 변경: 미조치 → 조치 중"
 
 c_st2=$(curl -s -o "$WORK/issue_st2.json" -w "%{http_code}" -b "$NC" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/issues/$ISSID/status")
 resolved=$(jget "$WORK/issue_st2.json" "d['issue']['resolvedAt']")
-check "9-10" "200|done|yes" "$c_st2|$(jget "$WORK/issue_st2.json" "d['issue']['status']")|$( [ -n "$resolved" ] && echo yes || echo no )" "조치중 → 조치완료 (resolvedAt=$resolved)"
+check "9-10" "200|done|yes" "$c_st2|$(jget "$WORK/issue_st2.json" "d['issue']['status']")|$( [ -n "$resolved" ] && echo yes || echo no )" "조치 중 → 조치 완료 (resolvedAt=$resolved)"
 
 c_stbad=$(curl -s -o /dev/null -w "%{http_code}" -b "$NC" -X PATCH -H "Content-Type: application/json" -d '{"status":"nope"}' "$BASE/api/issues/$ISSID/status")
 check "9-11" "400" "$c_stbad" "알 수 없는 상태 값 → 400"
@@ -320,7 +320,7 @@ curl -s -b "$NC" "$BASE/api/issues?status=done" -o "$WORK/issue_done.json"
 curl -s -b "$NC" "$BASE/api/issues?status=open" -o "$WORK/issue_open.json"
 in_done=$(python3 -c "import json; d=json.load(open('$WORK/issue_done.json')); print('yes' if any(i['id']==int('$ISSID') for i in d.get('issues',[])) else 'no')")
 in_open=$(python3 -c "import json; d=json.load(open('$WORK/issue_open.json')); print('yes' if any(i['id']==int('$ISSID') for i in d.get('issues',[])) else 'no')")
-check "9-12" "yes|no" "$in_done|$in_open" "상태 필터(조치완료/미조치) 조회 구분"
+check "9-12" "yes|no" "$in_done|$in_open" "상태 필터(조치 완료/미조치) 조회 구분"
 
 curl -s -b "$NA" "$BASE/api/bootstrap" -o "$WORK/boot_live.json"
 boot_has=$(python3 - "$WORK/boot_live.json" "$IID" "$ISSID" <<'PY'
@@ -896,7 +896,7 @@ rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig'))))
 head=rows[0]; body=[r for r in rows[1:] if r]
 head_ok=head==['번호','등록일시','상태','위치','제목','설명','작성자','아이디','사번','사진','조치자','수정일시']
 ts=re.compile(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$')
-body_ok=bool(body) and all(len(r)==12 and r[0].isdigit() and ts.match(r[1]) and r[2] in ('미조치','조치중','조치완료') and ts.match(r[11]) for r in body)
+body_ok=bool(body) and all(len(r)==12 and r[0].isdigit() and ts.match(r[1]) and r[2] in ('미조치','조치 중','조치 완료') and ts.match(r[11]) for r in body)
 print(f"{'bom' if bom else 'nobom'}|{'ok' if head_ok else 'bad'}|{'ok' if body_ok else 'bad'}|{len(body)}")
 PY
 )
@@ -909,7 +909,7 @@ def rows(p):
     r=list(csv.reader(io.StringIO(open(p,'rb').read().decode('utf-8-sig'))))
     return [x for x in r[1:] if x]
 o,d=rows(sys.argv[1]),rows(sys.argv[2])
-ok=all(x[2]=='미조치' for x in o) and all(x[2]=='조치중' for x in d)
+ok=all(x[2]=='미조치' for x in o) and all(x[2]=='조치 중' for x in d)
 print(('ok' if ok else 'bad')+f"|{len(o)}|{len(d)}")
 PY
 )
@@ -1701,7 +1701,7 @@ PY
 )
 check "20-3" "201|201|201|201|201|201|ok|ok|ok|ok|ok" "$c_rinsp|$c_riss|$c_rho|$c_rtbm|$c_rsign|$c_rgs|$(echo "$rep_delta" | cut -d'|' -f1-5)" "기록 생성 후 집계 델타(오늘): 순회 +1(이상·조치 필요 +1 · 조치 후 사진 +1) · 이슈 +1(미조치 +1) · TBM 개설/초대/서명/현장 서명 각 +1 · 인수인계 +1 · 팀($(echo "$rep_delta" | cut -d'|' -f6)) 순회·이슈·TBM 참여 각 +1"
 
-# 20-4 이슈 상태 변경(미조치→조치중→조치완료)이 이슈 현황·처리율에 즉시 반영
+# 20-4 이슈 상태 변경(미조치→조치 중→조치 완료)이 이슈 현황·처리율에 즉시 반영
 curl -s -o /dev/null -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"doing"}' "$BASE/api/issues/$RISS/status"
 curl -s -b "$B" "$BASE/api/reports/summary?start=$TODAY_KST&end=$TODAY_KST" -o "$WORK/rep_doing.json"
 curl -s -o /dev/null -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"done"}' "$BASE/api/issues/$RISS/status"
@@ -1715,7 +1715,7 @@ st=[s['key'] for s in d['byStatus']]
 print('|'.join(['ok' if ok1 else 'bad','ok' if ok2 else 'bad','ok' if st==['done','doing','open'] else 'bad','%d%%' % d['doneRate']]))
 PY
 )
-check "20-4" "ok|ok|ok" "$(echo "$rep_flow" | cut -d'|' -f1-3)" "이슈 상태 전이 → 조치중 +1(미조치 원복) · 조치완료 +1(조치중 원복) · 처리율 계산 일치(현재 $(echo "$rep_flow" | cut -d'|' -f4)) · 상태 순서 조치완료/조치중/미조치"
+check "20-4" "ok|ok|ok" "$(echo "$rep_flow" | cut -d'|' -f1-3)" "이슈 상태 전이 → 조치 중 +1(미조치 원복) · 조치 완료 +1(조치 중 원복) · 처리율 계산 일치(현재 $(echo "$rep_flow" | cut -d'|' -f4)) · 상태 순서 조치 완료/조치 중/미조치"
 
 # 20-5 CSV 내보내기 — 일반 계정 200 · UTF-8 BOM · attachment 파일명 · 섹션·값 포함
 c_rep_csv=$(curl -s -D "$WORK/repcsv.headers" -o "$WORK/rep.csv" -w "%{http_code}" -b "$B" "$BASE/api/reports/summary.csv?start=$TODAY_KST&end=$TODAY_KST")
@@ -1727,7 +1727,7 @@ raw=open(sys.argv[1],'rb').read(); today=sys.argv[2]; team=sys.argv[3]
 bom=(raw[:3]==b'\xef\xbb\xbf')
 txt=raw[3:].decode('utf-8')
 lines=txt.split('\r\n')
-need=['휴먼TSS 시설·안전 포털 — 보고서 · 통계','[핵심 지표]','[순회점검 일자별 추이]','[순회점검 구역별]','[이슈 현황]','[모바일 TBM]','[교대 인수인계 · 공지 열람]','[팀별 활동 요약]',today,'조치완료','자필 서명 완료','서명률','팀 / 부서']
+need=['휴먼TSS 시설·안전 포털 — 보고서·통계','[핵심 지표]','[순회점검 일자별 추이]','[순회점검 구역별]','[이슈 현황]','[모바일 TBM]','[교대 인수인계 · 공지 열람]','[팀별 활동 요약]',today,'조치 완료','자필 서명 완료','서명률','팀 / 부서']
 ok=bom and all(n in txt for n in need) and ('\r\n' in txt) and len(lines)>25
 ok=ok and (team in txt if team else True)
 print(('ok' if ok else 'bad')+'|'+str(len(lines)))
@@ -1901,12 +1901,12 @@ c_pp_post_unauth=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: appl
 pp_new_chk=$(python3 - "$WORK/pp_new.json" <<'PY'
 import json,sys
 p=json.load(open(sys.argv[1],encoding='utf-8'))['proposal']
-ok=(p.get('status')=='submitted' and p.get('statusLabel')=='접수대기' and p.get('category')=='시설·설비' and p.get('zone')=='검색대' and p.get('userName')=='송민석' and p.get('photoUrl','').startswith('/api/attachments/') and p.get('grade') is None and p.get('score') is None)
+ok=(p.get('status')=='submitted' and p.get('statusLabel')=='심사 대기' and p.get('category')=='시설·설비' and p.get('zone')=='검색대' and p.get('userName')=='송민석' and p.get('photoUrl','').startswith('/api/attachments/') and p.get('grade') is None and p.get('score') is None)
 print(('ok' if ok else 'bad')+'|'+str(p.get('id'))+'|'+p.get('photoUrl',''))
 PY
 )
 c_pp_photo=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE$(echo "$pp_new_chk" | cut -d'|' -f3)")
-check "22-1" "401|401|201|403|FORBIDDEN|401|ok|200" "$c_pp_unauth|$c_pp_csv_unauth|$c_pp_new|$c_pp_rev_b|$(jget "$WORK/pp_rev_b.json" "d.get('code','')")|$c_pp_post_unauth|$(echo "$pp_new_chk" | cut -d'|' -f1)|$c_pp_photo" "개선제안 권한·작성: 비로그인 목록/CSV 401 · 일반 작성 201(id=$PPV29, 접수대기, 작성자 송민석, 사진 첨부) · 첨부 사진 보기 200 · 일반 계정 심사 403 FORBIDDEN · 비로그인 작성 401"
+check "22-1" "401|401|201|403|FORBIDDEN|401|ok|200" "$c_pp_unauth|$c_pp_csv_unauth|$c_pp_new|$c_pp_rev_b|$(jget "$WORK/pp_rev_b.json" "d.get('code','')")|$c_pp_post_unauth|$(echo "$pp_new_chk" | cut -d'|' -f1)|$c_pp_photo" "개선제안 권한·작성: 비로그인 목록/CSV 401 · 일반 작성 201(id=$PPV29, 심사 대기, 작성자 송민석, 사진 첨부) · 첨부 사진 보기 200 · 일반 계정 심사 403 FORBIDDEN · 비로그인 작성 401"
 
 # 22-2 입력 검증 — 제목·분류·문제점·개선방안·사진
 c_pp_v1=$(curl -s -o "$WORK/pp_v1.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d '{"title":"","category":"시설·설비","problem":"p","plan":"x"}' "$BASE/api/proposals")
@@ -1979,7 +1979,7 @@ c_rv_nohaz=$(curl -s -o "$WORK/rv_nohaz.json" -w "%{http_code}" -b "$B" -H "Cont
 c_rv_badpat=$(curl -s -o "$WORK/rv_badpat.json" -w "%{http_code}" -b "$B" -H "Content-Type: application/json" -d "{\"zone\":\"정문\",\"hazard\":\"h\",\"level\":\"mid\",\"patrolId\":999999,\"signatureData\":\"$PNG_DATAURL\"}" "$BASE/api/risk-opinions")
 check "23-1" "401|401|400|EMPTY_SIGNATURE|400|BAD_SIGNATURE|400|BAD_LEVEL|400|EMPTY_HAZARD|400|BAD_PATROL" "$c_rv_unauth|$c_rv_csv_unauth|$c_rv_nosig|$(jget "$WORK/rv_nosig.json" "d.get('code','')")|$c_rv_badsig|$(jget "$WORK/rv_badsig.json" "d.get('code','')")|$c_rv_badlv|$(jget "$WORK/rv_badlv.json" "d.get('code','')")|$c_rv_nohaz|$(jget "$WORK/rv_nohaz.json" "d.get('code','')")|$c_rv_badpat|$(jget "$WORK/rv_badpat.json" "d.get('code','')")" "의견청취 권한·검증: 비로그인 401(목록·CSV) · 서명 누락 EMPTY_SIGNATURE · 서명 PNG 아님 BAD_SIGNATURE · 잘못된 위험수준 BAD_LEVEL · 빈 위험요인 EMPTY_HAZARD · 없는 순회점검 BAD_PATROL → 400"
 
-# 23-2 일반 계정 의견 등록(연계 없음) — 자필 서명 저장 · 상태 검토중 · 사진 첨부
+# 23-2 일반 계정 의견 등록(연계 없음) — 자필 서명 저장 · 상태 검토 중 · 사진 첨부
 cat > "$WORK/rv_body.json" <<JSON
 {"zone":"정문","hazard":"[검증] 야간 시간대 정문 앞 조도가 낮아 보행자 식별이 어렵습니다","level":"high","opinion":"정문 LED 조명 증설과 바닥 반사판 교체를 요청합니다","photoAttachmentId":$P1,"signatureData":"$PNG_DATAURL"}
 JSON
@@ -1994,13 +1994,13 @@ RVID2=$(jget "$WORK/rv_link.json" "d['opinion']['id']")
 rv_new_chk=$(python3 - "$WORK/rv_new.json" "$WORK/rv_link.json" "$IID" <<'PY'
 import json,sys
 a=json.load(open(sys.argv[1],encoding='utf-8'))['opinion']; b=json.load(open(sys.argv[2],encoding='utf-8'))['opinion']; iid=int(sys.argv[3])
-okA=(a.get('status')=='open' and a.get('statusLabel')=='검토중' and a.get('level')=='high' and a.get('levelLabel')=='상' and a.get('signatureData','').startswith('data:image/png;base64,') and a.get('photoUrl','').startswith('/api/attachments/') and a.get('userName')=='송민석' and a.get('patrolId') is None)
+okA=(a.get('status')=='open' and a.get('statusLabel')=='검토 중' and a.get('level')=='high' and a.get('levelLabel')=='상' and a.get('signatureData','').startswith('data:image/png;base64,') and a.get('photoUrl','').startswith('/api/attachments/') and a.get('userName')=='송민석' and a.get('patrolId') is None)
 okB=(b.get('status')=='linked' and b.get('statusLabel')=='순회점검 연계' and int(b.get('patrolId') or 0)==iid and b.get('level')=='mid')
 print('|'.join(['ok' if okA else 'bad','ok' if okB else 'bad',str(a.get('id')),str(b.get('id'))]))
 PY
 )
 c_rv_photo=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE$(jget "$WORK/rv_new.json" "d['opinion']['photoUrl']")")
-check "23-2" "201|201|ok|ok|200" "$c_rv_new|$c_rv_link|$(echo "$rv_new_chk" | cut -d'|' -f1)|$(echo "$rv_new_chk" | cut -d'|' -f2)|$c_rv_photo" "의견 등록: 연계 없음 201(id=$RVID · 검토중 · 위험 상 · 자필 서명 PNG 저장 · 사진 첨부) · 순회점검 연계 201(id=$RVID2 · 상태 linked · patrolId=$IID) · 첨부 사진 200"
+check "23-2" "201|201|ok|ok|200" "$c_rv_new|$c_rv_link|$(echo "$rv_new_chk" | cut -d'|' -f1)|$(echo "$rv_new_chk" | cut -d'|' -f2)|$c_rv_photo" "의견 등록: 연계 없음 201(id=$RVID · 검토 중 · 위험 상 · 자필 서명 PNG 저장 · 사진 첨부) · 순회점검 연계 201(id=$RVID2 · 상태 linked · patrolId=$IID) · 첨부 사진 200"
 
 # 23-4 상세 — 연계 순회점검 정보 포함 · 필터/검증
 curl -s -b "$A" "$BASE/api/risk-opinions/$RVID2" -o "$WORK/rv_get.json"
@@ -2019,7 +2019,7 @@ PY
 )
 check "23-4" "ok|400|BAD_STATUS|404|NOT_FOUND" "$(echo "$rv_get_chk" | cut -d'|' -f1)|$c_rv_badst|$(jget "$WORK/rv_badst.json" "d.get('code','')")|$c_rv_none|$(jget "$WORK/rv_none.json" "d.get('code','')")" "의견 상세·필터: 연계 순회점검 정보(zone=$(echo "$rv_get_chk" | cut -d'|' -f2)) 포함 · status=linked/level=high 필터 노출 · 잘못된 상태 400 BAD_STATUS · 없는 번호 404"
 
-# 23-5 관리자 조치 — 일반 403 · 조치완료 시 조치결과 필수 · 조치완료·조치자·일시 기록 · 연계 해제 시 검토중 복귀
+# 23-5 관리자 조치 — 일반 403 · 조치 완료 시 조치결과 필수 · 조치 완료·조치자·일시 기록 · 연계 해제 시 검토 중 복귀
 c_rv_p_b=$(curl -s -o "$WORK/rv_p_b.json" -w "%{http_code}" -b "$B" -X PATCH -H "Content-Type: application/json" -d '{"status":"resolved","actionResult":"x"}' "$BASE/api/risk-opinions/$RVID")
 c_rv_p_noact=$(curl -s -o "$WORK/rv_p_noact.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"resolved"}' "$BASE/api/risk-opinions/$RVID")
 c_rv_p_ok=$(curl -s -o "$WORK/rv_p_ok.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d '{"status":"resolved","actionResult":"정문 LED 조명 2개 교체 및 반사판 보강 완료"}' "$BASE/api/risk-opinions/$RVID")
@@ -2027,12 +2027,12 @@ c_rv_p_unlink=$(curl -s -o "$WORK/rv_p_unlink.json" -w "%{http_code}" -b "$A" -X
 rv_upd_chk=$(python3 - "$WORK/rv_p_ok.json" "$WORK/rv_p_unlink.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1],encoding='utf-8'))['opinion']; u=json.load(open(sys.argv[2],encoding='utf-8'))['opinion']
-ok=(r.get('status')=='resolved' and r.get('statusLabel')=='조치완료' and 'LED' in r.get('actionResult','') and r.get('actionBy')=='김도현' and r.get('actionAt') and r.get('actionLabel'))
-ok2=(u.get('patrolId') is None and u.get('status')=='open' and u.get('statusLabel')=='검토중')
+ok=(r.get('status')=='resolved' and r.get('statusLabel')=='조치 완료' and 'LED' in r.get('actionResult','') and r.get('actionBy')=='김도현' and r.get('actionAt') and r.get('actionLabel'))
+ok2=(u.get('patrolId') is None and u.get('status')=='open' and u.get('statusLabel')=='검토 중')
 print('|'.join(['ok' if ok else 'bad','ok' if ok2 else 'bad',(r.get('actionBy') or '')]))
 PY
 )
-check "23-5" "403|FORBIDDEN|400|EMPTY_ACTION|200|ok|ok" "$c_rv_p_b|$(jget "$WORK/rv_p_b.json" "d.get('code','')")|$c_rv_p_noact|$(jget "$WORK/rv_p_noact.json" "d.get('code','')")|$c_rv_p_ok|$(echo "$rv_upd_chk" | cut -d'|' -f1)|$(echo "$rv_upd_chk" | cut -d'|' -f2)" "관리자 조치: 일반 403 · 조치결과 없이 완료 400 EMPTY_ACTION · 조치완료 200(조치자 $(echo "$rv_upd_chk" | cut -d'|' -f3) · 조치일시 기록) · 순회점검 연계 해제 시 상태 open 복귀"
+check "23-5" "403|FORBIDDEN|400|EMPTY_ACTION|200|ok|ok" "$c_rv_p_b|$(jget "$WORK/rv_p_b.json" "d.get('code','')")|$c_rv_p_noact|$(jget "$WORK/rv_p_noact.json" "d.get('code','')")|$c_rv_p_ok|$(echo "$rv_upd_chk" | cut -d'|' -f1)|$(echo "$rv_upd_chk" | cut -d'|' -f2)" "관리자 조치: 일반 403 · 조치결과 없이 완료 400 EMPTY_ACTION · 조치 완료 200(조치자 $(echo "$rv_upd_chk" | cut -d'|' -f3) · 조치일시 기록) · 순회점검 연계 해제 시 상태 open 복귀"
 # 23-5b 다시 순회점검 연계 — patrolId 지정 시 상태 linked 복귀
 c_rv_relink=$(curl -s -o "$WORK/rv_relink.json" -w "%{http_code}" -b "$A" -X PATCH -H "Content-Type: application/json" -d "{\"patrolId\":$IID}" "$BASE/api/risk-opinions/$RVID2")
 check "23-5b" "200|linked|$IID" "$c_rv_relink|$(jget "$WORK/rv_relink.json" "d['opinion']['status']")|$(jget "$WORK/rv_relink.json" "d['opinion']['patrolId']")" "순회점검 재연계(PATCH patrolId=$IID): 200 · 상태 linked 복귀 · patrolId=$IID"
@@ -2049,13 +2049,13 @@ rows=list(csv.reader(io.StringIO(raw[3:].decode('utf-8'))))
 head=rows[0] if rows else []
 row=next((r for r in rows[1:] if r and r[0]==rid), None)
 want=['번호','등록일시','상태','위험수준','구역','유해·위험요인','근로자의견','작성자','아이디','사번','부서','사진','연계순회점검','연계점검구역','조치결과·답변','조치자','조치일시','자필서명']
-ok=(bom and head==want and row is not None and row[2]=='조치완료' and row[3]=='상' and row[4]=='정문' and '[검증]' in row[5] and row[7]=='송민석' and row[11].endswith('/view') and 'LED' in row[14] and row[15]=='김도현' and row[17]=='제출')
+ok=(bom and head==want and row is not None and row[2]=='조치 완료' and row[3]=='상' and row[4]=='정문' and '[검증]' in row[5] and row[7]=='송민석' and row[11].endswith('/view') and 'LED' in row[14] and row[15]=='김도현' and row[17]=='제출')
 print(('ok' if ok else 'bad')+'|'+str(len(rows)-1))
 PY
 )
 rvcsv_ct=$(grep -i '^content-type:' "$WORK/rvcsv.headers" | tr -d '\r' | awk '{print $2}')
 rvcsv_fn=$(grep -i '^content-disposition:' "$WORK/rvcsv.headers" | tr -d '\r' | grep -c 'filename="hs2-risk-opinions.csv"')
-check "23-6" "403|200|text/csv;|1|ok" "$c_rv_csv_b|$c_rv_csv|$rvcsv_ct|$rvcsv_fn|$(echo "$rv_csv_chk" | cut -d'|' -f1)" "의견청취 CSV: 일반 403 · 관리자 200 · UTF-8 BOM · 헤더 18열 일치 · $(echo "$rv_csv_chk" | cut -d'|' -f2)행(조치완료·조치결과·조치자·자필서명 제출 포함)"
+check "23-6" "403|200|text/csv;|1|ok" "$c_rv_csv_b|$c_rv_csv|$rvcsv_ct|$rvcsv_fn|$(echo "$rv_csv_chk" | cut -d'|' -f1)" "의견청취 CSV: 일반 403 · 관리자 200 · UTF-8 BOM · 헤더 18열 일치 · $(echo "$rv_csv_chk" | cut -d'|' -f2)행(조치 완료·조치결과·조치자·자필서명 제출 포함)"
 
 echo "=== [24] 안전지킴이 활동일지 — 6대 항목 원탭·자필 서명·관리자 확인·CSV (v29) ==="
 # 24-1 권한·검증 — 비로그인 401 · 서명·항목·근무조·활동일·구역·사진
@@ -2081,14 +2081,14 @@ kp_new_chk=$(python3 - "$WORK/kp_new.json" "$WORK/kp_def.json" <<'PY'
 import json,sys
 l=json.load(open(sys.argv[1],encoding='utf-8'))['log']; d=json.load(open(sys.argv[2],encoding='utf-8'))['log']
 it=l.get('items',{}); di=d.get('items',{})
-ok=(l.get('status')=='pending' and l.get('statusLabel')=='확인대기' and it=={'ppe':'ok','equip':'warn','floor':'ok','fire':'ok','exit':'bad','thermal':'ok'}
+ok=(l.get('status')=='pending' and l.get('statusLabel')=='확인 대기' and it=={'ppe':'ok','equip':'warn','floor':'ok','fire':'ok','exit':'bad','thermal':'ok'}
     and l.get('issues')==2 and l.get('counts')=={'ok':4,'warn':1,'bad':1} and l.get('signatureData','').startswith('data:image/png;base64,')
     and l.get('userName')=='송민석' and l.get('photoUrl','').startswith('/api/attachments/') and l.get('guidance','').startswith('[검증]'))
 ok2=(di.get('equip')=='warn' and di.get('ppe')=='ok' and di.get('exit')=='ok' and d.get('issues')==1)
 print('|'.join(['ok' if ok else 'bad','ok' if ok2 else 'bad',str(l.get('id')),str(d.get('id'))]))
 PY
 )
-check "24-2" "201|201|ok|ok" "$c_kp_new|$c_kp_def|$(echo "$kp_new_chk" | cut -d'|' -f1)|$(echo "$kp_new_chk" | cut -d'|' -f2)" "활동일지 제출 201(id=$KPID · 확인대기 · 4양호/1주의/1불량 · 주의·불량 2건 · 자필 서명·사진 저장) · 항목 일부만 보내면 나머지 양호(야간 정문 주의 1건, id=$KPID2)"
+check "24-2" "201|201|ok|ok" "$c_kp_new|$c_kp_def|$(echo "$kp_new_chk" | cut -d'|' -f1)|$(echo "$kp_new_chk" | cut -d'|' -f2)" "활동일지 제출 201(id=$KPID · 확인 대기 · 4양호/1주의/1불량 · 주의·불량 2건 · 자필 서명·사진 저장) · 항목 일부만 보내면 나머지 양호(야간 정문 주의 1건, id=$KPID2)"
 
 # 24-3 목록·필터 — 상태(pending) · 활동일(date) · 잘못된 값 400 · 없는 번호 404
 curl -s -b "$A" "$BASE/api/keeper-logs?status=pending" -o "$WORK/kp_list_pending.json"
@@ -2116,13 +2116,13 @@ kp_conf_chk=$(python3 - "$WORK/kp_c.json" "$WORK/kp_c2.json" "$WORK/kp_get.json"
 import json,sys
 c=json.load(open(sys.argv[1],encoding='utf-8')); c2=json.load(open(sys.argv[2],encoding='utf-8')); g=json.load(open(sys.argv[3],encoding='utf-8'))['log']
 l=c.get('log',{})
-ok=(l.get('status')=='confirmed' and l.get('statusLabel')=='확인완료' and l.get('confirmedBy')=='김도현' and l.get('confirmedAt') and l.get('confirmComment','').startswith('현장 확인 완료') and l.get('confirmedLabel'))
+ok=(l.get('status')=='confirmed' and l.get('statusLabel')=='확인 완료' and l.get('confirmedBy')=='김도현' and l.get('confirmedAt') and l.get('confirmComment','').startswith('현장 확인 완료') and l.get('confirmedLabel'))
 ok2=(c2.get('unchanged') is True and c2.get('log',{}).get('confirmedBy')=='김도현' and (c2.get('log',{}).get('confirmComment') or '').startswith('현장 확인 완료'))
 ok3=(g.get('status')=='confirmed' and g.get('confirmedBy')=='김도현')
 print('|'.join(['ok' if ok else 'bad','ok' if ok2 else 'bad','ok' if ok3 else 'bad',(l.get('confirmedBy') or '')]))
 PY
 )
-check "24-4" "403|FORBIDDEN|200|ok|ok|ok" "$c_kp_c_b|$(jget "$WORK/kp_c_b.json" "d.get('code','')")|$c_kp_c|$(echo "$kp_conf_chk" | cut -d'|' -f1)|$(echo "$kp_conf_chk" | cut -d'|' -f2)|$(echo "$kp_conf_chk" | cut -d'|' -f3)" "관리자 일지 확인: 일반 403 · 확인완료 200(확인자 $(echo "$kp_conf_chk" | cut -d'|' -f4) · 확인일시·코멘트 저장) · 이미 확인된 일지 재요청 unchanged=true(코멘트 유지) · 상세 반영"
+check "24-4" "403|FORBIDDEN|200|ok|ok|ok" "$c_kp_c_b|$(jget "$WORK/kp_c_b.json" "d.get('code','')")|$c_kp_c|$(echo "$kp_conf_chk" | cut -d'|' -f1)|$(echo "$kp_conf_chk" | cut -d'|' -f2)|$(echo "$kp_conf_chk" | cut -d'|' -f3)" "관리자 일지 확인: 일반 403 · 확인 완료 200(확인자 $(echo "$kp_conf_chk" | cut -d'|' -f4) · 확인일시·코멘트 저장) · 이미 확인된 일지 재요청 unchanged=true(코멘트 유지) · 상세 반영"
 
 # 24-5 CSV — 일반 403 · 관리자 200 · BOM · 헤더 23열·행 내용
 c_kp_csv_b=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/keeper-logs/export.csv")
@@ -2135,13 +2135,13 @@ rows=list(csv.reader(io.StringIO(raw[3:].decode('utf-8'))))
 head=rows[0] if rows else []
 row=next((r for r in rows[1:] if r and r[0]==pid), None)
 want=['번호','활동일','근무조','구역','지킴이','아이디','사번','부서','① 개인보호구 착용','② 검색대·장비 안전','③ 통로·바닥 전도예방','④ 화재·난방기구','⑤ 비상구·소화기','⑥ 한랭·온열질환 예방','계도·시정 내용','특이사항','사진','자필서명','확인상태','확인 코멘트','확인자','확인일시','제출일시']
-ok=(bom and head==want and row is not None and row[2]=='주간' and row[3]=='검색대' and row[4]=='송민석' and row[8]=='양호' and row[9]=='주의' and row[10]=='양호' and row[12]=='불량' and row[14].startswith('[검증]') and row[16].endswith('/view') and row[17]=='제출' and row[18]=='확인완료' and '현장 확인 완료' in row[19] and row[20]=='김도현' and row[21])
+ok=(bom and head==want and row is not None and row[2]=='주간' and row[3]=='검색대' and row[4]=='송민석' and row[8]=='양호' and row[9]=='주의' and row[10]=='양호' and row[12]=='불량' and row[14].startswith('[검증]') and row[16].endswith('/view') and row[17]=='제출' and row[18]=='확인 완료' and '현장 확인 완료' in row[19] and row[20]=='김도현' and row[21])
 print(('ok' if ok else 'bad')+'|'+str(len(rows)-1))
 PY
 )
 kpcsv_ct=$(grep -i '^content-type:' "$WORK/kpcsv.headers" | tr -d '\r' | awk '{print $2}')
 kpcsv_fn=$(grep -i '^content-disposition:' "$WORK/kpcsv.headers" | tr -d '\r' | grep -c 'filename="hs2-keeper-logs.csv"')
-check "24-5" "403|200|text/csv;|1|ok" "$c_kp_csv_b|$c_kp_csv|$kpcsv_ct|$kpcsv_fn|$(echo "$kp_csv_chk" | cut -d'|' -f1)" "안전지킴이 CSV: 일반 403 · 관리자 200 · UTF-8 BOM · 헤더 23열 일치 · $(echo "$kp_csv_chk" | cut -d'|' -f2)행(6대 항목 양호/주의/불량 · 서명 제출 · 확인완료/확인자 포함)"
+check "24-5" "403|200|text/csv;|1|ok" "$c_kp_csv_b|$c_kp_csv|$kpcsv_ct|$kpcsv_fn|$(echo "$kp_csv_chk" | cut -d'|' -f1)" "안전지킴이 CSV: 일반 403 · 관리자 200 · UTF-8 BOM · 헤더 23열 일치 · $(echo "$kp_csv_chk" | cut -d'|' -f2)행(6대 항목 양호/주의/불량 · 서명 제출 · 확인 완료/확인자 포함)"
 
 echo "=== [25] v29 연동 — 보고서·통계 집계 · 보고서 CSV · 전체 백업 · 홈 실시간 건수 · 활동 이력 ==="
 # 25-1 보고서 요약에 신규 3종 집계(오늘 KST 기준)

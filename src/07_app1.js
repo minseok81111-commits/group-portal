@@ -96,7 +96,7 @@ function updatePwBanner() {
   const onMe = (parseHash().segs[0] || "") === "me";
   el.innerHTML = `<span class="pw-ic">${icon("lock", "sm")}</span>
     <span class="pw-txt">초기 비밀번호(사번)로 로그인하셨습니다. 보안을 위해 새 비밀번호로 변경해 주세요.</span>
-    ${onMe ? "" : `<a class="btn solid sm" href="#/me">새 비밀번호로 변경</a>`}`;
+    ${onMe ? "" : `<a class="btn solid sm" href="#/me">비밀번호 변경</a>`}`;
 }
 
 const KIND = {
@@ -610,6 +610,7 @@ function showBootSplash() {
 }
 /* v37: 로고 없는 스플래시(흰 배경 + 로딩 바)를 220ms 부드럽게 페이드아웃한 뒤 숨긴다. */
 function hideBootSplash() {
+  const off = $("#bootOff"); if (off && !off.hidden) { off.hidden = true; off.innerHTML = ""; }
   const b = $("#bootSplash"); if (!b || b.hidden) return;
   if (b._hideTimer) clearTimeout(b._hideTimer);
   const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -690,7 +691,7 @@ function render() {
   // 회사 소개(#/about) · 조직도(#/about/org) · 보고서·통계(#/reports)는 실제 동작 화면 — 나머지 시안 메뉴는 '준비 중' 화면.
   else if (first === "about" && segs[1] === "org") view.innerHTML = pageOrg();
   else if (first === "about" && !segs[1]) view.innerHTML = pageCompanyAbout();
-  // 보고서 · 통계(#/reports) — 기간별 현장 통계 대시보드. 하위 경로(#/reports/list · /p/:id)는 기존 보고서 문서 화면.
+  // 보고서·통계(#/reports) — 기간별 현장 통계 대시보드. 하위 경로(#/reports/list · /p/:id)는 기존 보고서 문서 화면.
   else if (first === "reports" && !segs[1]) view.innerHTML = pageReports();
   else if (first === "reports") {
     if (segs[1] === "list") view.innerHTML = pageList("report");
@@ -809,13 +810,13 @@ function renderCrumb(segs) {
     if (segs[1] === "new") parts.push({ t: "새 TBM 개설" });
     else if (segs[1] === "p") parts.push({ t: "TBM 상세" });
   }
-  else if (first === "admin") parts.push({ t: segs[1] === "overview" ? "운영 현황 · 활동 이력" : "계정·직원 관리" });
+  else if (first === "admin") parts.push({ t: segs[1] === "overview" ? "운영 현황·활동 이력" : "계정·직원 관리" });
   else if (first === "search") parts.push({ t: "통합 검색" });
   else if (first === "write") parts.push({ t: "글쓰기" });
   else if (first === "about" && segs[1] === "org") parts.push({ t: "조직도" });
-  else if (first === "about" && !segs[1]) parts.push({ t: "HS2 사업팀 소개" });
+  else if (first === "about" && !segs[1]) parts.push({ t: "HS2사업팀 소개" });
   else if (first === "reports") {
-    if (!segs[1]) parts.push({ t: "보고서 · 통계" });
+    if (!segs[1]) parts.push({ t: "보고서·통계" });
     else {
       const rkd = KIND.report;
       parts.push({ t: rkd.label, to: "#/" + rkd.route });
@@ -834,15 +835,15 @@ function renderCrumb(segs) {
   else if (soonInfo(segs)) parts.push({ t: soonInfo(segs).label + " · 준비 중" });
   else if (first === "proposals") {
     parts.push({ t: "산안위 개선제안", to: "#/proposals" });
-    if (segs[1] === "p") parts.push({ t: "제안 상세" });
+    if (segs[1] === "p") parts.push({ t: "개선제안 상세" });
   }
   else if (first === "risk-voice") {
     parts.push({ t: "위험성평가 의견청취", to: "#/risk-voice" });
-    if (segs[1] === "p") parts.push({ t: "의견 상세" });
+    if (segs[1] === "p") parts.push({ t: "의견청취 상세" });
   }
   else if (first === "keeper") {
-    parts.push({ t: "안전지킴이", to: "#/keeper" });
-    if (segs[1] === "p") parts.push({ t: "일지 상세" });
+    parts.push({ t: "안전지킴이 활동보고서", to: "#/keeper" });
+    if (segs[1] === "p") parts.push({ t: "활동보고서 상세" });
   }
   else {
     const kd = KIND[first];

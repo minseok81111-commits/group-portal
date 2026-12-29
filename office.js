@@ -370,11 +370,11 @@ function dImageCell(dataUrl, maxW, maxH, o = {}) {
   });
 }
 async function docxBuffer(children, opts = {}) {
-  const footerText = opts.footer || '휴먼TSS · HS2 사업팀';
+  const footerText = opts.footer || '휴먼TSS · HS2사업팀';
   const doc = new Document({
     creator: '휴먼TSS HS2 포털',
     title: opts.title || 'HS2 포털 문서',
-    description: '휴먼TSS HS2 사업팀',
+    description: '휴먼TSS HS2사업팀',
     styles: {
       default: {
         document: {
@@ -426,7 +426,7 @@ function tbmRecordBlocks(r, opt = {}) {
   const dateLabel = r.tbmDate ? `${r.tbmDate}${r.weekday ? ` (${r.weekday})` : ''}` : '-';
   const timeLabel = (r.activityStart || r.activityEnd) ? `${r.activityStart || '--:--'} ~ ${r.activityEnd || '--:--'}` : '-';
   blocks.push(dTitle('사업장 TBM(Tool Box Meeting) 회의록'));
-  blocks.push(dSub('휴먼TSS · HS2 사업팀 — 공식 양식 별첨3-8'));
+  blocks.push(dSub('휴먼TSS · HS2사업팀 — 공식 양식 별첨3-8'));
   blocks.push(dKv([
     ['실시일자', { v: dateLabel, bold: true }, '활동시간', { v: timeLabel, bold: true }],
     ['대상 Post', r.targetPost || r.zone || '-', '주기 구분', r.cycle || '-'],
@@ -506,7 +506,7 @@ function tbmRecordBlocks(r, opt = {}) {
   return blocks;
 }
 async function tbmDocx(record) {
-  return docxBuffer(tbmRecordBlocks(record), { title: `TBM 회의록 · ${record.title || ''}`, footer: '휴먼TSS · HS2 사업팀 — 사업장 TBM(Tool Box Meeting) 회의록' });
+  return docxBuffer(tbmRecordBlocks(record), { title: `TBM 회의록 · ${record.title || ''}`, footer: '휴먼TSS · HS2사업팀 — 사업장 TBM(Tool Box Meeting) 회의록' });
 }
 async function tbmBulkDocx(records) {
   const children = [];
@@ -515,14 +515,14 @@ async function tbmBulkDocx(records) {
     children.push(...tbmRecordBlocks(r));
   });
   if (!children.length) children.push(dTitle('사업장 TBM(Tool Box Meeting) 회의록'), dSub('선택한 기간에 해당하는 TBM 회의록이 없습니다.'));
-  return docxBuffer(children, { title: 'TBM 회의록 일괄', footer: '휴먼TSS · HS2 사업팀 — 사업장 TBM(Tool Box Meeting) 회의록' });
+  return docxBuffer(children, { title: 'TBM 회의록 일괄', footer: '휴먼TSS · HS2사업팀 — 사업장 TBM(Tool Box Meeting) 회의록' });
 }
 
 /* ---------- 3-2. 산안위 개선제안 위원회 심사표 · 최종 심사표 ---------- */
 function proposalCommitteeBlocks(p, rv, idx) {
   const blocks = [];
   blocks.push(dTitle('산업안전보건위원회 안전보건 개선제안 등급 심사표', { size: 26 }));
-  blocks.push(dSub('(위원회 심사) · 휴먼TSS HS2 사업팀'));
+  blocks.push(dSub('(위원회 심사) · 휴먼TSS HS2사업팀'));
   blocks.push(dKv([
     ['제안 번호', `제 ${p.id} 호`, '심사일', rv && rv.reviewDate ? rv.reviewDate : '-'],
     ['심사위원', { v: rv ? rv.reviewerName : '-', bold: true }, '제척 여부', rv && rv.excluded ? `제외 (${rv.excludedReason || '제척'})` : '유효'],
@@ -550,7 +550,7 @@ function proposalFinalBlocks(p, agg) {
   const finalGrade = p.adjustedGrade || (agg && agg.grade) || '';
   const band = PROPOSAL_GRADE_BANDS.find(b => b.key === finalGrade);
   blocks.push(dTitle('산업안전보건위원회 안전보건 개선제안 등급 심사표', { size: 26 }));
-  blocks.push(dSub('(최종 심사) · 휴먼TSS HS2 사업팀'));
+  blocks.push(dSub('(최종 심사) · 휴먼TSS HS2사업팀'));
   blocks.push(dKv([
     ['제안 번호', `제 ${p.id} 호`, '최종 심사일', p.finalDate || '-'],
     ['심사위원장', { v: p.chairName || '-', bold: true }, '적용 등급', { v: finalGrade ? `${finalGrade} 등급` : '미심사', bold: true }],
@@ -604,7 +604,7 @@ function proposalBlocks(p) {
   return blocks;
 }
 async function proposalDocx(p) {
-  return docxBuffer(proposalBlocks(p), { title: `개선제안 심사표 · ${p.title || ''}`, footer: '휴먼TSS · HS2 사업팀 — 산업안전보건위원회 개선제안 등급 심사표' });
+  return docxBuffer(proposalBlocks(p), { title: `개선제안 심사표 · ${p.title || ''}`, footer: '휴먼TSS · HS2사업팀 — 산업안전보건위원회 개선제안 등급 심사표' });
 }
 async function proposalBulkDocx(list) {
   const children = [];
@@ -613,7 +613,7 @@ async function proposalBulkDocx(list) {
     children.push(...proposalBlocks(p));
   });
   if (!children.length) children.push(dTitle('산업안전보건위원회 안전보건 개선제안 등급 심사표'), dSub('선택한 기간에 해당하는 개선제안이 없습니다.'));
-  return docxBuffer(children, { title: '개선제안 심사표 일괄', footer: '휴먼TSS · HS2 사업팀 — 산업안전보건위원회 개선제안 등급 심사표' });
+  return docxBuffer(children, { title: '개선제안 심사표 일괄', footer: '휴먼TSS · HS2사업팀 — 산업안전보건위원회 개선제안 등급 심사표' });
 }
 
 /* ---------- 3-3. 위험요인 조사(사업장 순회점검) 21문항 ---------- */
@@ -624,7 +624,7 @@ function riskRecordBlocks(o) {
   const hasCk = !!(ck && ck.items && ck.items.length);
   if (hasCk) {
     blocks.push(dTitle('위험요인 조사(사업장 순회점검)'));
-    blocks.push(dSub('휴먼TSS · HS2 사업팀 — 위험성평가 근로자 의견청취'));
+    blocks.push(dSub('휴먼TSS · HS2사업팀 — 위험성평가 근로자 의견청취'));
     blocks.push(dKv([
       ['점검일', { v: ck.date ? `${ck.date}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-', bold: true }, '소속', o.orgPath || '-'],
       ['조사 업무 또는\n점검 장소', ck.place || '-', '근로자 성명', { v: o.workerName || o.userName || '-', bold: true }]
@@ -648,7 +648,7 @@ function riskRecordBlocks(o) {
     blocks.push(dH2('현장 의견 · 조치 결과'));
   } else {
     blocks.push(dTitle('위험성평가 근로자 의견청취 결과서'));
-    blocks.push(dSub('산업안전보건법 위험성평가 — 근로자 의견 청취 기록 · 휴먼TSS HS2 사업팀'));
+    blocks.push(dSub('산업안전보건법 위험성평가 — 근로자 의견 청취 기록 · 휴먼TSS HS2사업팀'));
   }
   blocks.push(dKv([
     ['기록 번호', `의견 #${o.id}`, '등록일시', o.createdLabel || '-'],
@@ -672,7 +672,7 @@ function riskRecordBlocks(o) {
   return blocks;
 }
 async function riskDocx(o) {
-  return docxBuffer(riskRecordBlocks(o), { title: `위험요인 조사 · #${o.id}`, footer: '휴먼TSS · HS2 사업팀 — 위험요인 조사(사업장 순회점검)' });
+  return docxBuffer(riskRecordBlocks(o), { title: `위험요인 조사 · #${o.id}`, footer: '휴먼TSS · HS2사업팀 — 위험요인 조사(사업장 순회점검)' });
 }
 async function riskBulkDocx(list) {
   const children = [];
@@ -681,7 +681,7 @@ async function riskBulkDocx(list) {
     children.push(...riskRecordBlocks(o));
   });
   if (!children.length) children.push(dTitle('위험요인 조사(사업장 순회점검)'), dSub('선택한 기간에 해당하는 조사 기록이 없습니다.'));
-  return docxBuffer(children, { title: '위험요인 조사 일괄', footer: '휴먼TSS · HS2 사업팀 — 위험요인 조사(사업장 순회점검)' });
+  return docxBuffer(children, { title: '위험요인 조사 일괄', footer: '휴먼TSS · HS2사업팀 — 위험요인 조사(사업장 순회점검)' });
 }
 
 /* ---------- 3-4. 안전지킴이 활동 보고서 (통합양식) ---------- */
@@ -799,7 +799,7 @@ function keeperRecordBlocks(l) {
     blocks.push(dTable([dRow([
       dCell('지킴이 자필 확인', { bold: true, fill: 'EAF1F9', align: 'center', width: 20, size: 16 }),
       new TableCell({ children: [new Paragraph({ children: img ? [img] : [dr('-')], alignment: AlignmentType.CENTER })], columnSpan: 2, verticalAlign: VerticalAlign.CENTER, margins: { top: 40, bottom: 40, left: 50, right: 50 } }),
-      dCell(`확인 상태 : ${l.status === 'confirmed' ? '확인완료' : '확인대기'}${l.confirmedBy ? ` · ${l.confirmedBy}` : ''}${l.confirmComment ? `\n${l.confirmComment}` : ''}`, { width: 45, size: 15 })
+      dCell(`확인 상태 : ${l.status === 'confirmed' ? '확인 완료' : '확인 대기'}${l.confirmedBy ? ` · ${l.confirmedBy}` : ''}${l.confirmComment ? `\n${l.confirmComment}` : ''}`, { width: 45, size: 15 })
     ])]));
   }
   blocks.push(dSpace(40));
@@ -808,7 +808,7 @@ function keeperRecordBlocks(l) {
   return blocks;
 }
 async function keeperDocx(l) {
-  return docxBuffer(keeperRecordBlocks(l), { title: `안전지킴이 활동 보고서 · ${l.userName || ''}`, footer: '휴먼TSS · HS2 사업팀 — 안전지킴이 활동 보고서' });
+  return docxBuffer(keeperRecordBlocks(l), { title: `안전지킴이 활동 보고서 · ${l.userName || ''}`, footer: '휴먼TSS · HS2사업팀 — 안전지킴이 활동 보고서' });
 }
 async function keeperBulkDocx(list) {
   const children = [];
@@ -817,7 +817,7 @@ async function keeperBulkDocx(list) {
     children.push(...keeperRecordBlocks(l));
   });
   if (!children.length) children.push(dTitle('안전지킴이 활동 보고서'), dSub('선택한 기간에 해당하는 활동 보고서가 없습니다.'));
-  return docxBuffer(children, { title: '안전지킴이 활동 보고서 일괄', footer: '휴먼TSS · HS2 사업팀 — 안전지킴이 활동 보고서' });
+  return docxBuffer(children, { title: '안전지킴이 활동 보고서 일괄', footer: '휴먼TSS · HS2사업팀 — 안전지킴이 활동 보고서' });
 }
 
 /* ---------- 3-6. v40 안전보건 일정 (엑셀) ---------- */

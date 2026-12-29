@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS issues (
   title               TEXT NOT NULL,
   description         TEXT NOT NULL DEFAULT '',
   location            TEXT NOT NULL DEFAULT '',      -- 구역/게이트
-  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','doing','done')), -- 미조치/조치중/조치완료
+  status              TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','doing','done')), -- 미조치/조치 중/조치 완료
   photo_attachment_id INTEGER,
   author_id           INTEGER NOT NULL,
   author_name         TEXT NOT NULL DEFAULT '',
@@ -2365,7 +2365,7 @@ async function reportSummary(opts = {}) {
     daily, byZone
   };
 
-  // 2) 이슈 — 기간 내 등록 건 · 상태별(조치완료/조치중/미조치) · 처리율 · 등록자 팀별
+  // 2) 이슈 — 기간 내 등록 건 · 상태별(조치 완료/조치 중/미조치) · 처리율 · 등록자 팀별
   const issueRows = await all(`SELECT status, author_id FROM issues WHERE created_at >= ? AND created_at < ?`, [fromIso, toIso]);
   let issOpen = 0, issDoing = 0, issDone = 0;
   const issueByTeam = new Map();
@@ -2380,8 +2380,8 @@ async function reportSummary(opts = {}) {
   const issues = {
     total: issTotal, open: issOpen, doing: issDoing, done: issDone, doneRate: roundPct(issDone, issTotal),
     byStatus: [
-      { key: 'done', label: '조치완료', count: issDone, pct: roundPct(issDone, issTotal) },
-      { key: 'doing', label: '조치중', count: issDoing, pct: roundPct(issDoing, issTotal) },
+      { key: 'done', label: '조치 완료', count: issDone, pct: roundPct(issDone, issTotal) },
+      { key: 'doing', label: '조치 중', count: issDoing, pct: roundPct(issDoing, issTotal) },
       { key: 'open', label: '미조치', count: issOpen, pct: roundPct(issOpen, issTotal) }
     ]
   };
@@ -2467,8 +2467,8 @@ async function reportSummary(opts = {}) {
     avgScore: pScoreN ? Math.round(pScoreSum / pScoreN) : null,
     byStatus: [
       { key: 'adopted', label: '채택·시행', count: pAdopted, pct: roundPct(pAdopted, pTotal) },
-      { key: 'reviewing', label: '심사중', count: pReviewing, pct: roundPct(pReviewing, pTotal) },
-      { key: 'submitted', label: '접수대기', count: pSubmitted, pct: roundPct(pSubmitted, pTotal) },
+      { key: 'reviewing', label: '심사 중', count: pReviewing, pct: roundPct(pReviewing, pTotal) },
+      { key: 'submitted', label: '심사 대기', count: pSubmitted, pct: roundPct(pSubmitted, pTotal) },
       { key: 'hold', label: '보류', count: pHold, pct: roundPct(pHold, pTotal) }
     ],
     byCategory: [...pCatMap.entries()].map(([category, count]) => ({ category, count }))
@@ -2494,9 +2494,9 @@ async function reportSummary(opts = {}) {
     resolveRate: roundPct(rResolved, rTotal), high: rHigh, mid: rMid, low: rLow,
     photos: rPhotos, linkedPatrol: rPatrol,
     byStatus: [
-      { key: 'resolved', label: '조치완료', count: rResolved, pct: roundPct(rResolved, rTotal) },
+      { key: 'resolved', label: '조치 완료', count: rResolved, pct: roundPct(rResolved, rTotal) },
       { key: 'linked', label: '순회점검 연계', count: rLinked, pct: roundPct(rLinked, rTotal) },
-      { key: 'open', label: '검토중', count: rOpen, pct: roundPct(rOpen, rTotal) }
+      { key: 'open', label: '검토 중', count: rOpen, pct: roundPct(rOpen, rTotal) }
     ],
     byLevel: [
       { key: 'high', label: '상', count: rHigh, pct: roundPct(rHigh, rTotal) },
@@ -2530,8 +2530,8 @@ async function reportSummary(opts = {}) {
     days: kDays.size, warn: kWarn, bad: kBad,
     byItem: [...kItem.values()].map(c => ({ ...c, issueRate: roundPct(c.warn + c.bad, kTotal) })),
     byStatus: [
-      { key: 'confirmed', label: '확인완료', count: kConfirmed, pct: roundPct(kConfirmed, kTotal) },
-      { key: 'pending', label: '확인대기', count: kPending, pct: roundPct(kPending, kTotal) }
+      { key: 'confirmed', label: '확인 완료', count: kConfirmed, pct: roundPct(kConfirmed, kTotal) },
+      { key: 'pending', label: '확인 대기', count: kPending, pct: roundPct(kPending, kTotal) }
     ]
   };
 
