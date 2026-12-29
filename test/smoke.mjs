@@ -355,7 +355,7 @@ check("accordion resets to closed after route change", !view.innerHTML.includes(
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && !view.innerHTML.includes('href="#/duties"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 const clHtml = vm.runInContext('pageChangelog()', sandbox);
-check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 12 && (clHtml.match(/cl-old-item/g) || []).length === 4);
+check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 14 && (clHtml.match(/cl-old-item/g) || []).length === 4);
 // v39 — UI·디자인 고도화: 한글 커스텀 사진·파일 첨부(.fup) + 인라인 썸네일 · 카드/타입/탭바 정돈 · 사용자 친화적 업데이트 이력
 check("v39 changelog has v39 items in plain Korean (no internal terms)", ["사진·파일 첨부, 한글 버튼으로", "화면 전체를 한 단계 더 정돈", "하단 메뉴 표시선과 정렬 개선"].every(t => clHtml.includes(t)) && !/v39|v38|fup|SW/i.test(clHtml));
 check("v39 photo fields use div.kp-photo-f + kp-photo-lb (no label wrapper that triggers native picker)", !html.includes('<label class="kp-photo-f"') && (html.match(/class="kp-photo-lb"/g) || []).length === 10);
@@ -416,7 +416,7 @@ check("keeper CSV button hidden for staff", !view.innerHTML.includes("keepCsvLin
 vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
 const kpSample = { id: 9, logDate: "2026-12-21", shift: "주간", zone: "검색대", userId: 3, userName: "송민석", deptPath: "주간조", items: { ppe: "ok", equip: "warn", floor: "ok", fire: "ok", exit: "bad", thermal: "ok" }, guidance: "벨트 커버 조치", notes: "이상 없음", photoAttachmentId: null, signatureData: "data:image/png;base64,BBBB", status: "pending", statusLabel: "확인 대기", confirmComment: "", confirmedBy: "", confirmedById: null, confirmedAt: null, confirmedLabel: null, photoUrl: null, createdLabel: "12/21 16:20", updatedLabel: "12/21 16:20", mine: true };
 const kpCard = vm.runInContext('kpCardHtml(' + JSON.stringify(kpSample) + ')', sandbox);
-check("keeper card (status · 6 dots · issue count)", kpCard.includes('href="#/keeper/p/9"') && kpCard.includes("확인 대기") && (kpCard.match(/class="kp-dot s-/g) || []).length === 6 && kpCard.includes("kp-dot s-warn") && kpCard.includes("kp-dot s-bad") && kpCard.includes("주의·불량 2건") && kpCard.includes("2026.12.21"));
+check("keeper card (status · 6 dots · issue count)", kpCard.includes('href="#/keeper/p/9"') && kpCard.includes("확인 대기") && (kpCard.match(/class="kp-dot s-/g) || []).length === 6 && kpCard.includes("kp-dot s-warn") && kpCard.includes("kp-dot s-bad") && kpCard.includes("주의·불량 2건") && kpCard.includes(vm.runInContext('dateShort("2026-12-21")', sandbox)));
 vm.runInContext('KEEPER.detail = ' + JSON.stringify(kpSample) + '; KEEPER.detailId = "9";', sandbox);
 const kpDetail = vm.runInContext('keeperDetailBodyHtml()', sandbox);
 check("keeper detail (6 tiles · guidance · signature · admin confirm form)", kpDetail.includes("kp-tile s-warn") && kpDetail.includes("kp-tile s-bad") && kpDetail.includes("검색대·장비 안전") && kpDetail.includes("벨트 커버 조치") && kpDetail.includes("data:image/png;base64,BBBB") && kpDetail.includes('id="keepConfirmForm"') && kpDetail.includes('id="keepConfirmComment"'));
@@ -632,7 +632,7 @@ check("notice list staff hides 읽음 현황 button (still shows count)", !notic
 vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
 
 location.hash = "#/notice/p/n01"; sandbox.render();
-check("notice detail shows read stat + admin 읽음 현황", view.innerHTML.includes('id="noticeReadStat"') && view.innerHTML.includes("읽음 3 / 전체 12명") && view.innerHTML.includes('data-act="noticeReads" data-id="n01"') && view.innerHTML.includes('id="noticeReadKv"'));
+check("notice detail shows read stat (once) + admin 읽음 현황", view.innerHTML.includes('id="noticeReadStat"') && (view.innerHTML.match(/읽음 3 \/ 전체 12명/g) || []).length === 1 && view.innerHTML.includes('data-act="noticeReads" data-id="n01"'));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/notice/p/n01"; render();', sandbox);
 check("notice detail staff has no 읽음 현황 button", !view.innerHTML.includes('data-act="noticeReads"') && view.innerHTML.includes('id="noticeReadStat"'));
 vm.runInContext('AUTH.user.role = "superadmin";', sandbox);
@@ -774,7 +774,7 @@ const sfData = JSON.parse(vm.runInContext('JSON.stringify((function(){ const s =
 const sfCatsExpected = ["보안장비·검색", "SOP·매뉴얼", "비상·안전수칙", "교육·체크리스트"].sort().join("|");
 check("safety seed: 실무 4분류로 정리 + 기본 자료 f13~f17 + KOSHA f18~f20 + 필독 핀 + 실제 첨부", sfData.total >= 20 && Object.keys(sfData.cats).sort().join("|") === sfCatsExpected && Object.values(sfData.cats).every(n => n >= 1) && ["f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20"].every(id => sfData.ids.includes(id)) && sfData.legacy === 0 && sfData.pinned.includes("f13") && sfData.pinned.includes("f01") && sfData.withFiles.includes("f13") && sfData.withFiles.includes("f16"), JSON.stringify(sfData));
 const sfCards = (sfShell.match(/class="card hoverable sf-card/g) || []).length;
-check("safety cards = all safety posts, pinned first with 필독 badge", sfCards === sfData.total && sfShell.includes("sf-card is-pin") && sfShell.includes('class="sf-pin"') && sfShell.includes(">필독</span>") && sfShell.indexOf("M/D · S/G · X-Ray 보안장비 기본 점검") < sfShell.indexOf("야간 순찰 표준 절차서") && sfShell.includes("박세윤") && sfShell.includes("2026.12.20") && sfShell.includes("출근 직후와 교대 인계 때 3분 안에") && sfShell.includes("첨부 2개") && sfShell.includes("첨부 1개") && sfShell.includes("첨부 0개"), sfCards + "/" + sfData.total);
+check("safety cards = all safety posts, pinned first with 필독 badge", sfCards === sfData.total && sfShell.includes("sf-card is-pin") && sfShell.includes('class="sf-pin"') && sfShell.includes(">필독</span>") && sfShell.indexOf("M/D · S/G · X-Ray 보안장비 기본 점검") < sfShell.indexOf("야간 순찰 표준 절차서") && sfShell.includes("박세윤") && sfShell.includes("2026.12.20") && sfShell.includes("출근 직후와 교대 인계 때 3분 안에") && sfShell.includes("첨부 2개") && sfShell.includes("첨부 1개") && !sfShell.includes("첨부 0개") && (sfShell.match(/sf-files is-has/g) || []).length === sfData.withFiles.length, sfCards + "/" + sfData.total);
 check("safety cards have category badge + author + date + file count + views", (sfShell.match(/class="sf-cat t-/g) || []).length === sfData.total && sfShell.includes('class="sf-cat t-brand"') && sfShell.includes('class="sf-cat t-cyan"') && sfShell.includes('class="sf-cat t-warn"') && sfShell.includes('class="sf-cat t-ok"') && sfShell.includes('class="sf-foot"') && sfShell.includes("sf-files is-has") && sfShell.includes('class="sf-views"'));
 // 분류 칩 필터
 vm.runInContext('SAFETY.cat = "보안장비·검색"; SAFETY.q = ""; paintSafetyList();', sandbox);
@@ -798,7 +798,7 @@ vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/safety"; rend
 // 상세 (#/safety/p/:id) — 본문 · 첨부 다운로드 · 필독 · 목록으로 돌아가기
 location.hash = "#/safety/p/f13"; sandbox.render();
 const sfDetail = view.innerHTML;
-check("safety detail: title/crumb + 본문 + 필독 + 첨부 다운로드 + 목록으로 돌아가기", sandbox.document.title === "M/D · S/G · X-Ray 보안장비 기본 점검 · 안전자료실 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("안전자료실") && crumb.innerHTML.includes("M/D · S/G · X-Ray 보안장비 기본 점검") && sfDetail.includes("article") && sfDetail.includes("prose") && sfDetail.includes("M/D (금속탐지기 · 핸드헬드)") && sfDetail.includes('class="sf-cat t-brand"') && sfDetail.includes('class="sf-pin"') && sfDetail.includes(">필독</span>") && sfDetail.includes("목록으로 돌아가기") && sfDetail.includes('href="#/safety"') && sfDetail.includes('data-act="file"') && sfDetail.includes('data-real="1"') && sfDetail.includes("MDSG_XRay_일일점검표.csv") && sfDetail.includes("#/write?edit=f13") && sfDetail.includes('data-act="del"') && sfDetail.includes('id="dtViews"') && sfDetail.includes('id="dtViewsKv"'));
+check("safety detail: title/crumb + 본문 + 필독 + 첨부 다운로드 + 목록으로", sandbox.document.title === "M/D · S/G · X-Ray 보안장비 기본 점검 · 안전자료실 · 휴먼TSS 시설·안전 포털" && crumb.innerHTML.includes("안전자료실") && crumb.innerHTML.includes("M/D · S/G · X-Ray 보안장비 기본 점검") && sfDetail.includes("article") && sfDetail.includes("prose") && sfDetail.includes("M/D (금속탐지기 · 핸드헬드)") && sfDetail.includes('class="sf-cat t-brand"') && sfDetail.includes('class="sf-pin"') && sfDetail.includes(">필독</span>") && /<a [^>]*href="#\/safety"[^>]*>(?:(?!<\/a>)[\s\S])*목록으로<\/a>/.test(sfDetail) && sfDetail.includes('data-act="file"') && sfDetail.includes('data-real="1"') && sfDetail.includes("MDSG_XRay_일일점검표.csv") && sfDetail.includes("#/write?edit=f13") && sfDetail.includes('data-act="del"') && sfDetail.includes('id="dtViews"') && (sfDetail.match(/조회 \d/g) || []).length === 1);
 // 상세: 사진 미리보기 + 파일 다운로드 버튼 (실제 첨부가 있는 자료)
 const sfPhoto = vm.runInContext(`(function(){
   const p = { id:"fphoto", kind:"safety", cat:"교육·체크리스트", title:"사진 첨부 안전자료", summary:"사진 확인", body:"본문입니다.", author:"m3", date:"2026-12-20", views:0,
@@ -1205,7 +1205,26 @@ check("keeper print rows line up", vm.runInContext(`(function(){
   b.fire("error"); await job;
   check("bulk print waits for photos", early === -1 && left === 1 && (await ready({ querySelectorAll: () => [] })) === 0);
 }
-check("dates of another year carry the year", vm.runInContext('dateShort("2025-12-29") === "2025.12.29" && dateShort(kstTodayStr()) === kstTodayStr().slice(5).split("-").map(Number).join("/")', sandbox));
+// 홈과 로그인은 같은 뼈대이고, 사진 위에는 음영도 글자도 얹지 않는다
+check("photos stay clean: no scrim, greeting and title sit in the band below", (() => {
+  const css = html.slice(html.indexOf("<style"), html.indexOf("</style>"));
+  const hero = html.slice(html.indexOf('<div class="login-hero">'), html.indexOf('<div class="login-body">'));
+  return /\.home-hero\.bleed \.home-hero-scrim \{ display: none; \}/.test(css) && /\.home-hero\.bleed \.home-hero-txt \{[^}]*background: none;/.test(css)
+    && !html.includes("login-scrim") && hero.indexOf('id="loginPhoto"') < hero.indexOf('class="login-band"') && hero.indexOf('class="login-band"') < hero.indexOf('class="login-title"')
+    && html.includes('class="appbar login-bar"');
+})());
+check("login photo focus keeps heads inside any frame", vm.runInContext(`(function(){
+  const box = document.querySelector("#loginBg"), img = document.querySelector("#loginPhoto"), keep = loginBgShown, out = [];
+  for (const [w, h] of [[390, 252], [360, 112], [820, 589], [820, 901], [768, 407]]) for (let i = 0; i < 7; i++) {
+    loginBgShown = LOGIN_BG_POOL[i]; box.clientWidth = w; box.clientHeight = h; img.naturalWidth = 756; img.naturalHeight = 1344; img.style.objectPosition = "";
+    fitLoginPhoto();
+    const drawH = 1344 * Math.max(w / 756, h / 1344), rest = drawH - h, y = parseFloat(String(img.style.objectPosition).split(" ")[1]) / 100 * rest;
+    const head = HERO_HEAD_M[i] * drawH - y;            // 상자 안에서 머리 맨 윗선까지의 거리
+    out.push(head >= 0 && head <= h * .6);
+  }
+  loginBgShown = keep; return out.length === 35 && out.every(Boolean);
+})()`, sandbox));
+check("dates of another year carry the year", vm.runInContext('dateShort("2025-12-29") === "2025.12.29" && dateShort(kstTodayStr()) === kstTodayStr().slice(5).replace("-", "/") && dateShort(kstTodayStr().slice(0, 4) + "-01-05") === "01/05"', sandbox));
 check("v34 bulk print root & helpers", vm.runInContext('typeof runBulkPrint === "function" && typeof runXpPdf === "function" && typeof xpHydrate === "function" && typeof onTbmRecordSave === "function" && typeof keeperV34PrintHtml === "function"', sandbox));
 
 // ===== v40 — 할 일·알림·내 기록 · 안전보건 일정 · 위험성 지도 · 월간 보고서 · 빠른 검색 · 임시저장 · 글씨 크기 =====
@@ -1284,6 +1303,40 @@ check("v40 메일 설정: 보내는 주소와 방식은 관리자에게만", !ru
 // 글꼴에 없는 기호(①·Ⅰ·★ 등)와 그림문자를 화면 문구에 쓰지 않는다(공식 양식 표기 Ⅰ~Ⅴ 는 상세·인쇄에만).
 const odd = routes.map(h => { const t = page(h).replace(/<[^>]+>/g, " "); return [h, [...new Set(t.match(/[①-⑳Ⅰ-Ⅻ㎡÷★☆●○■□▲▼◆‰\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu) || [])].join("")]; }).filter(x => x[1]);
 check("v40 화면에 글꼴 밖 기호·그림문자가 없음", !odd.length, odd.map(x => x.join(" ")).join(", ").slice(0, 200));
+
+// 글쓰기 — 단추로 모양 넣기(다시 누르면 풀림) · 새 글만 임시저장 · 비공개로 저장
+const fmt = (v, a, b, k) => { const r = run(`compFormatText(${JSON.stringify(v)}, ${a}, ${b}, ${JSON.stringify(k)})`); return v.slice(0, r.s) + r.text + v.slice(r.e) + "|" + r.a + "|" + r.b; };
+const mk = run("COMP_FMT.map(f => f.k)");
+check("v40 글쓰기 단추: 소제목·목록·강조 상자·굵게", mk.length === 4 && fmt("가\n나\n다", 2, 5, mk[1]) === "가\n- 나\n- 다|9|9" && fmt("- 나\n- 다", 0, 7, mk[1]) === "나\n다|3|3" && fmt("- 나", 0, 3, mk[0]) === "## 나|4|4" && fmt("", 0, 0, mk[2]).startsWith("> ")
+  && fmt("가나다", 1, 2, "b") === "가**나**다|1|6" && fmt("가**나**다", 1, 6, "b") === "가나다|1|2" && fmt("가", 1, 1, "b") === "가**굵게 쓸 말**|3|9");
+const wrNew = page("#/write?kind=notice"), wrEdit = page("#/write?edit=n01");
+check("v40 글쓰기: 단추 4개와 미리보기, 임시저장은 새 글에만", count(wrNew, /data-act="compFmt"/g) === 4 && wrNew.includes('data-act="compPreview"') && wrNew.includes('id="df-post"') && !wrEdit.includes('id="df-post"') && wrNew.includes(">비공개 (관리자만 봄)</option>") && !/발행|임시 저장/.test(wrNew.replace(/<[^>]+>/g, " ")));
+// 목록 — 한 줄에 같은 정보를 두 번 적지 않는다 · 공지사항은 목록이 첫 화면
+const ntHtml = (page("#/notice"), run('LIST.kind = "notice"; LIST.q = ""; LIST.cat = ""; LIST.pin = false; LIST.page = 1; paintList();'), sandbox.document.querySelector("#listBody").innerHTML);
+const ntRows = ntHtml.split('class="li nr-row"').slice(1);
+check("v40 공지사항: 목록이 바로 열리고 날짜는 한 줄에 한 번, 빈 첨부는 숨김", page("#/notice").includes('id="listBody"') && page("#/notice").includes("<h2 class=\"ptitle\">공지사항</h2>") && ntRows.length === 6 && ntRows.every(r => count(r.replace(/<[^>]+>/g, " "), /(?:^|\s)\d\d\/\d\d(?=\s|$)/g) === 1) && !/첨부 0개|>고정</.test(ntHtml), ntRows.length);
+// 기록 탭의 숫자는 전체 건수가 아니라 처리할 건수라고 적는다
+run("KEEPER.summary = { total: 11, pending: 3, confirmed: 8, today: 0 };");
+check("v40 기록 탭: 숫자 앞에 대기라고 적음", /id="keepTabs-n-list">대기 \d+</.test(run('viewTabsHtml("keepTabs", "x", [{ k: "list", t: "기록", n: 3, pre: "대기 " }], "list")')) && ["proposals", "risk-voice", "keeper"].every(h => /-n-list"(?: hidden)?>대기 \d+</.test(page("#/" + h))));
+// 비공개 글 — 관리자가 보는 모든 목록에서 표시한다
+const dTag = '<span class="badge warn plain">비공개</span>', keepState = run('JSON.stringify([byId("n01").postState, byId("f13").postState])');
+run('byId("n01").postState = "draft"; byId("f13").postState = "draft";');
+const dfList = (page("#/notice"), run("LIST.page = 1; paintList();"), sandbox.document.querySelector("#listBody").innerHTML), dfSeen = [dfList, page("#/notice/p/n01"), page("#/board"), page("#/safety"), page("#/safety/p/f13"), page("#/search?q=" + encodeURIComponent(run('byId("n01").title')))].map(h => count(h, new RegExp(dTag.replace(/[/]/g, "\\$&"), "g")));
+run(`(function(k){ byId("n01").postState = k[0]; byId("f13").postState = k[1]; })(${keepState})`);
+check("v40 비공개 글: 목록·상세·공지·자료실·검색에 표시, 공개 글에는 없음", dfSeen.every(n => n >= 1) && !page("#/board").includes(dTag) && !page("#/safety").includes(dTag), dfSeen.join(","));
+// 공지·인수인계 — 예시 글이 아니라 실제 인수인계 기록을 보여 준다
+const keepHo = run("JSON.stringify(HANDOVERS)");
+run('HANDOVERS.loaded = true; HANDOVERS.err = ""; HANDOVERS.items = [1,2,3,4,5].map(i => ({ id: i, zone: "검색대", shift: "야간", content: i === 1 ? "<b>벨트</b> 점검 요청" : "전달 " + i, authorName: "송민석", acked: i > 1, timeLabel: "12/29 22:0" + i }));');
+const bdHtml = page("#/board"), bdHo = bdHtml.slice(bdHtml.indexOf('id="boardHo"'));
+run("HANDOVERS.items = [];"); const bdNone = page("#/board"); run(`Object.assign(HANDOVERS, ${keepHo})`);
+check("v40 공지·인수인계: 최근 인수인계 4건과 확인 대기, 없으면 안내", count(bdHo, /class="li" href="#\/handover"/g) === 4 && count(bdHo, /확인 대기/g) === 1 && bdHo.includes("&lt;b&gt;벨트&lt;/b&gt;") && bdNone.includes("아직 인수인계 기록이 없습니다") && count(bdHtml, /href="#\/notice\/p\//g) === 4);
+// 막다른 링크 — 준비 중인 화면으로는 어디서도 안내하지 않는다(모든 화면·글 상세·검색·빠른 검색)
+const deep = [...routes, ...run('POSTS.filter(postOpen).map(p => "#/" + KIND[p.kind].route + "/p/" + p.id)'), ...["검색대", "결빙", "인수인계", "위험성평가", "연말", "근무표", "교대", "출입"].map(q => "#/search?q=" + encodeURIComponent(q))];
+const soonLinks = [...new Set(["superadmin", "user"].flatMap(r => deep.flatMap(h => [...page(h, r).matchAll(/(?:href|data-to)="#\/?([^"?]*)/g)].map(m => m[1]))))].filter(x => run(`!!soonInfo(${JSON.stringify(x.split("/").filter(Boolean))})`));
+check("v40 준비 중인 화면으로 가는 링크가 없음", deep.length > 90 && !soonLinks.length && run('!searchAll("교대").posts.some(p => !postOpen(p))'), soonLinks.slice(0, 6).join(", "));
+check("v40 글 인쇄: 옆 상자와 단추 없이 본문만", /@media print \{(?:(?!\n\})[\s\S])*\.detail-grid > aside, [^{]*\.pager \{ display: none !important; \}/.test(html) && /<\/div>\s*<aside>/.test(page("#/notice/p/n01")));
+// 상세 화면의 서명 그림 — 칸 높이를 넘지 않게 묶는다
+check("v40 서명 상자: 그림이 상자 밖으로 잘리지 않음", /\.fp-sign-box \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/.test(html));
 
 console.log("\n--- v40 ---");
 for (const [n, okk, ex] of ix.slice(v40From)) console.log(`${okk ? " ok " : "FAIL"} ${n}${ex && !okk ? "  (" + ex + ")" : ""}`);

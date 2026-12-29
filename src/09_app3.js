@@ -131,7 +131,7 @@ function searchAll(q) {
   const ql = q.trim().toLowerCase();
   if (!ql) return { posts: [], people: [] };
   return {
-    posts: POSTS.filter(p => (p.title + " " + p.summary + " " + p.body + " " + (p.tags || []).join(" ")).toLowerCase().includes(ql)),
+    posts: POSTS.filter(p => postOpen(p) && (p.title + " " + p.summary + " " + p.body + " " + (p.tags || []).join(" ")).toLowerCase().includes(ql)),
     people: MEMBERS.filter(m => (m.name + " " + m.role + " " + m.team + " " + m.tags.join(" ") + " " + m.bio).toLowerCase().includes(ql))
   };
 }
@@ -149,7 +149,7 @@ function pageSearch() {
     <div class="pagehead">
       <div class="grow">
         <h2 class="ptitle">${term ? `'${esc(term)}' 검색 결과` : "무엇을 찾으시나요?"}</h2>
-        <p class="desc">공지·근무·출입·안전자료·보고서와 구성원을 한 번에 검색합니다.</p>
+        <p class="desc">${term && (posts.length || people.length) ? `문서 ${posts.length}건, 구성원 ${people.length}명을 찾았습니다.` : "공지·근무·출입·안전자료·보고서와 구성원을 한 번에 검색합니다."}</p>
       </div>
     </div>
     <div class="card" style="padding:14px 16px;margin-bottom:14px">
@@ -164,27 +164,20 @@ function pageSearch() {
 
     ${!term ? `<div class="empty">${icon("search")}<b>검색어를 입력해 주세요</b><span>문서 제목·본문·태그와 구성원 이름을 함께 찾습니다.</span></div>` :
       (!posts.length && !people.length) ? `<div class="empty">${icon("x")}<b>'${esc(term)}'에 대한 결과가 없습니다</b><span>다른 검색어를 시도해 보세요.</span></div>` :
-      `<div class="grid g-3" style="margin-bottom:14px">
-        <div class="card kpi"><div class="lab">${icon("file", "sm")}문서</div><div class="val">${posts.length}</div><div class="sub">5개 카테고리 통합</div></div>
-        <div class="card kpi"><div class="lab">${icon("users", "sm")}구성원</div><div class="val">${people.length}</div><div class="sub">이름·직무·태그</div></div>
-        <div class="card kpi"><div class="lab">${icon("folder", "sm")}카테고리</div><div class="val">${new Set(posts.map(p => p.kind)).size}</div><div class="sub">결과가 있는 분류</div></div>
-      </div>
-      <div class="card sres">
-        <div class="card-h">${icon("list", "sm")}<h3>문서 결과</h3><span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)">최신순</span></div>
+      `<div class="card sres">
+        <div class="card-h">${icon("list", "sm")}<h3>문서</h3><span class="more">최신순</span></div>
         ${posts.length ? `<div class="list">${posts.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `
           <a class="li" href="#/${p.kind === "report" ? "reports" : p.kind}/p/${p.id}">
-            <span class="body"><span class="ttl">${hl(p.title, term)}</span>
+            <span class="body"><span class="ttl">${draftTag(p)}${hl(p.title, term)}</span>
               <span class="sum">${hl(p.summary, term)}</span>
-              <span class="meta"><span>${esc(KIND[p.kind].label)}</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>${dateFull(p.date)}</span></span></span>
+              <span class="meta"><span>${esc(KIND[p.kind].label)}</span><span>${esc(p.cat)}</span></span></span>
             <span class="right">${dateShort(p.date)}</span></a>`).join("")}</div>`
           : `<div class="empty" style="padding:28px">${icon("file")}<b>문서 결과가 없습니다</b></div>`}
       </div>
-      ${people.length ? `<div class="card" style="margin-top:14px">
-        <div class="card-h">${icon("users", "sm")}<h3>구성원 결과</h3></div>
-        <div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
-          ${people.map(m => `<a class="card hoverable mem" href="#/about/member/${m.id}">
-            <span class="av">${esc(m.name.slice(0, 1))}</span><b>${esc(m.name)}</b>
-            <span class="role">${esc(m.role)}</span><span class="meta">${esc(m.team)} · ${esc(m.tel)}</span></a>`).join("")}
+      ${people.length ? `<div class="card" style="margin-top:12px">
+        <div class="card-h">${icon("users", "sm")}<h3>구성원</h3></div>
+        <div class="card-b ct-list">
+          ${people.map(m => personRowHtml(m, term)).join("")}
         </div></div>` : ""}`}
   </div>`;
 }

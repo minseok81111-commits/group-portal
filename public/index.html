@@ -360,15 +360,9 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
   background: radial-gradient(340px 220px at 96% 4%, rgba(105,201,232,.5), transparent 62%); }
 .login-hero > * { position: relative; z-index: 1; }
 /* 로그인 히어로 배경 사진 — 홈 히어로 실사 7종 중 진입할 때마다 무작위 1장(JS applyLoginBg) */
-.login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
 .login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
 .login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
 .login-bg.is-ready .login-bg-img { opacity: 1; }
-.login-scrim { pointer-events: none;
-  background: linear-gradient(158deg, rgba(7,32,68,.86) 0%, rgba(11,63,122,.64) 42%, rgba(15,85,150,.40) 68%, rgba(8,40,84,.66) 100%); }
-.login-hero h1, .login-hero .login-mark, .login-hero .lead, .login-clock { text-shadow: 0 1px 12px rgba(4,16,36,.45); }
-.login-mark { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); font-size: var(--fs-md); }
-.login-mark .shield { width: 26px; height: 26px; stroke-width: 1.9; color: #9FD6F7; }
 .login-hero h1 { margin-top: var(--sp-4); font-size: var(--fs-3xl); line-height: var(--lh-tight); letter-spacing: var(--ls-tight); font-weight: var(--fw-heavy); color: #fff; }
 .login-hero .lead { margin-top: var(--sp-2); font-size: var(--fs-sm); line-height: var(--lh-loose); color: rgba(255,255,255,.82); font-weight: var(--fw-regular); max-width: 26em; }
 .login-clock { margin-top: var(--sp-5); display: flex; align-items: baseline; gap: var(--sp-3); }
@@ -376,7 +370,6 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-clock .d { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.8); }
 .login-hero .hero-foot { display: flex; gap: var(--sp-5); font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.78); margin-top: var(--sp-4); }
 .login-hero .hero-foot b { display: block; font-family: var(--mono); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: #fff; letter-spacing: -.02em; line-height: 1.2; }
-.login-ver { font-size: var(--fs-2xs); color: rgba(255,255,255,.66); font-weight: var(--fw-medium); margin-top: var(--sp-4); }
 .login-body { padding: var(--sp-6) var(--sp-5) var(--sp-5); background: var(--surface); display: flex; flex-direction: column; justify-content: center; }
 .login-body h2 { font-size: var(--fs-xl); letter-spacing: var(--ls-tight); font-weight: var(--fw-bold); }
 .login-body .sub { margin-top: var(--sp-1); font-size: var(--fs-md); color: var(--ink-3); }
@@ -5123,6 +5116,7 @@ select.select, select.input {
   background-repeat: no-repeat; background-position: right 12px center; background-size: 16px 16px;
 }
 :focus-visible, .btn:focus-visible, .iconbtn:focus-visible, .hsc-card:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+.view:focus, .view:focus-visible { outline: none; border-radius: 0; }   /* 화면을 옮길 때 본문에 초점이 잡혀도 모서리가 깎이지 않게 한다 */
 .fup-pick { border-radius: var(--r-md); box-shadow: none; font-weight: var(--fw-semibold); }
 .empty { padding: 32px 20px; gap: 4px; }
 .empty .ic { width: 26px; height: 26px; padding: 0; background: none; color: var(--ink-4); stroke-width: 1.6; margin-bottom: 4px; }
@@ -5151,6 +5145,9 @@ select.select, select.input {
 @media (max-width: 380px) {
   .appbar { padding-left: 12px; padding-right: 6px; gap: 8px; }
   .appbar .ab-brand { width: 36px; height: 36px; }
+  /* 좁은 휴대폰에서 글씨를 크게 해도 팀 이름과 근무지가 말줄임표로 잘리지 않게 폭에 맞춰 멈춘다 */
+  .appbar .ab-brand-name { font-size: min(var(--fs-base), calc(5vw - 1px)); }
+  .appbar #abDate { font-size: min(var(--fs-2xs), 3.75vw); }
 }
 .net-banner { display: flex; align-items: center; gap: 8px; padding: 10px var(--page-pad); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 1.45; }
 /* 초기 비밀번호 안내 — 연결 안내와 같은 띠 모양으로 화면 폭을 채운다 */
@@ -5177,14 +5174,15 @@ select.select, select.input {
 
 /* ---------- 6. 홈 ---------- */
 .app.is-home-fit .app-subbar { display: none; }
-.home-hero.bleed .home-hero-scrim { background: none; }
-.hh-foot { position: relative; z-index: 4; width: 100%; min-width: 0; }
+/* 사진 위에는 음영도 글자도 얹지 않는다. 인사말과 할 일은 사진 아래 남색 띠 한 장에 담는다. */
+.home-hero.bleed .home-hero-scrim { display: none; }
+.hh-foot { position: relative; z-index: 4; width: 100%; min-width: 0; padding: 12px 0; background: var(--brand-deep); }
 /* 홈 사진은 지금 보이는 것과 다음 한 장만 내려받는다(나머지는 차례가 올 때까지 그리지 않는다) */
 .home-hero.bleed .home-hero-img.hero-slide:not(.is-active):not(.is-prev):not(.is-next) { display: none; }
-.home-hero.bleed .home-hero-txt { padding: 44px calc(var(--page-pad) + 4px) 16px; background: linear-gradient(180deg, rgba(6,18,36,0) 0%, rgba(6,18,36,.42) 48%, rgba(6,18,36,.72) 100%); }
-.home-hero.bleed h2 { margin: 0; font-size: clamp(21px, 6vw, 26px); }
-.hh-todo { display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 10px calc(var(--page-pad) + 4px); background: var(--brand-deep); color: #FFFFFF; }
-.hh-todo:hover { background: #0D3B72; }
+.home-hero.bleed .home-hero-txt { padding: 0 calc(var(--page-pad) + 4px); background: none; }
+.home-hero.bleed .home-hero-txt h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-bold); line-height: 1.4; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hh-todo { display: flex; align-items: center; gap: 14px; min-height: 48px; margin-top: 6px; padding: 2px calc(var(--page-pad) + 4px); color: #FFFFFF; }
+.hh-foot:has(.hh-todo:hover) { background: #0D3B72; }
 .hh-todo:focus-visible { outline-offset: -4px; outline-color: #FFFFFF; }
 .hh-todo-n { flex: none; display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .hh-todo-n b { font-size: var(--fs-3xl); font-weight: var(--fw-heavy); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -5430,12 +5428,10 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .fp-stat { gap: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
 .fp-stat-i { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; padding: 12px 10px; }
 .fp-stat-i:first-child { border-left: 0; }
-.fp-stat-i span { font-size: var(--fs-xs); font-weight: var(--fw-medium); }
-.fp-stat-i b { font-size: var(--fs-xl); letter-spacing: -.02em; }
+.fp-stat-i span { font-size: var(--fs-xs); font-weight: var(--fw-medium); white-space: normal; word-break: keep-all; line-height: 1.35; }
+.fp-stat-i b { margin-top: auto; font-size: var(--fs-xl); letter-spacing: -.02em; }   /* 이름이 두 줄이 되어도 숫자는 한 줄에 맞는다 */
 .fp-toolbar { padding: 0; border: 0; background: none; border-radius: 0; }
 .fp-search input { height: 48px; padding-left: 38px; }
-.fp-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--page-pad) * -1); padding: 0 var(--page-pad); }
-.fp-chips::-webkit-scrollbar { display: none; }
 .fp-chips .chip { flex: none; min-height: 40px; font-size: var(--fs-sm); }
 .fp-card { padding: 14px 40px 14px 14px; gap: 6px; }
 .fp-arrow { position: absolute; top: 50%; right: 14px; margin: 0; transform: translateY(-50%); }   /* 화살표는 모든 목록에서 오른쪽 가운데 */
@@ -5447,9 +5443,20 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .kp-acc-chev, .kp-acc-h .kp-acc-chev { transform: rotate(90deg); }
 .kp-acc.open .kp-acc-chev, .kp-acc[open] > .kp-acc-h .kp-acc-chev { transform: rotate(-90deg); }
 .tbm-toggle-row { margin-top: 10px; }
+/* 팀별 요약 표: 휴대폰에서도 여덟 칸이 한 폭에 들어온다. 숫자 칸 일곱 개는 너비가 모두 같고, 긴 칸 이름은 두 줄로 쓴다 */
 @media (max-width: 699px) {
-  .rep-table { min-width: 560px; }
-  .rep-table th:first-child, .rep-table td.rep-team { position: sticky; left: 0; z-index: 1; width: 128px; background: var(--surface); }
+  .rep-table { font-size: min(var(--fs-xs), 3.6vw); }
+  .rep-table th { padding: 6px 2px; font-size: min(var(--fs-2xs), 3.3vw); font-weight: var(--fw-semibold); line-height: 1.3; vertical-align: bottom; white-space: normal; word-break: keep-all; }
+  .rep-table td { padding: 9px 2px; }
+  .rep-table th.rep-num { width: 2.9em; white-space: normal; }
+  .rep-table th:first-child, .rep-table td.rep-team { width: auto; padding-right: 4px; overflow-wrap: anywhere; }
+}
+/* 이전 글·다음 글 제목과 첨부 파일 이름은 자르지 않고 줄을 바꾼다. 휴대폰에서는 두 글을 위아래로 놓는다 */
+.prevnext .pn .t, .file .fn { white-space: normal; overflow: visible; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
+@media (max-width: 699px) {
+  .prevnext { grid-template-columns: minmax(0, 1fr); }
+  .prevnext .pn.next { text-align: left; }
+  .prevnext .pn.next .k { justify-content: flex-start; }
 }
 .fp-detail-page { overflow: visible; }
 .fp-detail-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
@@ -5472,6 +5479,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .fp-meta-i .ic { display: none; }
 .fp-dmeta { gap: 2px 12px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .fp-card-foot { gap: 2px 12px; }
+.fp-card-foot .fp-arrow .ic { width: 16px; height: 16px; }   /* 화살표는 다른 목록과 같은 크기 */
 .fp-card-top > .muted, .fp-card-top > .fp-meta-i, .fp-card-top > span:not([class]) { font-size: var(--fs-xs); }
 .rv-action-card, .cm-form-card, .cm-final-card, .pp-review-form { border-top: 1px solid var(--line); }
 .pp-selbox { display: none; }
@@ -5573,6 +5581,9 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .rep-kpi-s { order: 3; font-size: var(--fs-xs); }
 .rep-card-h h3 { font-size: var(--fs-base); }
 .rep-hbar-fill[style="width:0%"] { min-width: 0; }
+/* 글자는 말줄임표로 자르지 않는다: 막대 이름 칸은 글씨 크기를 따라 넓어지고, 공지 제목은 줄을 바꾼다 */
+.rep-hbar-lb { flex: 0 0 6.4em; }
+.rep-notice-t { white-space: normal; overflow: visible; word-break: keep-all; overflow-wrap: anywhere; }
 .rep-mini.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rep-sub-h small { color: var(--ink-3); }
 .ig-plat, .ig-plat.on { background: none; border-color: var(--line); }
@@ -5605,6 +5616,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .li .idx { display: none; }
 .li.pinned { background: none; }
 .sf-card.is-pin { border-color: var(--brand-line); }
+.sf-sum { -webkit-line-clamp: 4; }   /* 자료 설명은 한 문장이라 끝까지 보여 준다 */
 
 /* ---------- 15. 내 계정 ---------- */
 :root .me-av, :root[data-theme="light"] .me-av { background: var(--brand); color: var(--on-brand); border-radius: var(--r-full); }
@@ -5627,67 +5639,169 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .cl-item-d { margin: 4px 0 0 33px; font-size: var(--fs-sm); color: var(--ink-3); }
 .cl-old-n { display: none; }
 
+/* ---------- 16-2. 상세 · 글쓰기 · 관리 화면 ---------- */
+/* 카드 머리: 오른쪽에 배지나 링크가 있어도 높이가 모두 같다 */
+.card-h { min-height: 50px; padding: 8px var(--card-pad); }
+.card-h .more { margin-top: -5px; margin-bottom: -5px; font-size: var(--fs-sm); }
+/* 색 띠로 상태를 알리지 않는다. 상태는 배지와 문장으로 말하고, 카드는 모두 같은 1px 선으로 둔다 */
+.iss-card, .iss-card.st-open, .iss-card.st-doing, .iss-card.st-done, .ho-card.is-acked { border-left: 1px solid var(--line); opacity: 1; }
+.prose h4 { padding-left: 0; font-size: var(--fs-base); }
+.prose h4::before { content: none; }
+.prose .note { padding: 12px 14px; border-left: 0; line-height: 1.6; }
+em, cite, address { font-style: normal; }   /* 한글은 기울이지 않는다 */
+.sres em, .ct-row em { font-weight: var(--fw-bold); color: var(--brand-ink); }
+.sres .li .sum { -webkit-line-clamp: 2; }
+.li .ttl { display: block; }
+.li .ttl > .badge { margin-right: 6px; vertical-align: 1px; }
+/* 글 상세 */
+.file .ft { width: auto; min-width: 42px; padding: 0 5px; font-family: inherit; letter-spacing: 0; }
+.side-card .kv { align-items: center; border-bottom: 1px solid var(--line); }
+@media (min-width: 700px) { .a-actions #ackArea > span { flex: 1 1 calc(100% - 200px); } }   /* 확인 단추는 한 줄, 나머지 단추는 다음 줄에 나란히 */
+.a-actions .ackstate, .a-actions #ackArea > span { align-self: center; font-size: var(--fs-sm) !important; color: var(--ink-3) !important; }
+@media (max-width: 699px) {
+  .a-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .a-actions .btn { padding: 0 6px; }
+  .a-actions .btn[data-act="ack"] { grid-column: 1 / -1; min-height: 48px; }
+  .a-actions .ackstate, .a-actions #ackArea > span { grid-column: 1 / -1; justify-self: center; margin-bottom: 4px; }
+}
+/* 사람 한 줄: 담당·문의, 구성원 검색 결과 */
+.ct-row { display: flex; align-items: center; gap: 12px; min-height: 48px; color: inherit; }
+.ct-row > .ic { flex: none; color: var(--ink-4); }
+.ct-av { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--brand-line); border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-ink); font-weight: var(--fw-bold); }
+.ct-b { flex: 1; min-width: 0; }
+.ct-b b { display: block; font-size: var(--fs-md); }
+.ct-b span, .ct-r { font-size: var(--fs-sm); color: var(--ink-3); }
+.ct-r { flex: none; text-align: right; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.ct-note { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink-3); }
+.ct-note b { color: var(--ink); }
+.ct-list .ct-row + .ct-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* 글쓰기 */
+#composeForm { padding: var(--card-pad); }
+#composeForm > .field-row:first-child > .field:first-child { margin-top: 0; }
+.field-row { gap: 0 12px; }
+.field label.check { display: inline-flex; margin: 0; font-size: var(--fs-md) !important; font-weight: var(--fw-medium); }
+.comp-lb { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; }
+.comp-lb label { margin-bottom: 0; }
+.comp-fmt { display: flex; gap: 6px; margin-bottom: 8px; }
+.comp-fmt .btn:disabled { opacity: .45; }
+.comp-prev-btn[aria-pressed="true"] { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-soft); }
+.comp-view { min-height: 260px; padding: 16px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); }
+.comp-view h3 { font-size: var(--fs-xl); line-height: 1.4; }
+@media (min-width: 700px) { #composeForm > .field-row:first-child > .field { margin-top: 0; } }
+@media (max-width: 699px) {
+  .comp-fmt .btn { flex: 1 1 0; padding: 0 4px; }
+  .comp-actions .btn { flex: 1 1 0; min-height: 48px; }
+}
+/* 계정·직원 관리, 운영 현황 */
+.auser-acts { gap: 8px; }
+@media (max-width: 699px) {
+  .auser-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .auser-acts .btn { padding: 0 6px; font-size: var(--fs-sm); }
+  .auser-acts .btn:only-child { grid-column: 1 / -1; }
+  .pagehead .tools.ov-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pagehead .tools.ov-tools .btn { padding: 0 8px; }
+  .pagehead .tools.ov-tools .ov-auto { order: 3; grid-column: 1 / -1; justify-content: center; }
+}
+/* PC에서는 한 사람을 두 줄로 — 왼쪽은 정보, 오른쪽은 단추 (계정이 750개쯤이라 길이가 곧 스크롤이다) */
+@media (min-width: 900px) {
+  .auser[data-auser-id] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; align-items: center; contain-intrinsic-size: auto 96px; }
+  .auser[data-auser-id] > .auser-acts { grid-column: 2; grid-row: 1 / span 3; flex-wrap: nowrap; margin-top: 0; }
+  .auser[data-auser-id] > .auser-sub { padding-left: 44px; }
+  .auser[data-auser-id] > .auser-edit { grid-column: 1 / -1; }
+}
+/* 목록: 찾기와 정렬은 한 줄에, 관리자 줄의 읽음 현황은 휴대폰에서 아래 한 줄로 */
+.filterbar { gap: 10px 12px; padding: 12px var(--card-pad); }
+.list-find { display: flex; gap: 8px; margin-left: auto; }
+.list-find .select { flex: none; width: auto; min-width: 104px; }
+.list-cnt { padding: 10px var(--card-pad); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink-3); }
+.list-cnt b { color: var(--ink-2); }
+.li .meta { gap: 2px 10px; }
+.li .right { font-size: var(--fs-xs); line-height: 1.9; }
+.li .ttl, .prose { word-break: keep-all; overflow-wrap: anywhere; }
+.li.nr-row .nr-act > .nr-stat { display: none; }
+.nr-stat { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 699px) {
+  .list-find { width: 100%; }
+  .li.nr-row .li-a { padding: 13px var(--card-pad) 6px; }
+  .li.nr-row .nr-act { justify-content: space-between; padding: 0 var(--card-pad) 12px; font-size: var(--fs-sm); color: var(--ink-3); }
+  .li.nr-row .nr-act > .nr-stat { display: inline-flex; }
+  .li.nr-row .li-a .nr-stat { display: none; }
+}
+/* 공지·인수인계: PC에서는 공지와 인수인계를 나란히 */
+.board-2 { display: grid; gap: 20px; }
+.board-2 > section { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.board-2 .ttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 900px) { .board-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+/* 서명 그림은 상자 높이에 맞춰 통째로 보인다. 줄 높이를 정해 두지 않으면 폭에 맞춰 커져 아래가 잘린다 */
+.fp-sign-box { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* 빈 화면 안내는 마지막 줄에 한 글자만 남지 않게 나눈다 */
+.empty span, .lc-empty span { text-wrap: balance; word-break: keep-all; }
+textarea.input { word-break: keep-all; overflow-wrap: anywhere; }
+/* 이슈 등록: PC에서는 위치와 사진을 나란히, 휴대폰에서는 위치도 한 줄을 다 쓴다 */
+#issueForm .fld-photo { grid-column: auto; }
+@media (max-width: 699px) {
+  #issueForm .fld-row { grid-template-columns: minmax(0, 1fr); }
+  .cm-acts { width: 100%; }
+  .cm-acts .btn { flex: 1 1 0; min-height: 48px; }
+}
+/* TBM 상세의 머리글은 다른 세 실무의 상세와 같은 모양으로 둔다 */
+.tbm-head:not(.gsign-headcard) { padding: 0; border: 0; background: none; }
+.tbm-head:not(.gsign-headcard) .tbm-title { font-size: var(--fs-2xl); line-height: 1.35; }
+.tbm-head-meta { font-size: var(--fs-sm); }
+.tbm-rec-card > .fp-sec-h { margin-bottom: 10px; }
+.tbm-rec-card .fp-sec { margin-top: 14px !important; }
+.tbm-rec-card .fp-sec-h + * { margin-top: 8px !important; }
+/* 활동 사진: 가로·세로 사진이 섞여도 칸 크기가 같고, 사진은 잘리지 않는다 */
+.kp-rec-photo img { width: 100%; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: contain; background: var(--surface-3); }
+.kp-rec-photo span { font-size: var(--fs-xs); }
+.fp-kv > div:only-child { grid-column: 1 / -1; }
+
 /* ---------- 17. 로그인 · 개인정보 동의 ---------- */
-/* 세로 사진의 위쪽 건물 여백에 글자를, 아래쪽에 사람을 둔다. PC는 화면 절반을 사진으로 채운다. */
+/* 홈과 같은 뼈대: 상단바 → 아무것도 덮지 않은 사진 → 남색 띠 → 내용. 로그인해도 로고와 사진이 제자리에 있다. */
 .login { display: block; min-height: 100vh; min-height: 100dvh; padding: 0; background: var(--surface); }
 .login-wrap { width: 100%; max-width: none; }
-.login-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
-.login-hero { min-height: clamp(250px, 38vh, 380px); padding: calc(18px + env(safe-area-inset-top)) 20px 18px; background: var(--brand-deep); }
+.login-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
+.login-bar { grid-column: 1 / -1; position: static; }
+.login-bar .ab-left { min-height: var(--tap); }   /* 단추가 있는 앱 상단바와 높이를 맞춰 로고가 움직이지 않게 한다 */
+.login-hero { height: clamp(230px, 36vh, 400px); padding: 0; background: var(--brand-deep); }
 .login-hero::after { content: none; }
-.login-bg { background: var(--brand-deep); }
-.login-bg-img, .login-bg-img[src$="-portrait.webp"] { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; transform: none; -webkit-mask-image: none; mask-image: none; }
-.login-bg-img[src$="hero-3d-team-portrait.webp"] { object-position: 50% 42%; }
-.login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 16%; }
-.login-bg-img[src$="hero-3d-scanner-portrait.webp"] { object-position: 50% 25%; }
-.login-bg-img[src$="hero-3d-lobby-portrait.webp"] { object-position: 50% 29%; }
-.login-bg-img[src$="hero-3d-lobby2-portrait.webp"], .login-bg-img[src$="hero-3d-lobby3-portrait.webp"] { object-position: 50% 0; }
-.login-bg-img[src$="hero-3d-lobby4-portrait.webp"] { object-position: 50% 8%; }
-.login-scrim { background: linear-gradient(180deg, rgba(8,32,64,.9) 0%, rgba(8,32,64,.66) 40%, rgba(8,32,64,0) 76%); }
-.login-hero h1, .login-hero .login-mark, .login-hero .lead, .login-clock { text-shadow: none; }
-.login-mark { gap: 10px; font-size: var(--fs-base); }
-.login-mark img { width: 40px; height: 40px; padding: 4px; border-radius: var(--r-md); background: #FFFFFF; object-fit: contain; }
-.login-title, .login-hero h1 { margin-top: 14px; font-size: var(--fs-3xl); }
-.login-hero .lead { font-size: var(--fs-md); line-height: 1.55; color: #FFFFFF; word-break: keep-all; }
-.login-clock { margin-top: 8px; gap: 10px; }
-.login-clock .t { font-family: inherit; font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: 0; }
-.login-clock .d { font-size: var(--fs-md); color: #FFFFFF; }
-.login-ver { display: none; }
+.login-hero > .login-bg { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; background: var(--surface-3); }
+.login-bg-img, .login-bg-img[src$="-portrait.webp"] { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; transform: none; -webkit-mask-image: none; mask-image: none; }
+.login-band { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; padding: 12px calc(var(--page-pad) + 4px) 13px; }
+.login-hero h1, .login-hero .lead, .login-clock { margin: 0; text-shadow: none; }
+.login-hero h1 { font-size: var(--fs-xl); line-height: 1.35; }
+.login-hero .lead { display: none; }
+.login-clock { gap: 8px; }
+.login-clock .t { font-family: inherit; font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: 0; }
+.login-clock .d { font-size: var(--fs-sm); color: #C9DDF2; }
 .login-body { display: grid; align-content: start; justify-items: center; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); }
 .login-body > * { width: 100%; max-width: 400px; }
 .login-body h2 { font-size: var(--fs-2xl); }
 .login-foot { font-size: var(--fs-xs); }
 @media (max-height: 700px) {
-  .login-hero { min-height: 200px; }
-  .login-clock { display: none; }
-  .login-body { padding-top: 18px; }
-  .login-body .btn.solid { margin-top: 10px; }
+  .login-hero { height: 164px; }
+  .login-body { padding-top: 14px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .login-body .sub { display: none; }
+  .login-body .field { margin-top: 12px; }
+  .login-body .btn.solid { margin-top: 8px; }
+  .login-foot { margin-top: 14px; }
 }
 @media (min-width: 640px) and (max-width: 899px) and (min-height: 501px) {
-  .login-hero { min-height: min(46vh, 560px); padding: 32px; }
-  .login-bg-img[src$="hero-3d-team-portrait.webp"] { object-position: 50% 51%; }
-  .login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 28%; }
-  .login-bg-img[src$="hero-3d-scanner-portrait.webp"] { object-position: 50% 36%; }
-  .login-bg-img[src$="hero-3d-lobby-portrait.webp"] { object-position: 50% 39%; }
-  .login-bg-img[src$="hero-3d-lobby2-portrait.webp"], .login-bg-img[src$="hero-3d-lobby3-portrait.webp"] { object-position: 50% 8%; }
-  .login-bg-img[src$="hero-3d-lobby4-portrait.webp"] { object-position: 50% 21%; }
+  .login-hero { height: min(46vh, 560px); }
+  .login-band { padding: 16px 28px; }
+  .login-hero h1 { font-size: var(--fs-2xl); }
 }
 @media (min-width: 900px), (min-width: 640px) and (max-height: 500px) {
-  .login-card { grid-template-columns: minmax(0, 820px) minmax(400px, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .login-hero { min-height: 0; padding: 48px 48px 32px; }
-  .login-scrim { background: linear-gradient(180deg, rgba(8,32,64,.88) 0%, rgba(8,32,64,.6) 26%, rgba(8,32,64,0) 48%, rgba(8,32,64,0) 82%, rgba(8,32,64,.72) 100%); }
-  .login-hero .lead { display: block; margin-top: 10px; max-width: 24em; text-wrap: balance; }
-  .login-title, .login-hero h1 { margin-top: 24px; font-size: var(--fs-4xl); }
-  .login-clock { margin-top: 14px; }
-  .login-ver { display: block; margin: 0; font-size: var(--fs-sm); color: #FFFFFF; }
+  .login-card { grid-template-columns: minmax(0, 820px) minmax(400px, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .login-hero { height: auto; min-height: 0; }
+  .login-band { align-items: flex-end; padding: 24px 40px 26px; }
+  .login-hero h1 { flex: 1 1 100%; font-size: var(--fs-3xl); }
+  .login-hero .lead { display: block; flex: 1 1 0; font-size: var(--fs-md); line-height: 1.55; color: #C9DDF2; word-break: keep-all; max-width: none; }
   .login-body { align-content: center; padding: 40px; }
-  .login-bg-img[src$="hero-3d-team-portrait.webp"] { object-position: 50% 64%; }
-  .login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 22%; }
-  .login-bg-img[src$="hero-3d-scanner-portrait.webp"] { object-position: 50% 35%; }
-  .login-bg-img[src$="hero-3d-lobby-portrait.webp"] { object-position: 50% 43%; }
 }
 @media (max-height: 500px) {
-  .login-hero { padding: 20px 24px; }
-  .login-hero .lead, .login-ver { display: none; }
+  .login-band { padding: 10px 24px; }
+  .login-hero .lead { display: none; }
   .login-body { padding: 16px 24px; align-content: start; }
 }
 .priv-gate { background: var(--bg); }
@@ -5702,7 +5816,6 @@ a.ib-row:focus-visible { outline-offset: -3px; }
   .appbar .ab-user .ab-name { display: block; max-width: 7em; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
   .appbar .ab-user .badge { display: inline-flex; font-size: var(--fs-2xs); padding: 1px 8px; }
   .fp-toolbar { flex-direction: row; }
-  .fp-chips { margin: 0; padding: 0; }
   .kp-steps { margin: 0; padding: 6px 0; }
   .kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .rm-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -5744,10 +5857,11 @@ a.ib-row:focus-visible { outline-offset: -3px; }
   .view.is-home .home-hero.bleed { margin: 0; width: 100%; height: clamp(340px, calc(100vh - 64px - 24px - 196px), 620px); border-radius: var(--r-l); }
   .home-shortcuts { padding: 16px 0 0; }
   .home-shortcuts .hsc-grid { gap: 16px; }
-  .home-hero.bleed .home-hero-txt { padding: 56px 28px 18px; }
-  .hh-todo { min-height: 78px; padding: 12px 28px; }
+  .hh-foot { padding: 16px 0; }
+  .home-hero.bleed .home-hero-txt { padding: 0 28px; }
+  .home-hero.bleed .home-hero-txt h2 { font-size: var(--fs-xl); }
+  .hh-todo { gap: 20px; min-height: 52px; padding: 2px 28px; }
   .hh-todo-b { padding-left: 20px; }
-  .hh-todo { gap: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fold > summary > .ic:last-child, .krz-ref > summary > .ic, .xp-card > summary > .ic:last-child { transition: none; }
@@ -5761,6 +5875,12 @@ a.ib-row:focus-visible { outline-offset: -3px; }
   :root { --fs-2xs: 10.5px; --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-md: 14px; --fs-base: 15px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 22px; --fs-3xl: 26px; --fs-4xl: 32px; }
   html, body { background: #fff !important; }
   .net-banner, .pal, .vtabs, .df-bar, .kp-steps, .mrep { display: none !important; }
+  .detail-grid > aside, .pagehead .tools, .filterbar, .nr-act, .pager { display: none !important; }   /* 글은 본문만, 목록은 줄만 찍는다 */
+  .article { padding: 0 !important; }
+  .prose { line-height: 1.6; }
+  .prose h4 { margin: 16px 0 6px; break-after: avoid; }
+  .prose ul li, .prose ol li { margin-bottom: 3px; }
+  .prose p, .prose li, .prose .note, .file { break-inside: avoid; }
 }
 
 /* ---------- 첫 진입에서 서버에 닿지 못했을 때 ---------- */
@@ -5884,16 +6004,20 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 <section class="login" id="login" hidden>
   <div class="login-wrap">
     <div class="login-card">
+      <header class="appbar login-bar">
+        <div class="ab-left">
+          <span class="ab-brand" aria-hidden="true"><img src="/images/brand-htss-mark.webp" alt="" width="40" height="40" decoding="async"></span>
+          <div class="ab-title">
+            <b class="ab-brand-name">휴먼TSS <em class="ab-hs">HS2사업팀</em></b>
+            <span>기흥 A캠퍼스</span>
+          </div>
+        </div>
+      </header>
       <div class="login-hero">
         <div class="login-bg" id="loginBg" aria-hidden="true" data-pool="/images/hero-3d-team.webp,/images/hero-3d-couple.webp,/images/hero-3d-scanner.webp,/images/hero-3d-lobby-portrait.webp,/images/hero-3d-lobby2.webp,/images/hero-3d-lobby3.webp,/images/hero-3d-lobby4.webp">
           <img class="login-bg-img" id="loginPhoto" alt="" aria-hidden="true" decoding="async" fetchpriority="high" onerror="this.onerror=null;this.src='/assets/hero-team.svg'">
         </div>
-        <div class="login-scrim" aria-hidden="true"></div>
-        <div>
-          <div class="login-mark">
-            <img src="/images/brand-htss-mark.webp" alt="" width="40" height="40" decoding="async">
-            <span>휴먼TSS HS2사업팀</span>
-          </div>
+        <div class="login-band">
           <h1 class="login-title">시설·안전 포털</h1>
           <p class="lead">위험성평가, TBM, 개선제안, 안전지킴이 기록을 현장에서 바로 남깁니다.</p>
           <div class="login-clock">
@@ -5901,7 +6025,6 @@ a.ib-row:focus-visible { outline-offset: -3px; }
             <span class="d" id="lgDate">-</span>
           </div>
         </div>
-        <div class="login-ver">기흥 A캠퍼스 시설보안 운영 포털</div>
       </div>
       <div class="login-body">
         <h2>로그인</h2>
@@ -6306,9 +6429,13 @@ function paintUser() {
   const rb = $("#userRole"); if (rb) { rb.textContent = roleLabel(); rb.className = "badge " + tone; }
   txt("#sideAv", ch); txt("#sideName", u.name);
   txt("#sideSub", [u.position, u.team].filter(Boolean).join(" · "));
-  const n = nowParts();
-  txt("#abDate", `${n.y}.${n.mo}.${n.d} (${n.w}) · ${CFG.site}`);
+  paintDate();
   const up = $("#userProfile"); if (up) up.setAttribute("data-to", "#/me");
+}
+/* 상단바의 날짜. 휴대폰 폭에서도 근무지 이름이 잘리지 않게 짧게 쓰고, 앱을 켜 둔 채 자정이 지나면 다시 그린다. */
+function paintDate() {
+  const el = $("#abDate"), n = nowParts();
+  if (el) el.textContent = `${n.mo}/${n.d} (${n.w}) ${CFG.site}`;
 }
 
 /* 초기 비밀번호(사번)로 로그인한 계정에 상단 배너를 띄운다. 본인이 새 비밀번호로 바꾸면 사라진다. */
@@ -6384,7 +6511,7 @@ function postLink(id) {
   return "#/" + (p.kind === "report" ? "reports" : p.kind) + "/p/" + p.id;
 }
 // 올해 날짜는 12/29, 다른 해 날짜는 헷갈리지 않게 2025.12.29 로 쓴다.
-function dateShort(d) { const [y, m, dd] = d.split("-"); return y === kstTodayStr().slice(0, 4) ? `${Number(m)}/${Number(dd)}` : `${y}.${m}.${dd}`; }
+function dateShort(d) { const [y, m, dd] = d.split("-"); return y === kstTodayStr().slice(0, 4) ? `${m}/${dd}` : `${y}.${m}.${dd}`; }
 function dateFull(d) { const [y, m, dd] = d.split("-"); return `${y}.${m}.${dd}`; }
 function weekday(d) { const w = ["일", "월", "화", "수", "목", "금", "토"]; return w[new Date(d + "T00:00:00").getDay()]; }
 function nowParts() {
@@ -6819,6 +6946,7 @@ function parseHash() {
   const raw = (location.hash || "#/").replace(/^#/, "");
   const [path, qs] = raw.split("?");
   const segs = path.split("/").filter(Boolean);
+  if (segs.length === 1 && segs[0] === "notice") segs.push("list");   // 공지사항은 목록이 첫 화면이다
   return { segs, q: new URLSearchParams(qs || "") };
 }
 function go(to) {
@@ -6951,7 +7079,7 @@ function render() {
     const kind = first;
     if (segs[1] === "list") view.innerHTML = pageList(kind);
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail(kind, segs[2]);
-    else view.innerHTML = pageCategory(kind);
+    else view.innerHTML = page404();
   } else view.innerHTML = page404();
 
   renderCrumb(segs);
@@ -7077,8 +7205,7 @@ function renderCrumb(segs) {
     if (!kd) { parts.push({ t: "페이지 없음" }); }
     else {
       parts.push({ t: kd.label, to: "#/" + kd.route });
-      if (segs[1] === "list") parts.push({ t: "목록" });
-      else if (segs[1] === "p") { const p = byId(segs[2]); parts.push({ t: p ? p.title : "문서" }); }
+      if (segs[1] === "p") { const p = byId(segs[2]); parts.push({ t: p ? p.title : "문서" }); }
     }
   }
   el.innerHTML = parts.map((p, i) => {
@@ -7399,108 +7526,13 @@ function donut(data, center, label) {
 }
 
 
-/* ---------- 카테고리 개요 ---------- */
-function pageCategory(kind) {
-  if (kind === "about") return pageAbout();
-  const kd = KIND[kind];
-  const all = POSTS.filter(p => p.kind === kind);
-  const cats = subCats(kind);
-  const pinned = all.filter(p => p.pinned);
-  const open = all.filter(p => p.state === "bad" || p.state === "warn").length;
-  const recent = all.slice(0, 5);
-  const route = kd.route;
-
-  return `<div class="page">
-    <div class="pagehead">
-      <div class="grow">
-        <h2 class="ptitle">${esc(kd.label)}</h2>
-        <p class="desc">${esc(kd.desc)}</p>
-      </div>
-      <div class="tools">
-        <a class="btn" href="#/${route}/list">${icon("list", "sm")}전체 목록</a>
-        ${isAdmin() ? `<a class="btn solid" href="#/write?kind=${kind}">${icon("plus", "sm")}글쓰기</a>` : ""}
-        ${kind === "shift" ? `<a class="btn ghost" href="#/shift/table">${icon("cal", "sm")}주간 근무표</a>` : ""}
-        <button class="btn ghost" data-act="copy" data-to="#/${route}">${icon("paperclip", "sm")}링크 복사</button>
-      </div>
-    </div>
-
-    <div class="card cat-ov">
-      <div class="big">${icon(kd.icon)}</div>
-      <div class="ov-t">
-        <h3>${esc(kd.sub)}</h3>
-        <p>${kind === "notice" ? "게시일 기준 최신순으로 정렬되며, 중요 공지는 상단에 고정됩니다."
-           : kind === "shift" ? "조별 편성표와 교대 기준을 확인하고, 주간 근무표에서 한 주를 한눈에 봅니다."
-           : kind === "access" ? "출입 이상과 순찰 중 발견 사항, 점검 결과를 기록합니다. 미종결 건은 대시보드에 표시됩니다."
-           : kind === "safety" ? "현장에서 바로 쓰는 매뉴얼과 서식입니다. 파일은 게시글에서 내려받습니다."
-           : "주간·월간·분기 보고와 점검 결과입니다. 결재 상태와 보고 기간을 함께 표시합니다."}</p>
-      </div>
-      <div class="stats">
-        <div><b>${all.length}</b><span>전체 문서</span></div>
-        <div><b>${pinned.length}</b><span>중요</span></div>
-        <div><b>${open}</b><span>미종결</span></div>
-      </div>
-    </div>
-
-    <div class="grid g-2-1" style="margin-top:14px">
-      <div>
-        <div class="card">
-          <div class="card-h">${icon("list", "sm")}<h3>분류별 바로가기</h3>
-            <a class="more" href="#/${route}/list">전체 ${all.length}건 ${icon("chev", "sm")}</a></div>
-          <div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
-            ${cats.map(c => `<a class="shortcut" href="#/${route}/list?cat=${encodeURIComponent(c.cat)}">
-              ${icon("folder", "sm")}<span>${esc(c.cat)}</span><span class="ar mono" style="font-size:var(--fs-2xs)">${c.n}</span></a>`).join("")}
-            ${pinned.length ? `<a class="shortcut" href="#/${route}/list?pin=1">${icon("star", "sm")}<span>중요 문서</span><span class="ar mono" style="font-size:var(--fs-2xs)">${pinned.length}</span></a>` : ""}
-          </div>
-        </div>
-
-        <div class="card" style="margin-top:14px">
-          <div class="card-h">${icon("file", "sm")}<h3>최근 등록</h3><span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)">게시일 최신순</span></div>
-          <div class="list">
-            ${recent.map((p, i) => `<a class="li ${p.pinned ? "pinned" : ""}" href="#/${route}/p/${p.id}">
-              <span class="idx">${String(i + 1).padStart(2, "0")}</span>
-              <span class="body">
-                <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}${p.state ? badge(p.status || "", statusTone(p)) : ""}</span>
-                <span class="sum">${esc(p.summary)}</span>
-                <span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)}</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span>${kind === "notice" ? `<span class="sep">·</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}</span>
-              </span>
-              <span class="right"><span>${p.files ? icon("paperclip", "sm") : ""}</span><span>${dateShort(p.date)}</span></span>
-            </a>`).join("")}
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <div class="card">
-          <div class="card-h">${icon("info", "sm")}<h3>이용 안내</h3></div>
-          <div class="card-b" style="font-size:var(--fs-xs);color:var(--ink-2);line-height:1.75">
-            ${kind === "notice" ? `<p style="margin-bottom:10px">중요 공지는 <b style="color:var(--ink)">상단 고정</b>되며, 목록에서 <b style="color:var(--ink)">중요만</b> 필터로 볼 수 있습니다.</p>
-              <p style="margin-bottom:10px">공지 확인은 상세 화면의 <b style="color:var(--ink)">확인했습니다</b> 버튼으로 기록됩니다.</p>
-              <p>게시 문의: 그룹장 내선 7101</p>` :
-              kind === "shift" ? `<p style="margin-bottom:10px">편성표는 <b style="color:var(--ink)">주 단위</b>로 게시되며, 확정 후 변경은 대체근무 절차로만 가능합니다.</p>
-              <p style="margin-bottom:10px">교대 인수인계는 <b style="color:var(--ink)">양쪽 조장 서명</b>으로 완료됩니다.</p>
-              <p>편성 문의: 내선 7102</p>` :
-              kind === "access" ? `<p style="margin-bottom:10px">위험요인은 발견 즉시 사진과 위치를 남겨 보고합니다.</p>
-              <p style="margin-bottom:10px">미종결 건은 대시보드 위젯에 자동 표시됩니다.</p>
-              <p>상황 보고: 관제 내선 7110</p>` :
-              kind === "safety" ? `<p style="margin-bottom:10px">모든 자료는 <b style="color:var(--ink)">최신 개정본</b>만 사용합니다. 구판은 회수 대상입니다.</p>
-              <p style="margin-bottom:10px">출력이 필요한 서식은 관리동에서 인쇄할 수 있습니다.</p>
-              <p>자료 문의: 안전관리 내선 7102</p>` :
-              `<p style="margin-bottom:10px">보고서는 결재 상태(대기·검토·완료)로 구분됩니다.</p>
-              <p style="margin-bottom:10px">기간별 실적표와 간트는 본문 하단에서 확인합니다.</p>
-              <p>결재 문의: 그룹장 내선 7101</p>`}
-          </div>
-        </div>
-        <div class="card" style="margin-top:14px">
-          <div class="card-h">${icon("alert", "sm")}<h3>담당자</h3></div>
-          <div class="card-b" style="padding-top:6px">
-            ${MEMBERS.filter(m => m.activities.some(id => (byId(id) || {}).kind === kind)).slice(0, 4).map(m => `
-              <a class="rel" href="#/about/member/${m.id}"><div class="rt">${esc(m.name)} · ${esc(m.role)}</div><div class="rm">${esc(m.team)} · ${esc(m.tel)}</div></a>`).join("")}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
+/* 준비 중인 게시판(근무·교대, 출입·순찰)의 글은 눌러도 열리지 않는다. 검색과 관련 문서에도 내놓지 않는다. */
+const postOpen = p => !soonInfo([KIND[p.kind].route, "p", p.id]);
+/* 비공개 글은 관리자 목록에만 보인다. 모두가 보는 글로 오해하지 않게 어디서나 표시한다. */
+const draftTag = p => p.postState === "draft" ? badge("비공개", "warn", true) : "";
+/* 사람 한 줄 — 구성원 소개 화면은 준비 중이므로 링크 없이 직책, 조, 내선을 그 자리에 다 적는다. */
+const personRowHtml = (m, term) => `<div class="ct-row"><span class="ct-av" aria-hidden="true">${esc(m.name.slice(0, 1))}</span>
+  <span class="ct-b"><b>${hl(m.name, term)}</b><span>${hl(m.role, term)}</span></span><span class="ct-r">${esc(m.team)}<br>${esc(m.tel)}</span></div>`;
 
 /* ---------- 목록 ---------- */
 const LIST = { kind: "notice", q: "", cat: "", sort: "latest", page: 1, pin: false, per: 6 };
@@ -7519,16 +7551,13 @@ function pageList(kind) {
   const kd = KIND[kind];
   const cats = subCats(kind);
   return `<div class="page">
-    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kd.label)} 개요</button>
-    <div class="pagehead">
+    <button class="backbtn" type="button" data-act="go" data-to="${kind === "report" ? "#/reports" : "#/board"}">${icon("chev-l", "sm")}${kind === "report" ? "보고서·통계" : "공지·인수인계"}</button>
+    <div class="pagehead compact">
       <div class="grow">
-        <h2 class="ptitle">${esc(kd.label)} 전체 목록</h2>
-        <p class="desc" id="listDesc">제목·요약·본문·작성자로 검색할 수 있습니다.</p>
+        <h2 class="ptitle">${esc(kd.label)}</h2>
+        <p class="desc" id="listDesc">제목, 요약, 본문, 작성자로 찾을 수 있습니다.</p>
       </div>
-      <div class="tools">
-        ${isAdmin() ? `<a class="btn solid" href="#/write?kind=${kind}">${icon("plus", "sm")}글쓰기</a>` : ""}
-        <a class="btn ghost" href="#/${kd.route}">${icon("grid", "sm")}개요로</a>
-      </div>
+      ${isAdmin() ? `<div class="tools"><a class="btn solid sm" href="#/write?kind=${kind}">${icon("plus", "sm")}글쓰기</a></div>` : ""}
     </div>
 
     <div class="card">
@@ -7538,8 +7567,8 @@ function pageList(kind) {
           ${cats.map(c => `<button class="chip" data-act="cat" data-cat="${esc(c.cat)}">${esc(c.cat)} <span class="n">${c.n}</span></button>`).join("")}
           <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
         </div>
-        <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록 내 검색" aria-label="목록 내 검색" autocomplete="off"></div>
+        <div class="list-find">
+          <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록에서 찾기" aria-label="목록에서 찾기" autocomplete="off"></div>
           <select class="select" id="listSort" aria-label="정렬">
             <option value="latest">최신순</option>
             <option value="views">조회순</option>
@@ -7547,7 +7576,7 @@ function pageList(kind) {
           </select>
         </div>
       </div>
-      <div id="listCount" style="padding:10px 16px;border-bottom:1px solid var(--line);font-size:var(--fs-2xs);color:var(--ink-4)"></div>
+      <div class="list-cnt" id="listCount"></div>
       <div id="listBody"></div>
       <div class="pager" id="pager"></div>
     </div>
@@ -7578,7 +7607,7 @@ function paintList() {
   const body = $("#listBody"), pager = $("#pager"), cnt = $("#listCount");
   if (!body) return;
 
-  cnt.innerHTML = `${LIST.q ? `<b style="color:var(--ink-2)">'${esc(LIST.q)}'</b> 검색 결과 ` : ""}총 <b style="color:var(--ink-2)">${all.length}</b>건 · ${LIST.page}/${pages} 페이지`;
+  cnt.innerHTML = `${LIST.q ? `<b>'${esc(LIST.q)}'</b> 검색 결과 ` : ""}<b>${all.length}</b>건${pages > 1 ? ` 가운데 ${start + 1}~${start + rows.length}번째` : ""}`;
 
   if (!rows.length) {
     body.innerHTML = `<div class="empty">${icon("search")}<b>조건에 맞는 문서가 없습니다</b><span>검색어를 줄이거나 다른 분류를 선택해 보세요.</span></div>`;
@@ -7586,35 +7615,23 @@ function paintList() {
     return;
   }
 
-  if (kind === "safety") {
-    body.innerHTML = `<div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px">
-      ${rows.map(p => `<a class="card hoverable res" href="#/${route}/p/${p.id}">
-        <div class="top">${fileChip(p)}<div style="min-width:0"><h4>${esc(p.title)}</h4>
-          <div style="font-size:var(--fs-2xs);color:var(--ink-4);margin-top:3px">${esc(p.cat)} · ${dateShort(p.date)}</div></div></div>
-        <div class="desc">${esc(p.summary)}</div>
-        <div class="foot2"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span>${p.files ? p.files.length + "개 파일" : ""} · 조회 ${p.views}</span></div>
-      </a>`).join("")}</div>`;
-  } else {
-    body.innerHTML = `<div class="list">${rows.map((p, i) => {
-      const a = mem(p.author);
-      const inner = `<span class="idx">${String(start + i + 1).padStart(2, "0")}</span>
-        <span class="body">
-          <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}
-            ${p.state ? badge(p.status || "", statusTone(p)) : ""}
-            ${p.files ? `<span style="color:var(--ink-4);display:inline-flex;align-items:center;gap:3px;font-size:var(--fs-2xs)">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}</span>
+  body.innerHTML = `<div class="list">${rows.map(p => {
+    const a = mem(p.author), nf = (p.files || []).length, admin = kind === "notice" && isAdmin();
+    const read = kind === "notice" ? `<span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : "";
+    const inner = `<span class="body">
+          <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${draftTag(p)}${esc(p.title)}${p.state ? " " + badge(p.status || "", statusTone(p)) : ""}</span>
           <span class="sum">${esc(p.summary)}</span>
-          <span class="meta"><span>${esc(a ? a.name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)} (${weekday(p.date)})</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span>${kind === "notice" ? `<span class="sep">·</span><span class="nr-stat" id="nrStat-${esc(p.id)}">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}</span>
+          <span class="meta">${[esc(a ? a.name : "운영"), esc(p.cat), `조회 ${p.views}`, nf ? `첨부 ${nf}개` : ""].filter(Boolean).map(x => `<span>${x}</span>`).join("")}${read}</span>
         </span>
-        <span class="right">${p.pinned && LIST.page === 1 ? `<span class="new">고정</span>` : ""}<span>${dateShort(p.date)}</span></span>`;
-      if (kind === "notice" && isAdmin()) {
-        return `<div class="li nr-row${p.pinned ? " pinned" : ""}">
+        <span class="right">${dateShort(p.date)}</span>`;
+    if (admin) {
+      return `<div class="li nr-row">
           <a class="li-a" href="#/${route}/p/${p.id}">${inner}</a>
-          <span class="nr-act"><button type="button" class="btn ghost sm nr-btn" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button></span>
+          <span class="nr-act">${read}<button type="button" class="btn ghost sm nr-btn" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button></span>
         </div>`;
-      }
-      return `<a class="li ${p.pinned ? "pinned" : ""}" href="#/${route}/p/${p.id}">${inner}</a>`;
-    }).join("")}</div>`;
-  }
+    }
+    return `<a class="li" href="#/${route}/p/${p.id}">${inner}</a>`;
+  }).join("")}</div>`;
 
   pager.innerHTML = pages <= 1 ? "" : `
     <button data-act="page" data-p="${LIST.page - 1}" ${LIST.page === 1 ? "disabled" : ""} aria-label="이전 페이지">${icon("chev-l", "sm")}</button>
@@ -7631,13 +7648,6 @@ function pageNums(cur, total) {
   out.push(total);
   return out;
 }
-function fileChip(p) {
-  const f = (p.files || [])[0];
-  const ext = f ? f[1] : "doc";
-  const cls = ["pdf"].includes(ext) ? "pdf" : ["xls", "csv"].includes(ext) ? "xls" : ["doc", "hwp"].includes(ext) ? "doc" : "img";
-  return `<span class="ft ${cls}">${(f ? f[0].split(".").pop() : "DOC").toUpperCase().slice(0, 4)}</span>`;
-}
-
 function hydrateList(kind) {
   LIST.kind = kind;
   const { q } = parseHash();
@@ -7735,40 +7745,36 @@ function pageDetail(kind, id) {
   const sibs = POSTS.filter(x => x.kind === kind).slice().sort((x, y) => y.date.localeCompare(x.date));
   const idx = sibs.findIndex(x => x.id === p.id);
   const newer = sibs[idx - 1], older = sibs[idx + 1];
-  const related = (p.related || []).map(byId).filter(Boolean);
+  const related = (p.related || []).map(byId).filter(x => x && postOpen(x));
   const relMembers = (p.related || []).map(mem).filter(Boolean);
   const kindOf = x => x.kind === "report" ? "reports" : x.kind;
   const photoFiles = (p.files || []).filter(isImageAttachment);
-  const nStat = noticeStat(p.id);
 
+  // 작성자·날짜·조회·읽음·첨부는 제목 아래에 이미 있으므로 여기서는 되풀이하지 않는다.
   const metaVals = [
-    ["작성자", a ? `<a href="#/about/member/${a.id}" style="color:var(--amber)">${esc(a.name)}</a>` : "운영"],
-    [kind === "report" ? "보고 기간" : "게시일", kind === "report" ? esc(p.period || "") : `${dateFull(p.date)}`],
+    ...(kind === "report" && p.period ? [["보고 기간", esc(p.period)]] : []),
     ["분류", esc(p.cat)],
-    ["조회", `<span class="mono" id="dtViewsKv">${p.views}</span>`],
-    ...(kind === "notice" ? [["읽음", `<span class="mono" id="noticeReadKv">${nStat.read} / ${nStat.total}명</span>`]] : []),
-    ["첨부", p.files ? `${p.files.length}개` : "없음"],
-    kind === "access" ? ["발생", `<span class="mono">${esc(p.at || "")}</span>`] : ["상태", p.status ? badge(p.status, statusTone(p)) : badge("게시", "neutral", true)],
-    kind === "access" ? ["장소", esc(p.place || "")] : ["문서 번호", `<span class="mono">${esc(p.id.toUpperCase())}</span>`]
+    ...(kind === "access" ? [["발생", esc(p.at || "-")], ["장소", esc(p.place || "-")]] : []),
+    ...(p.status ? [["상태", badge(p.status, statusTone(p))]] : []),
+    ["문서 번호", esc(p.id.toUpperCase())]
   ];
 
   return `<div class="page">
-    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kind === "safety" ? "안전자료실" : kd.label + " 목록")}</button>
+    <button class="backbtn" type="button" data-act="go" data-to="#/${route}">${icon("chev-l", "sm")}${esc(kd.label)}</button>
     <div class="detail-grid">
       <div>
         <article class="card article">
           <div class="a-head">
             <div class="row" style="gap:6px">
-              ${badge(kd.label, "neutral", true)}
+              ${badge(kd.label, "neutral", true)}${draftTag(p)}
               ${kind === "safety"
                 ? `<span class="sf-cat ${safetyCatMeta(p.cat).tone}">${icon(safetyCatMeta(p.cat).ic, "sm")}${esc(p.cat || "일반")}</span>${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}`
                 : (p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true))}
               ${p.state ? badge(p.status || "", statusTone(p)) : ""}
-              <span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)" class="mono">${esc(p.id.toUpperCase())}</span>
             </div>
-            <h1>${esc(p.title)}${p.postState === "draft" ? " " + badge("임시", "warn") : ""}</h1>
+            <h1>${esc(p.title)}</h1>
             <div class="a-meta">
-              <a class="au" href="#/about/member/${p.author}"><span class="av">${esc((a ? a.name : "운").slice(0, 1))}</span>${esc(a ? a.name : "운영")} <span style="color:var(--ink-4);font-weight:500">· ${esc(a ? a.role : "")}</span></a>
+              <span class="au"><span class="av">${esc((a ? a.name : "운").slice(0, 1))}</span>${esc(a ? a.name : "운영")} <span style="color:var(--ink-4);font-weight:500">· ${esc(a ? a.role : "")}</span></span>
               <span>${dateFull(p.date)} (${weekday(p.date)})</span>
               <span id="dtViews">조회 ${p.views}</span>
               ${kind === "notice" ? `<span class="nr-stat" id="noticeReadStat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}
@@ -7824,20 +7830,20 @@ function pageDetail(kind, id) {
 
           <div class="a-actions">
             ${kind !== "safety" ? `<span id="ackArea" style="display:contents">${ackHtml(p)}</span>` : ""}
+            <a class="btn ghost" href="${kind === "safety" ? "#/safety" : `#/${route}/list`}">${icon("list", "sm")}목록으로</a>
+            <button class="btn ghost" data-act="copy" data-to="#/${route}/p/${p.id}">${icon("paperclip", "sm")}링크 복사</button>
+            <button class="btn ghost" data-act="print">${icon("print", "sm")}인쇄</button>
             ${kind === "notice" && isAdmin() ? `<button class="btn ghost" type="button" data-act="noticeReads" data-id="${esc(p.id)}">${icon("eye", "sm")}읽음 현황</button>` : ""}
             ${isAdmin() ? `<a class="btn ghost" href="#/write?edit=${p.id}">${icon("file", "sm")}수정</a>
               <button class="btn ghost" data-act="del" data-id="${p.id}" data-title="${esc(p.title)}" data-route="${route}" style="color:var(--bad)">${icon("x", "sm")}삭제</button>` : ""}
-            <a class="btn ghost" href="${kind === "safety" ? "#/safety" : `#/${route}/list`}">${icon("list", "sm")}${kind === "safety" ? "목록으로 돌아가기" : "목록으로"}</a>
-            <button class="btn ghost" data-act="copy" data-to="#/${route}/p/${p.id}">${icon("paperclip", "sm")}링크 복사</button>
-            <button class="btn ghost" data-act="print">${icon("print", "sm")}인쇄</button>
           </div>
         </article>
 
         <div class="prevnext">
-          ${newer ? `<a class="pn" href="#/${route}/p/${newer.id}"><div class="k">${icon("up", "sm")}이전 글 (최신)</div><div class="t">${esc(newer.title)}</div></a>`
-                  : `<div class="pn" style="opacity:.45"><div class="k">${icon("up", "sm")}이전 글</div><div class="t">첫 번째 글입니다</div></div>`}
-          ${older ? `<a class="pn next" href="#/${route}/p/${older.id}"><div class="k">다음 글 (이전)${icon("down", "sm")}</div><div class="t">${esc(older.title)}</div></a>`
-                  : `<div class="pn next" style="opacity:.45"><div class="k">다음 글${icon("down", "sm")}</div><div class="t">마지막 글입니다</div></div>`}
+          ${newer ? `<a class="pn" href="#/${route}/p/${newer.id}"><div class="k">${icon("up", "sm")}더 최근 글</div><div class="t">${esc(newer.title)}</div></a>`
+                  : `<div class="pn" style="opacity:.45"><div class="k">${icon("up", "sm")}더 최근 글</div><div class="t">가장 최근 글입니다</div></div>`}
+          ${older ? `<a class="pn next" href="#/${route}/p/${older.id}"><div class="k">더 지난 글${icon("down", "sm")}</div><div class="t">${esc(older.title)}</div></a>`
+                  : `<div class="pn next" style="opacity:.45"><div class="k">더 지난 글${icon("down", "sm")}</div><div class="t">가장 오래된 글입니다</div></div>`}
         </div>
       </div>
 
@@ -7845,7 +7851,7 @@ function pageDetail(kind, id) {
         <div class="card side-card">
           <div class="card-h">${icon("info", "sm")}<h3>문서 정보</h3></div>
           <div class="card-b" style="padding-top:6px">
-            ${metaVals.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v ${k === "조회" || k === "문서 번호" ? "mono" : ""}">${v}</span></div>`).join("")}
+            ${metaVals.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`).join("")}
           </div>
         </div>
 
@@ -7861,24 +7867,15 @@ function pageDetail(kind, id) {
         ${relMembers.length ? `<div class="card" style="margin-top:12px">
           <div class="card-h">${icon("users", "sm")}<h3>관련 구성원</h3></div>
           <div class="card-b" style="padding-top:8px;display:flex;flex-direction:column;gap:6px">
-            ${relMembers.map(r => `<a class="rel" href="#/about/member/${r.id}">
-              <div class="rt">${esc(r.name)} · ${esc(r.role)}</div>
-              <div class="rm">${esc(r.team)} · ${esc(r.tel)}</div></a>`).join("")}
+            ${relMembers.map(r => personRowHtml(r)).join("")}
           </div>
         </div>` : ""}
 
         <div class="card" style="margin-top:12px">
           <div class="card-h">${icon("users", "sm")}<h3>담당·문의</h3></div>
-          <div class="card-b" style="padding-top:8px">
-            <a class="row" href="#/about/member/${p.author}" style="gap:10px">
-              <span class="av" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:750;background:linear-gradient(150deg,#2a3b5c,#16213a);border:1px solid var(--line-2)">${esc((a ? a.name : "운").slice(0, 1))}</span>
-              <span><b style="display:block;font-size:var(--fs-sm)">${esc(a ? a.name : "운영")}</b>
-                <span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(a ? a.role + " · " + a.tel : "")}</span></span>
-              ${icon("chev", "sm")}
-            </a>
-            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:var(--fs-2xs);color:var(--ink-3)">
-              긴급 상황은 관제실 <b class="mono" style="color:var(--ink)">7110</b>으로 먼저 연락합니다.
-            </div>
+          <div class="card-b">
+            ${personRowHtml(a || { name: "운영", role: "", team: "", tel: "" })}
+            <p class="ct-note">긴급 상황은 관제실 <b>7110</b>으로 먼저 연락합니다.</p>
           </div>
         </div>
       </aside>
@@ -7949,97 +7946,44 @@ function pageMember(id) {
   </div>`;
 }
 
-function pageAbout() {
-  const teams = ["관리", "주간조", "야간조", "관제"];
-  return `<div class="page">
-    <div class="cat-ov card">
-      <div class="big">${icon("users")}</div>
-      <div class="ov-t">
-        <h3>휴먼TSS 시설보안그룹</h3>
-        <p>기흥 A캠퍼스의 출입·순찰·관제를 담당하는 9명의 그룹입니다. 주간조·야간조 2교대로 24시간 운영하며, 관제실에서 전 게이트를 원격 지원합니다.</p>
-      </div>
-      <div class="stats">
-        <div><b>${MEMBERS.length}</b><span>구성원</span></div>
-        <div><b>2</b><span>교대 조</span></div>
-        <div><b>${GATES.length}</b><span>게이트</span></div>
-        <div><b>40</b><span>순찰 지점</span></div>
-      </div>
-    </div>
-
-    ${teams.map(t => {
-      const list = MEMBERS.filter(m => m.team === t);
-      if (!list.length) return "";
-      return `<div class="spread" style="margin:20px 0 10px">
-        <h3 style="font-size:var(--fs-md);font-weight:720;display:flex;align-items:center;gap:8px">${icon("users", "sm")}${t}
-          <span style="font-size:var(--fs-2xs);color:var(--ink-4);font-weight:500">${list.length}명</span></h3>
-        <a class="sec-link" href="#/about/org">교대 체계 ${icon("chev", "sm")}</a>
-      </div>
-      <div class="grid g-4 keep2">
-        ${list.map(m => `<a class="card hoverable mem" href="#/about/member/${m.id}">
-          <span class="av">${esc(m.name.slice(0, 1))}</span>
-          <b>${esc(m.name)}</b>
-          <span class="role">${esc(m.role)}</span>
-          <span class="meta">${esc(m.shiftTime)} · ${esc(m.tel)}</span>
-          <span class="tags">${m.tags.map(x => `<span>${esc(x)}</span>`).join("")}</span>
-        </a>`).join("")}
-      </div>`;
-    }).join("")}
-  </div>`;
-}
-
-function pageOrg() {
-  const row = (label, ids) => `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${ids.map(id => {
-    const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:11px 16px;min-width:132px;text-align:center">
-      <b style="display:block;font-size:var(--fs-sm)">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
-  }).join("")}</div>`;
-  return `<div class="page">
-    <button class="backbtn" data-act="back">${icon("chev-l", "sm")}그룹소개</button>
-    <div class="pagehead"><div class="grow">      <h2 class="ptitle">조직·교대 체계</h2><p class="desc">주간조·야간조 2교대 24시간 운영. 관제실이 전 게이트를 상시 지원합니다.</p></div></div>
-
-    <div class="card" style="padding:22px">
-      <div style="text-align:center;margin-bottom:18px">
-        <a class="card" href="#/about/member/m2" style="display:inline-block;padding:12px 26px;border-color:var(--amber-line);background:var(--amber-soft)">
-          <b style="font-size:var(--fs-md);color:var(--amber)">김도현 · 그룹장</b><br><span style="font-size:var(--fs-2xs);color:var(--ink-3)">총괄 · 결재</span></a>
-      </div>
-      <div style="width:1px;height:22px;background:var(--line-2);margin:0 auto"></div>
-      <div style="text-align:center;margin:10px 0 16px">${row("관리", ["m3"])}</div>
-      <div class="grid g-3" style="margin-top:8px">
-        <div style="text-align:center">
-          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">주간조 07:00–19:00</div>
-          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m5", "m1", "m6", "m7"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
-          }).join("")}</div>
-        </div>
-        <div style="text-align:center">
-          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">야간조 19:00–07:00</div>
-          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m8", "m9"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
-          }).join("")}</div>
-        </div>
-        <div style="text-align:center">
-          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">관제실 24시간</div>
-          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m4"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
-          }).join("")}</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="card-h">${icon("clock", "sm")}<h3>교대 시간표</h3></div>
-      <div class="tw"><table class="tb">
-        <thead><tr><th>구분</th><th>시간</th><th>인원</th><th>주요 업무</th><th>인수인계</th></tr></thead>
-        <tbody>
-          <tr><td><b>주간조</b></td><td class="mono">07:00 – 19:00</td><td class="num">6</td><td>검색대·방문객·주간 순찰</td><td class="mono">19:00</td></tr>
-          <tr><td><b>야간조</b></td><td class="mono">19:00 – 07:00</td><td class="num">5</td><td>야간 순찰·비상 대응</td><td class="mono">07:00</td></tr>
-          <tr><td><b>관제</b></td><td class="mono">24시간</td><td class="num">2</td><td>CCTV·출입 기록·원격 지원</td><td class="mono">09:00</td></tr>
-          <tr><td><b>안전관리</b></td><td class="mono">08:30 – 18:00</td><td class="num">1</td><td>위험성평가·교육</td><td>-</td></tr>
-        </tbody></table></div>
-    </div>
-  </div>`;
-}
-
 /* ---------- 글쓰기 / 수정 (관리자 · 최고관리자) ---------- */
+/* 글 모양 단추 — 본문은 줄 머리 기호(## · - · >)와 **굵게** 로 저장되지만, 쓰는 사람은 기호를 몰라도 된다. */
+const COMP_FMT = [{ k: "h", t: "소제목", m: "## " }, { k: "li", t: "목록", m: "- " }, { k: "note", t: "강조 상자", m: "> " }, { k: "b", t: "굵게" }];
+/* 고른 범위(a~b)에 모양을 넣는다. 이미 그 모양이면 뺀다. 바꿀 구간(s~e)과 새 글, 바꾼 뒤 고를 범위를 돌려준다. */
+function compFormatText(v, a, b, k) {
+  const HEAD = /^(## |- |> |\d+\. )/;
+  if (k === "b") {
+    if (a === b) return { s: a, e: a, text: "**굵게 쓸 말**", a: a + 2, b: a + 8 };
+    const parts = v.slice(a, b).split("\n").map(l => { const m = l.match(/^(\s*(?:## |- |> |\d+\. )?)(.*?)(\s*)$/); return m && m[2] ? m : l; });
+    const on = parts.every(m => typeof m === "string" || /^\*\*.+\*\*$/.test(m[2]));
+    const text = parts.map(m => typeof m === "string" ? m : m[1] + (on ? m[2].slice(2, -2) : "**" + m[2].replace(/\*\*/g, "") + "**") + m[3]).join("\n");
+    return { s: a, e: b, text, a, b: a + text.length };
+  }
+  const mark = COMP_FMT.find(f => f.k === k).m, s = v.lastIndexOf("\n", a - 1) + 1;
+  let e = v.indexOf("\n", b); if (e < 0) e = v.length;
+  const lines = v.slice(s, e).split("\n"), some = lines.some(l => l.trim()), on = some && lines.every(l => !l.trim() || l.startsWith(mark));
+  const text = lines.map(l => !l.trim() && some ? l : (on ? "" : mark) + l.replace(HEAD, "")).join("\n");
+  return { s, e, text, a: s + text.length, b: s + text.length };
+}
+function compFormat(k) {
+  const t = $("#compBody"); if (!t) return;
+  const r = compFormatText(t.value, t.selectionStart, t.selectionEnd, k);
+  t.focus(); t.setSelectionRange(r.s, r.e);
+  // insertText 로 넣으면 되돌리기(Ctrl+Z)가 된다. 지원하지 않는 브라우저에서만 직접 바꾼다.
+  let ok = false; try { ok = document.execCommand("insertText", false, r.text); } catch (e) {}
+  if (!ok) t.setRangeText(r.text, r.s, r.e, "end");
+  t.setSelectionRange(r.a, r.b);
+  draftTouchFrom(t);
+}
+function compPreview() {
+  const box = $("#compPreview"), t = $("#compBody"), btn = $(".comp-prev-btn"); if (!box || !t || !btn) return;
+  const on = box.hidden, body = t.value.trim();
+  if (on) box.innerHTML = `<h3>${esc($("#compTitle").value.trim() || "제목 없음")}</h3><div class="prose">${body ? proseHtml(body) : "<p>본문을 쓰면 여기에 보입니다.</p>"}</div>`;
+  box.hidden = !on; t.hidden = on;
+  btn.setAttribute("aria-pressed", on ? "true" : "false"); btn.querySelector("span").textContent = on ? "이어서 쓰기" : "미리보기";
+  $$("[data-act=compFmt]").forEach(x => { x.disabled = on; });
+  if (!on) t.focus();
+}
 function pageCompose(segs, q) {
   const editId = (q && q.get("edit")) || "";
   const existing = editId ? byId(editId) : null;
@@ -8062,13 +8006,14 @@ function pageCompose(segs, q) {
     <div class="pagehead">
       <div class="grow">
         <h2 class="ptitle">${existing ? "문서 수정" : esc(kd.label) + " 글쓰기"}</h2>
-        <p class="desc">저장하면 서버 데이터베이스에 기록되어, 다른 PC에서 로그인해도 같은 글이 보입니다.</p>
+        <p class="desc">게시하면 모든 직원이 휴대폰과 PC에서 바로 볼 수 있습니다.</p>
       </div>
     </div>
-    <form class="card" id="composeForm" data-edit="${esc(editId)}" style="padding:18px" novalidate>
+    ${existing ? "" : draftBarHtml("post")}
+    <form class="card" id="composeForm" data-edit="${esc(editId)}" novalidate>
       <div class="field-row">
         <div class="field">
-          <label for="compKind">카테고리</label>
+          <label for="compKind">게시판</label>
           <select class="select" id="compKind" ${existing ? "disabled" : ""} style="width:100%;height:42px">
             ${KIND_ORDER.map(k => `<option value="${k}" ${k === kind ? "selected" : ""}>${esc(KIND[k].label)}</option>`).join("")}
           </select>
@@ -8081,8 +8026,8 @@ function pageCompose(segs, q) {
         <div class="field">
           <label for="compState">게시 상태</label>
           <select class="select" id="compState" style="width:100%;height:42px">
-            <option value="published" ${state === "published" ? "selected" : ""}>발행</option>
-            <option value="draft" ${state === "draft" ? "selected" : ""}>임시 저장</option>
+            <option value="published" ${state === "published" ? "selected" : ""}>게시</option>
+            <option value="draft" ${state === "draft" ? "selected" : ""}>비공개 (관리자만 봄)</option>
           </select>
         </div>
       </div>
@@ -8092,12 +8037,14 @@ function pageCompose(segs, q) {
       </div>
       <div class="field">
         <label for="compSummary">요약</label>
-        <input class="input" id="compSummary" maxlength="300" placeholder="목록에 표시할 한두 줄 요약 (비우면 본문에서 자동 생성)" value="${esc(v("summary", ""))}" style="padding-left:13px">
+        <input class="input" id="compSummary" maxlength="300" placeholder="비우면 본문에서 자동으로 만듭니다" value="${esc(v("summary", ""))}" style="padding-left:13px">
       </div>
       <div class="field">
-        <label for="compBody">본문</label>
-        <textarea class="input" id="compBody" rows="12" placeholder="본문을 입력하세요. ## 소제목, - 목록, > 안내문, **굵게** 표기를 그대로 쓸 수 있습니다." style="padding-left:13px">${esc(v("body", ""))}</textarea>
-        <div class="hint">## 소제목 · - 목록 · &gt; 강조상자 · **굵게**</div>
+        <div class="comp-lb"><label for="compBody">본문</label>
+          <button type="button" class="btn ghost sm comp-prev-btn" data-act="compPreview" aria-pressed="false" aria-controls="compPreview">${icon("eye", "sm")}<span>미리보기</span></button></div>
+        <div class="comp-fmt" role="toolbar" aria-label="글 모양">${COMP_FMT.map(f => `<button type="button" class="btn ghost sm" data-act="compFmt" data-k="${f.k}">${f.t}</button>`).join("")}</div>
+        <textarea class="input" id="compBody" rows="12" placeholder="본문을 입력하세요" style="padding-left:13px">${esc(v("body", ""))}</textarea>
+        <div class="comp-view" id="compPreview" hidden></div>
       </div>
       <div class="field-row">
         <div class="field">
@@ -8255,7 +8202,7 @@ function searchAll(q) {
   const ql = q.trim().toLowerCase();
   if (!ql) return { posts: [], people: [] };
   return {
-    posts: POSTS.filter(p => (p.title + " " + p.summary + " " + p.body + " " + (p.tags || []).join(" ")).toLowerCase().includes(ql)),
+    posts: POSTS.filter(p => postOpen(p) && (p.title + " " + p.summary + " " + p.body + " " + (p.tags || []).join(" ")).toLowerCase().includes(ql)),
     people: MEMBERS.filter(m => (m.name + " " + m.role + " " + m.team + " " + m.tags.join(" ") + " " + m.bio).toLowerCase().includes(ql))
   };
 }
@@ -8273,7 +8220,7 @@ function pageSearch() {
     <div class="pagehead">
       <div class="grow">
         <h2 class="ptitle">${term ? `'${esc(term)}' 검색 결과` : "무엇을 찾으시나요?"}</h2>
-        <p class="desc">공지·근무·출입·안전자료·보고서와 구성원을 한 번에 검색합니다.</p>
+        <p class="desc">${term && (posts.length || people.length) ? `문서 ${posts.length}건, 구성원 ${people.length}명을 찾았습니다.` : "공지·근무·출입·안전자료·보고서와 구성원을 한 번에 검색합니다."}</p>
       </div>
     </div>
     <div class="card" style="padding:14px 16px;margin-bottom:14px">
@@ -8288,27 +8235,20 @@ function pageSearch() {
 
     ${!term ? `<div class="empty">${icon("search")}<b>검색어를 입력해 주세요</b><span>문서 제목·본문·태그와 구성원 이름을 함께 찾습니다.</span></div>` :
       (!posts.length && !people.length) ? `<div class="empty">${icon("x")}<b>'${esc(term)}'에 대한 결과가 없습니다</b><span>다른 검색어를 시도해 보세요.</span></div>` :
-      `<div class="grid g-3" style="margin-bottom:14px">
-        <div class="card kpi"><div class="lab">${icon("file", "sm")}문서</div><div class="val">${posts.length}</div><div class="sub">5개 카테고리 통합</div></div>
-        <div class="card kpi"><div class="lab">${icon("users", "sm")}구성원</div><div class="val">${people.length}</div><div class="sub">이름·직무·태그</div></div>
-        <div class="card kpi"><div class="lab">${icon("folder", "sm")}카테고리</div><div class="val">${new Set(posts.map(p => p.kind)).size}</div><div class="sub">결과가 있는 분류</div></div>
-      </div>
-      <div class="card sres">
-        <div class="card-h">${icon("list", "sm")}<h3>문서 결과</h3><span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)">최신순</span></div>
+      `<div class="card sres">
+        <div class="card-h">${icon("list", "sm")}<h3>문서</h3><span class="more">최신순</span></div>
         ${posts.length ? `<div class="list">${posts.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `
           <a class="li" href="#/${p.kind === "report" ? "reports" : p.kind}/p/${p.id}">
-            <span class="body"><span class="ttl">${hl(p.title, term)}</span>
+            <span class="body"><span class="ttl">${draftTag(p)}${hl(p.title, term)}</span>
               <span class="sum">${hl(p.summary, term)}</span>
-              <span class="meta"><span>${esc(KIND[p.kind].label)}</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>${dateFull(p.date)}</span></span></span>
+              <span class="meta"><span>${esc(KIND[p.kind].label)}</span><span>${esc(p.cat)}</span></span></span>
             <span class="right">${dateShort(p.date)}</span></a>`).join("")}</div>`
           : `<div class="empty" style="padding:28px">${icon("file")}<b>문서 결과가 없습니다</b></div>`}
       </div>
-      ${people.length ? `<div class="card" style="margin-top:14px">
-        <div class="card-h">${icon("users", "sm")}<h3>구성원 결과</h3></div>
-        <div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">
-          ${people.map(m => `<a class="card hoverable mem" href="#/about/member/${m.id}">
-            <span class="av">${esc(m.name.slice(0, 1))}</span><b>${esc(m.name)}</b>
-            <span class="role">${esc(m.role)}</span><span class="meta">${esc(m.team)} · ${esc(m.tel)}</span></a>`).join("")}
+      ${people.length ? `<div class="card" style="margin-top:12px">
+        <div class="card-h">${icon("users", "sm")}<h3>구성원</h3></div>
+        <div class="card-b ct-list">
+          ${people.map(m => personRowHtml(m, term)).join("")}
         </div></div>` : ""}`}
   </div>`;
 }
@@ -8456,7 +8396,7 @@ async function onPrivacyAgree() {
 
 /* ---------- 화면 안 탭 ---------- */
 function viewTabsHtml(id, label, tabs, cur) {
-  return `<div class="vtabs" role="tablist" aria-label="${esc(label)}" id="${id}">${tabs.map(t => `<button type="button" role="tab" class="vtab${t.k === cur ? " on" : ""}" id="${id}-t-${t.k}" aria-selected="${t.k === cur ? "true" : "false"}" aria-controls="${id}-p-${t.k}" tabindex="${t.k === cur ? "0" : "-1"}" data-act="vtab" data-tabs="${id}" data-k="${t.k}"><span>${esc(t.t)}</span><span class="vtab-n" id="${id}-n-${t.k}"${t.n ? "" : " hidden"}>${Number(t.n) || 0}</span></button>`).join("")}</div>`;
+  return `<div class="vtabs" role="tablist" aria-label="${esc(label)}" id="${id}">${tabs.map(t => `<button type="button" role="tab" class="vtab${t.k === cur ? " on" : ""}" id="${id}-t-${t.k}" aria-selected="${t.k === cur ? "true" : "false"}" aria-controls="${id}-p-${t.k}" tabindex="${t.k === cur ? "0" : "-1"}" data-act="vtab" data-tabs="${id}" data-k="${t.k}"><span>${esc(t.t)}</span><span class="vtab-n" id="${id}-n-${t.k}"${t.n ? "" : " hidden"}>${t.pre || ""}${Number(t.n) || 0}</span></button>`).join("")}</div>`;
 }
 function viewPanelHtml(id, k, cur, html, cls) {
   return `<div class="vpanel${cls ? " " + cls : ""}" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}"${k === cur ? "" : " hidden"}>${html}</div>`;
@@ -8757,7 +8697,7 @@ function paletteGroups(term) {
   }
   const menus = menuEntries().filter(m => textMatch(m.t + " " + (m.kw || ""), term)).slice(0, 6);
   if (menus.length) out.push({ t: "메뉴", items: menus.map(m => ({ to: m.to, ic: m.ic || "list", t: m.t, s: m.g })) });
-  const posts = searchAll(term).posts.filter(p => ["notice", "safety", "report"].includes(p.kind)).sort((a, b) => b.date.localeCompare(a.date));
+  const posts = searchAll(term).posts.sort((a, b) => b.date.localeCompare(a.date));
   if (posts.length) out.push({ t: `공지와 자료 ${posts.length}건`, items: posts.slice(0, 5).map(p => ({ to: postLink(p.id), ic: KIND[p.kind].icon, t: p.title, s: `${KIND[p.kind].label}, ${dateFull(p.date)}` })) });
   const mine = (INBOX.records || []).filter(r => textMatch(r.title + " " + r.typeLabel + " " + (r.meta || ""), term)).slice(0, 4);
   if (mine.length) out.push({ t: "내 기록", items: mine.map(r => ({ to: r.link, ic: TODO_ICON[r.type] || "clip", t: r.title, s: `${r.typeLabel}, ${r.statusLabel}` })) });
@@ -8868,6 +8808,13 @@ const DRAFT_FORMS = {
   handover: {
     form: "handoverForm", ids: ["hoZone", "hoShift", "hoContent"],
     has: v => !!v.f.hoContent
+  },
+  /* 새 글만 남긴다. 이미 올린 글을 고치는 화면은 저장된 글이 기준이다. */
+  post: {
+    form: "composeForm", ids: ["compKind", "compCat", "compState", "compTitle", "compSummary", "compBody", "compTags", "compPinned"],
+    skip: () => { const f = $("#composeForm"); return !!(f && f.dataset.edit); }, note: "첨부 파일은 다시 골라 주세요.",
+    has: v => !!(v.f.compTitle || v.f.compBody),
+    apply: () => { const k = parseHash().q.get("kind"), el = $("#compKind"); if (k && KIND[k] && el) el.value = k; }
   }
 };
 function draftCollect(kind) {
@@ -8876,7 +8823,7 @@ function draftCollect(kind) {
 }
 function draftSave(kind) {
   const d = DRAFT_FORMS[kind];
-  if (!d || !$("#" + d.form) || !AUTH.user) return;
+  if (!d || !$("#" + d.form) || !AUTH.user || (d.skip && d.skip())) return;
   const v = draftCollect(kind);
   if (d.has(v)) lsSet(draftKey(kind), JSON.stringify({ at: Date.now(), v }));
   else lsDel(draftKey(kind));
@@ -8909,7 +8856,7 @@ function draftRestore(kind) {
   const bar = $("#df-" + kind);
   if (!bar) return;
   const t = new Date(saved.at), p = n => String(n).padStart(2, "0");
-  bar.innerHTML = `${icon("clip", "sm")}<span>${t.getMonth() + 1}월 ${t.getDate()}일 ${p(t.getHours())}:${p(t.getMinutes())}에 쓰던 내용입니다. 사진과 서명은 다시 넣어 주세요.</span><button type="button" class="btn ghost sm" data-act="draftReset" data-k="${kind}">새로 쓰기</button>`;
+  bar.innerHTML = `${icon("clip", "sm")}<span>${t.getMonth() + 1}월 ${t.getDate()}일 ${p(t.getHours())}:${p(t.getMinutes())}에 쓰던 내용입니다. ${d.note || "사진과 서명은 다시 넣어 주세요."}</span><button type="button" class="btn ghost sm" data-act="draftReset" data-k="${kind}">새로 쓰기</button>`;
   bar.hidden = false;
 }
 function draftReset(kind) {
@@ -8958,7 +8905,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("offline", paintNetBanner);
   window.addEventListener("online", () => { paintNetBanner(); if (state.booting) { boot(true); return; } toast("다시 연결되었습니다", "check"); refreshInbox(true); });
 }
-if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (document.hidden) draftFlush(); else refreshInbox(false); });
+if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (document.hidden) draftFlush(); else { paintDate(); refreshInbox(false); } });
 
 /* ============================================================
    v40 — 안전보건 일정(#/duties) · 상시평가 현황 · 위험성 지도 · 월간 보고서
@@ -9974,6 +9921,8 @@ document.addEventListener("click", function (e) {
     }
     case "tbmPickClear": TBM.inviteSel = {}; paintTbmInvList(); break;
     case "noticeReads": openNoticeReads(el.dataset.id); break;
+    case "compFmt": compFormat(el.dataset.k); break;
+    case "compPreview": compPreview(); break;
     case "closeReads": closeNoticeReads(); break;
     case "ovActReset": {
       OV_ACT.q = ""; OV_ACT.cat = "all"; OV_ACT.from = ""; OV_ACT.to = "";
@@ -10262,6 +10211,7 @@ document.addEventListener("keydown", function (e) {
 })();
 
 /* ---------- 글쓰기 / 수정 저장 ---------- */
+const composeSubmitLabel = () => $("#compState") && $("#compState").value === "draft" ? "비공개로 저장" : "게시하기";
 async function onComposeSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();
   const form = $("#composeForm"); if (!form) return;
@@ -10299,13 +10249,14 @@ async function onComposeSubmit(e) {
       : await api("/api/posts", { method: "POST", body: payload });
     await refreshBootstrap();
     const p = saved.post;
-    toast(editId ? "문서를 수정했습니다" : "문서를 게시했습니다");
+    if (!editId) draftClear("post");
+    toast(payload.publishState === "draft" ? "비공개로 저장했습니다. 관리자에게만 보입니다" : editId ? "문서를 수정했습니다" : "문서를 게시했습니다");
     const route = p.kind === "report" ? "reports" : p.kind;
     go(`#/${route}/p/${p.id}`);
   } catch (err) {
     showErr(err.message || "저장하지 못했습니다. 다시 시도해 주세요.");
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = editId ? "수정 저장" : "게시하기"; }
+    if (btn) { btn.disabled = false; btn.textContent = editId ? "수정 저장" : composeSubmitLabel(); }
   }
 }
 
@@ -10337,7 +10288,7 @@ function liveCardHtml(opts) {
   const me = AUTH.user ? AUTH.user.name : "";
   return `<section class="card livechat ${compact ? "compact" : "full"}${opts && opts.home ? " mini" : ""}" aria-label="실시간 톡">
     <div class="card-h">
-      ${icon("chat", "sm")}<h3>실시간 톡</h3>
+      ${compact ? `${icon("chat", "sm")}<h3>실시간 톡</h3>` : ""}
       <span class="live"><i></i>실시간</span>
       <span class="lc-count" id="liveCount">불러오는 중…</span>
       ${compact ? `<a class="more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>` : ""}
@@ -10353,16 +10304,11 @@ function liveCardHtml(opts) {
   </section>`;
 }
 function pageLive() {
-  const u = AUTH.user;
   return `<div class="page">
     <div class="pagehead">
       <div class="grow">
         <h2 class="ptitle">실시간 톡</h2>
         <p class="desc">2.5초마다 새 메시지를 자동으로 불러옵니다.</p>
-      </div>
-      <div class="tools">
-        ${badge("자동 동기화 2.5초", "ok")}
-        ${badge((u ? u.name : "나") + " · " + myDeviceLabel(), "info")}
       </div>
     </div>
     ${liveCardHtml({ compact: false })}
@@ -10699,7 +10645,7 @@ function heroSrcFor(s, mobile) {
 }
 /* 로그인 히어로 배경: 홈 히어로 실사 7종 중 화면에 들어올 때마다 무작위 1장.
    직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로).
-   세로형 사진을 쓴다: 위쪽 건물 여백에 글자가, 아래쪽에 사람이 놓여 서로 가리지 않는다. */
+   세로형 사진을 쓰고, 글자는 사진 아래 남색 띠에 둔다. */
 const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);
 let loginBgLast = null;
 let loginBgShown = null;   // 이번 페이지 진입에서 이미 고른 사진(로고인 화면이 여러 번 그려져도 같은 사진 유지)
@@ -10724,13 +10670,24 @@ function applyLoginBg() {
   const src = item ? heroSrcFor(item, true) : chosen;
   if (img.getAttribute("src") === src && box.classList.contains("is-ready")) return;
   box.classList.remove("is-ready");
-  img.onload = function () { box.classList.add("is-ready"); };
+  img.onload = function () { fitLoginPhoto(); box.classList.add("is-ready"); };
   img.onerror = function () { img.onerror = null; img.src = "/assets/hero-team.svg"; box.classList.add("is-ready"); };
   if (img.getAttribute("src") !== src) {
     img.src = src;
     img.setAttribute("data-src", src);
   }
-  if (img.complete && img.naturalWidth > 0) box.classList.add("is-ready");
+  if (img.complete && img.naturalWidth > 0) { fitLoginPhoto(); box.classList.add("is-ready"); }
+}
+/* 로그인 사진의 세로 초점: 상자 크기가 어떻든 머리 위에 여백을 조금 두고 얼굴이 잘리지 않게 맞춘다. */
+function fitLoginPhoto() {
+  const box = $("#loginBg"), img = $("#loginPhoto");
+  const w = box && box.clientWidth, h = box && box.clientHeight;
+  if (!w || !h || !img || !img.naturalWidth) return;
+  const head = HERO_HEAD_M[HOME_HERO_SLIDES.findIndex(s => s.src === loginBgShown)];
+  const drawH = img.naturalHeight * Math.max(w / img.naturalWidth, h / img.naturalHeight), rest = drawH - h;
+  if (head == null || rest < 1) { img.style.removeProperty("object-position"); return; }
+  const top = Math.min(rest, Math.max(0, head * drawH - h * .16));
+  img.style.objectPosition = `50% ${(top / rest * 100).toFixed(2)}%`;
 }
 /* 홈 히어로 시작 슬라이드도 매번 무작위로 고른다 — 로그인 직후 메인 사진이 늘 3명 사진으로 시작하지 않게. */
 function pickRandomStart(count, prev) {
@@ -11256,6 +11213,7 @@ function paintHandovers() {
   const list = $("#handoverList"), chips = $("#hoChips");
   if (list) list.innerHTML = handoverListHtml();
   if (chips) chips.innerHTML = handoverChipsHtml();
+  const bh = $("#boardHo"); if (bh) bh.innerHTML = boardHandoverHtml();
 }
 function handoverErr(msg) {
   const el = $("#hoMsg"); if (el) { el.textContent = msg; el.classList.add("on"); }
@@ -11378,7 +11336,6 @@ function markNoticeRead(id) {
       if (!res || !res.ok) return;
       NOTICE_STATS[id] = { read: Number(res.readCount) || 0, total: Number(res.total) || 0 };
       const stEl = $("#noticeReadStat"); if (stEl) stEl.innerHTML = `${icon("checkc", "sm")}${noticeReadText(id)}`;
-      const kv = $("#noticeReadKv"); if (kv) kv.textContent = `${NOTICE_STATS[id].read} / ${NOTICE_STATS[id].total}명`;
     })
     .catch(() => {});
 }
@@ -11426,27 +11383,31 @@ function filterMenu(v) {
 }
 function pageBoard() {
   const notices = POSTS.filter(p => p.kind === "notice").slice(0, 4);
-  const shifts = POSTS.filter(p => p.kind === "shift").slice(0, 3);
   return `<div class="page">
     <div class="pagehead compact">
-      <div class="grow">        <h2 class="ptitle">공지·인수인계</h2><p class="desc">현장 공지와 교대 인수인계, 근무 기준을 한곳에서 확인합니다.</p></div>
-      <div class="tools">${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}글쓰기</a>` : ""}</div>
+      <div class="grow"><h2 class="ptitle">공지·인수인계</h2><p class="desc">최근 공지와 교대 인수인계를 한곳에서 확인합니다.</p></div>
+      <div class="tools"><a class="btn ${isAdmin() ? "ghost" : "solid"} sm" href="#/handover">${icon("swap", "sm")}인수인계 남기기</a>${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}공지 쓰기</a>` : ""}</div>
     </div>
-    <div class="menu-grid quick4">
-      <a class="menu-item" href="#/notice/list"><span class="mi-ic" aria-hidden="true">${icon("megaphone")}</span><span class="mi-b"><b>공지사항</b><span>${counts("notice")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/list"><span class="mi-ic" aria-hidden="true">${icon("clock")}</span><span class="mi-b"><b>근무·교대</b><span>${counts("shift")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/access/list"><span class="mi-ic" aria-hidden="true">${icon("shieldc")}</span><span class="mi-b"><b>출입·순찰</b><span>${counts("access")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/table"><span class="mi-ic" aria-hidden="true">${icon("cal")}</span><span class="mi-b"><b>주간 근무표</b><span>편성표</span></span>${icon("chev", "sm")}</a>
+    <div class="board-2">
+      <section>
+        <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
+        <div class="card"><div class="list">
+          ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${draftTag(p)}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span>${dateShort(p.date)}</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span></span></span>${icon("chev", "sm")}</a>`).join("") || `<div class="empty"><b>등록된 공지가 없습니다</b></div>`}
+        </div></div>
+      </section>
+      <section>
+        <div class="home-sec"><h3>최근 인수인계</h3><a class="sec-link" href="#/handover">전체 보기 ${icon("chev", "sm")}</a></div>
+        <div class="card" id="boardHo">${boardHandoverHtml()}</div>
+      </section>
     </div>
-    <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice/list">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
-    <div class="card"><div class="list">
-      ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span><span class="sep">·</span><span>조회 ${p.views}</span><span class="sep">·</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
-    </div></div>
-    <div class="home-sec"><h3>최근 인수인계 · 교대</h3><a class="sec-link" href="#/shift/list">전체 ${counts("shift")}건 ${icon("chev", "sm")}</a></div>
-    <div class="card"><div class="list">
-      ${shifts.map(p => `<a class="li" href="#/shift/p/${p.id}"><span class="body"><span class="ttl">${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
-    </div></div>
   </div>`;
+}
+function boardHandoverHtml() {
+  const s = HANDOVERS, empty = (t, d) => `<div class="empty"><b>${esc(t)}</b><span>${esc(d)}</span></div>`;
+  if (!s.loaded) return empty("인수인계를 불러오는 중입니다", "잠시만 기다려 주세요.");
+  if (s.err) return empty(s.err, "잠시 후 다시 열어 주세요.");
+  if (!s.items.length) return empty("아직 인수인계 기록이 없습니다", "교대할 때 전달사항을 남겨 보세요.");
+  return `<div class="list">${s.items.slice(0, 4).map(h => `<a class="li" href="#/handover"><span class="body"><span class="ttl">${h.acked ? "" : badge("확인 대기", "warn", true)}${esc(h.content)}</span><span class="meta"><span>${esc(h.zone)}</span><span>${esc(h.shift)}조</span><span>${esc(h.authorName || "운영")}</span><span>${esc(h.timeLabel || liveTimeLabel(h.createdAt))}</span></span></span>${icon("chev", "sm")}</a>`).join("")}</div>`;
 }
 function pageGates() {
   const stateLabel = s => s === "ok" ? "정상" : s === "warn" ? "주의" : "점검";
@@ -11541,12 +11502,14 @@ function pageChangelog() {
     { ic: "cal", t: "안전보건 일정", d: "법에서 정한 점검과 교육의 예정일을 미리 알려 주고, 한 일을 사진과 함께 기록합니다. 관리자가 쓰는 화면입니다." },
     { ic: "checkc", t: "상시평가 현황", d: "월 1회 평가, 주간 회의, 매일 TBM 가운데 기록이 비어 있는 날을 달력으로 보여 줍니다." },
     { ic: "file", t: "안전보건 월간 보고서", d: "한 달 기록을 결론부터 정리한 워드 보고서로 받습니다. 결론 문장은 받기 전에 고칠 수 있습니다." },
-    { ic: "chart", t: "위험성 지도", d: "개선 전과 개선 후의 위험성을 나란히 놓고, 얼마나 낮아졌는지 보여 줍니다." },
-    { ic: "star", t: "심사표 등급 통계", d: "보고서·통계에서 개선제안이 가, 나, 다, 라 가운데 어느 등급을 받았는지 건수로 보여 줍니다." },
+    { ic: "chart", t: "위험성 지도와 심사 등급 통계", d: "개선 전과 개선 후의 위험성을 나란히 놓아 얼마나 낮아졌는지 보여 주고, 개선제안이 가, 나, 다, 라 가운데 어느 등급을 받았는지 건수로 셉니다." },
     { ic: "refresh", t: "쓰던 내용 임시저장", d: "쓰다가 다른 화면으로 가거나 연결이 끊겨도 내용이 이 기기에 남아 이어서 쓸 수 있습니다." },
     { ic: "search", t: "빠른 검색", d: "상단 돋보기에서 메뉴와 공지, 내 기록을 바로 찾습니다. ‘ㅇㅎㅅ’처럼 자음만 넣어도 찾습니다." },
     { ic: "eye", t: "글씨 크기 고르기", d: "내 계정에서 보통, 크게, 더 크게 가운데 고르면 모든 화면에 바로 적용됩니다." },
     { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험요인 의견을 TBM에 바로 넣을 수도 있습니다." },
+    { ic: "file", t: "글쓰기 단추와 미리보기", d: "공지와 자료를 쓸 때 소제목, 목록, 강조 상자, 굵게를 단추로 넣고, 올리기 전에 모양을 확인합니다. 관리자가 쓰는 화면입니다." },
+    { ic: "megaphone", t: "공지와 인수인계를 한 화면에서", d: "최근 공지와 최근 인수인계를 나란히 보여 줍니다. 목록과 상세 화면에서 되풀이되던 정보를 줄이고, 눌러도 열리지 않던 링크를 없앴습니다." },
+    { ic: "home", t: "홈과 로그인 화면 정돈", d: "사진을 가리던 음영을 없애고, 인사말과 할 일을 사진 아래 띠 하나에 모았습니다." },
     { ic: "download", t: "문서 모양 정돈", d: "워드와 엑셀, 인쇄 문서의 날짜를 연도까지 적고, 서명과 표 칸을 가지런히 맞췄습니다." }
   ];
   const rel = [
@@ -12053,7 +12016,7 @@ function reportBodyHtml() {
       <div class="rep-notice-top"><b class="rep-notice-t">${esc(n.title)}</b><span class="rep-notice-pct">${repNum(n.pct)}%</span></div>
       <div class="rep-progress"><i style="width:${Math.max(0, Math.min(100, Number(n.pct) || 0))}%"></i></div>
       <div class="rep-notice-meta"><span class="mono">${esc(fpDateLabel(n.publishedAt))}</span><span>읽음 ${repNum(n.read)} / 활성 ${repNum(n.total)}명</span></div>
-    </div>`).join("") : repEmptyHtml("발행된 공지가 없습니다.");
+    </div>`).join("") : repEmptyHtml("게시된 공지가 없습니다.");
   const hoNoticeCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("megaphone", "sm")}<h3>교대 인수인계 · 공지 열람</h3><span class="rep-card-meta">최근 공지 ${repNum(nt.recentCount)}건 기준</span></div>
     <div class="rep-card-b">
@@ -12071,7 +12034,7 @@ function reportBodyHtml() {
     <div class="rep-card-h">${icon("users", "sm")}<h3>팀별 활동 요약</h3><span class="rep-card-meta">${repNum(teams.length)}개 팀</span></div>
     <div class="rep-card-b">
       ${teams.length ? `<div class="rep-table-wrap"><table class="rep-table">
-        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th><th class="rep-num">제안</th><th class="rep-num">의견</th><th class="rep-num">지킴이</th></tr></thead>
+        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회<wbr>점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th><th class="rep-num">제안</th><th class="rep-num">의견</th><th class="rep-num">지킴이</th></tr></thead>
         <tbody>${teams.map(tm => `<tr>
           <td class="rep-team">${esc(tm.team)}</td>
           <td class="rep-num">${repNum(tm.members)}</td>
@@ -12098,7 +12061,7 @@ function reportBodyHtml() {
     ${keeperCard}
     ${hoNoticeCard}
     ${teamCard}
-    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(fpDateLabel(d.generatedLabel))}</span></p>`;
+    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 게시 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(fpDateLabel(d.generatedLabel))}</span></p>`;
 }
 function pageReports() {
   const chips = REP_RANGES.map(r => {
@@ -12211,12 +12174,12 @@ function safetyCardHtml(p) {
       ${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}
       <span class="sf-arrow" aria-hidden="true">${icon("chev", "sm")}</span>
     </div>
-    <h3 class="sf-title">${esc(p.title)}</h3>
+    <h3 class="sf-title">${draftTag(p)}${esc(p.title)}</h3>
     <p class="sf-sum">${esc(p.summary || "")}</p>
     <div class="sf-foot">
       <span class="sf-meta-i">${icon("user", "sm")}${esc(a ? a.name : "운영")}</span>
       <span class="sf-meta-i">${icon("cal", "sm")}${dateFull(p.date)}</span>
-      <span class="sf-meta-i sf-files${nf ? " is-has" : ""}">${icon("paperclip", "sm")}첨부 ${nf}개</span>
+      ${nf ? `<span class="sf-meta-i sf-files is-has">${icon("paperclip", "sm")}첨부 ${nf}개</span>` : ""}
       <span class="sf-views">${icon("eye", "sm")}${Number(p.views || 0).toLocaleString("ko-KR")}</span>
     </div>
   </a>`;
@@ -12270,7 +12233,6 @@ async function bumpSafetyView(id) {
     if (!isFinite(n)) return;
     p.views = n;
     const a = $("#dtViews"); if (a) a.textContent = `조회 ${n}`;
-    const b = $("#dtViewsKv"); if (b) b.textContent = String(n);
   } catch (e) { /* 조회수 기록은 실패해도 화면을 막지 않는다 */ }
 }
 
@@ -13516,7 +13478,7 @@ async function tbmFillFromRisk(id) {
     if (!o || !$("#tbmForm")) return;
     const z = $("#tbmZone"), t = $("#tbmTitle"), d = nowParts();
     if (z && Array.from(z.options).some(x => x.value === o.zone)) z.value = o.zone;
-    if (t && !t.value.trim()) t.value = `${Number(d.mo)}/${Number(d.d)} ${o.zone || "현장"} 위험요인 공유 TBM`;
+    if (t && !t.value.trim()) t.value = `${d.mo}/${d.d} ${o.zone || "현장"} 위험요인 공유 TBM`;
     const a = appendLine("#tbmHazards", o.hazard), b = appendLine("#tbmMeasures", o.actionResult || o.opinion);
     draftTouch("tbm");
     toast(a || b ? "위험요인 의견을 TBM 내용에 넣었습니다" : "이미 들어 있는 내용입니다", "check");
@@ -13649,7 +13611,7 @@ async function onMailRecipientSave() {
 function pwChangeCardHtml() {
   const must = !!(AUTH.user && AUTH.user.mustChangePassword);
   return `<div class="card me-card" id="pwCard">
-    <div class="card-h">${icon("lock", "sm")}<h3>비밀번호 변경</h3><span class="more">${must ? badge("초기 비밀번호 사용 중", "warn", true) : badge("안전하게 관리", "neutral", true)}</span></div>
+    <div class="card-h">${icon("lock", "sm")}<h3>비밀번호 변경</h3>${must ? `<span class="more">${badge("초기 비밀번호 사용 중", "warn", true)}</span>` : ""}</div>
     <div class="card-b">
       <form id="pwChangeForm" class="pw-form" autocomplete="off" novalidate>
         <div class="fld"><label for="pwCur">현재 비밀번호</label><input class="input" id="pwCur" type="password" autocomplete="current-password" placeholder="지금 쓰는 비밀번호"></div>
@@ -13696,7 +13658,7 @@ function themeCardHtml() {
   const pref = state.themePref || "system";
   const opt = (v, ic, lb) => `<label class="theme-opt${pref === v ? " on" : ""}"><input type="radio" name="themePref" value="${v}" data-act="themeSet"${pref === v ? " checked" : ""}><span class="theme-opt-ic" aria-hidden="true">${icon(ic, "lg")}</span><span class="theme-opt-lb">${lb}</span></label>`;
   return `<div class="card me-card" id="themeCard">
-    <div class="card-h">${icon("moon", "sm")}<h3>화면 테마</h3><span class="more">${badge(pref === "system" ? "기기 설정" : pref === "dark" ? "다크" : "라이트", "neutral", true)}</span></div>
+    <div class="card-h">${icon("moon", "sm")}<h3>화면 테마</h3></div>
     <div class="card-b">
       <div class="theme-seg" role="radiogroup" aria-label="화면 테마">${opt("system", "auto", "시스템")}${opt("light", "sun", "라이트")}${opt("dark", "moon", "다크")}</div>
       <p class="theme-note">${pref === "system" ? "기기의 다크 모드 설정에 따라 자동으로 바뀝니다." : (pref === "dark" ? "어두운 화면을 항상 사용합니다." : "밝은 화면을 항상 사용합니다.")}</p>
@@ -13735,10 +13697,10 @@ function adminSummaryHtml() {
   const sm = ADMIN_USERS.summary || {};
   return [
     badge(`전체 ${Number(sm.total || 0).toLocaleString()}명`, "neutral"),
-    badge(`활성 ${Number(sm.active || 0).toLocaleString()}`, "ok"),
-    badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}`, sm.inactive ? "bad" : "neutral"),
-    badge(`초기 비밀번호 미변경 ${Number(sm.mustChange || 0).toLocaleString()}`, sm.mustChange ? "warn" : "neutral"),
-    badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}`, "info")
+    badge(`활성 ${Number(sm.active || 0).toLocaleString()}명`, "ok"),
+    badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}명`, sm.inactive ? "bad" : "neutral"),
+    badge(`초기 비밀번호 미변경 ${Number(sm.mustChange || 0).toLocaleString()}명`, sm.mustChange ? "warn" : "neutral"),
+    badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}명`, "info")
   ].join("");
 }
 function adminTeamOptionsHtml() {
@@ -13816,7 +13778,7 @@ function adminUserCardHtml(u) {
   }
   if (u.role !== "superadmin") {
     const nextRole = u.role === "admin" ? "user" : "admin";
-    acts.push(`<button type="button" class="btn ghost sm" data-act="adminRole" data-id="${u.id}" data-role="${nextRole}" data-name="${esc(u.name)}">${icon("swap", "sm")}${u.role === "admin" ? "일반으로" : "관리자로"}</button>`);
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminRole" data-id="${u.id}" data-role="${nextRole}" data-name="${esc(u.name)}">${icon("swap", "sm")}${u.role === "admin" ? "일반 권한으로" : "관리자 권한으로"}</button>`);
   }
   if (!self) {
     const nextActive = u.active ? "0" : "1";
@@ -14139,7 +14101,7 @@ function ovAccountsHtml(data) {
         ${ovStatTile("전체 계정", ovNum(a.total), "명", `활성 ${ovNum(a.active)} · 비활성 ${ovNum(a.inactive)}`, "info")}
         ${ovStatTile("활성 계정", ovNum(a.active), "명", "로그인할 수 있는 계정", a.active ? "ok" : "")}
         ${ovStatTile("초기 비밀번호 미변경", ovNum(a.mustChange), "명", a.mustChange ? "첫 로그인 후 변경이 필요합니다" : "모두 변경 완료", a.mustChange ? "warn" : "ok")}
-        ${ovStatTile("활성 세션", ovNum(a.activeSessions), "개", `${ovNum(a.activeSessionUsers)}명 접속 중`)}
+        ${ovStatTile("로그인된 기기", ovNum(a.activeSessions), "대", `${ovNum(a.activeSessionUsers)}명이 로그인 유지 중`)}
       </div>
       <div class="ov-bar-block">
         <div class="ov-bar-top"><span>비밀번호 변경 완료</span><b>${ovNum(a.changed)} / ${ovNum(a.total)}명 · ${pwdPct}%</b></div>
@@ -14946,7 +14908,7 @@ function pageProposals() {
         <p class="desc">현장의 개선 아이디어를 제안하고, 산업안전보건위원회가 6개 항목(${proposalTotalMax()}점) 위원회 심사표로 채점해 가·나·다·라 등급으로 심사합니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("propTabs", "개선제안", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("propTabs", "개선제안", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("propTabs", "write", cur, `${draftBarHtml("proposal")}
     <form class="card form-card" id="propForm" autocomplete="off" novalidate>
       <div class="fld"><label for="propTitle">제목</label><input class="input" id="propTitle" type="text" maxlength="160" placeholder="예: 검색대 앞 바닥 미끄럼 방지 매트 설치"></div>
@@ -15560,7 +15522,7 @@ function pageRiskVoice() {
         <p class="desc">공식 양식 21문항 점검표와 현장 의견·자필 서명으로 위험성평가 기록을 남깁니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("riskTabs", "위험성평가 의견청취", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("riskTabs", "위험성평가 의견청취", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("riskTabs", "write", cur, `${draftBarHtml("risk")}
     <form class="card form-card rv-form-card" id="riskForm" autocomplete="off" novalidate>
       <div class="rv-meta">
@@ -15712,10 +15674,10 @@ function riskDetailBodyHtml() {
     <div class="card pad">
       <div class="fp-review">
         <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}조치 결과 · 답변</div><div class="fp-sec-b">${esc(o.actionResult || "아직 조치 결과가 등록되지 않았습니다.")}</div></div>
-        <div class="fp-kv">
+        ${o.actionBy || o.actionLabel ? `<div class="fp-kv">
           <div><span>조치자</span><b>${esc(o.actionBy || "-")}</b></div>
           <div><span>조치일시</span><b>${esc(o.actionLabel || "-")}</b></div>
-        </div>
+        </div>` : ""}
         <div class="fp-sec"><div class="fp-sec-h">${icon("paperclip", "sm")}근로자 자필 서명</div>
           <div class="fp-sign-box">${o.signatureData ? `<img src="${esc(o.signatureData)}" alt="근로자 자필 서명">` : ""}</div>
         </div>
@@ -15884,7 +15846,7 @@ function keeperFilterChipsHtml() {
 function kpCardHtml(l) {
   const meta = `<span class="fp-meta-i">${icon("user", "sm")}${esc(l.userName || "지킴이")}</span>
       <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
-      <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>`;
+      <span class="fp-meta-i">${icon("cal", "sm")}${esc(dateShort(l.logDate))}</span>`;
   if (keeperHasV34(l)) {
     const score = l.riskScore != null ? Number(l.riskScore) : (Number(l.likelihood) > 0 && Number(l.severity) > 0 ? Number(l.likelihood) * Number(l.severity) : null);
     const lv = KEEPER_RISK_LEVELS.find(x => x.label === l.riskLevel || x.key === l.riskLevel) || keeperRiskLevelOf(score);
@@ -15998,7 +15960,7 @@ function pageKeeper() {
         <p class="desc">공식 통합양식을 휴대폰에서 순서대로 씁니다. 위험성 크기는 가능성과 중대성을 고르면 자동으로 계산됩니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("keepTabs", "안전지킴이", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("keepTabs", "안전지킴이", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("keepTabs", "write", cur, `${draftBarHtml("keeper")}
     <div class="kp-steps" id="keepSteps" role="group" aria-label="활동보고서 작성 순서">${KP_STEPS.map((t, i) => `<button type="button" class="kp-step" data-act="kpStep" data-s="${i + 1}" aria-label="${i + 1}번 ${t}"><span class="kp-sn">${i + 1}</span><span class="kp-sl">${t}</span></button>`).join("")}</div>
     <form class="form-card kp-v34-form" id="keeperForm" autocomplete="off" novalidate>
@@ -16923,7 +16885,7 @@ function titleFor(segs) {
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title + " · 휴먼TSS 시설·안전 포털";
-    return KIND[first].label + (segs[1] === "list" ? " 목록" : "") + " · 휴먼TSS 시설·안전 포털";
+    return KIND[first].label + " · 휴먼TSS 시설·안전 포털";
   }
   return "페이지 없음 · 휴먼TSS 시설·안전 포털";
 }
@@ -17095,6 +17057,7 @@ function hydrate(segs) {
     else { draftRestore("keeper"); initKeepPad(); loadKeeper(); xpHydrate("keeper"); keeperStepsInit(); }
   }
   if (first === "handover") { loadHandovers(true); draftRestore("handover"); }
+  if (first === "board") loadHandovers(false);
   if (first === "inbox") hydrateInbox();
   if (first === "duties" && isAdmin()) hydrateDuties(segs);
   if (first === "about" && segs[1] === "org") loadOrg();
@@ -17147,6 +17110,11 @@ function hydrate(segs) {
   if (first === "write") {
     const f = $("#composeForm");
     if (f) f.addEventListener("submit", onComposeSubmit);
+    if (f && !f.dataset.edit) {
+      draftRestore("post");
+      const st = $("#compState"), btn = $("#compSubmit"), paint = () => { btn.textContent = composeSubmitLabel(); };
+      if (st && btn) { st.addEventListener("change", paint); paint(); }
+    }
   }
 
   if (first === "admin" && segs[1] === "users" && isAdmin()) hydrateAdminUsers();
@@ -17263,7 +17231,7 @@ window.addEventListener("hashchange", () => { closeNotif(); closePanel(); render
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", () => { measureNav(); heroOnResize(); });
+  window.addEventListener("resize", () => { measureNav(); heroOnResize(); fitLoginPhoto(); });
 })();
 boot();
 </script>

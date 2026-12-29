@@ -649,6 +649,8 @@ document.addEventListener("click", function (e) {
     }
     case "tbmPickClear": TBM.inviteSel = {}; paintTbmInvList(); break;
     case "noticeReads": openNoticeReads(el.dataset.id); break;
+    case "compFmt": compFormat(el.dataset.k); break;
+    case "compPreview": compPreview(); break;
     case "closeReads": closeNoticeReads(); break;
     case "ovActReset": {
       OV_ACT.q = ""; OV_ACT.cat = "all"; OV_ACT.from = ""; OV_ACT.to = "";
@@ -937,6 +939,7 @@ document.addEventListener("keydown", function (e) {
 })();
 
 /* ---------- 글쓰기 / 수정 저장 ---------- */
+const composeSubmitLabel = () => $("#compState") && $("#compState").value === "draft" ? "비공개로 저장" : "게시하기";
 async function onComposeSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();
   const form = $("#composeForm"); if (!form) return;
@@ -974,13 +977,14 @@ async function onComposeSubmit(e) {
       : await api("/api/posts", { method: "POST", body: payload });
     await refreshBootstrap();
     const p = saved.post;
-    toast(editId ? "문서를 수정했습니다" : "문서를 게시했습니다");
+    if (!editId) draftClear("post");
+    toast(payload.publishState === "draft" ? "비공개로 저장했습니다. 관리자에게만 보입니다" : editId ? "문서를 수정했습니다" : "문서를 게시했습니다");
     const route = p.kind === "report" ? "reports" : p.kind;
     go(`#/${route}/p/${p.id}`);
   } catch (err) {
     showErr(err.message || "저장하지 못했습니다. 다시 시도해 주세요.");
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = editId ? "수정 저장" : "게시하기"; }
+    if (btn) { btn.disabled = false; btn.textContent = editId ? "수정 저장" : composeSubmitLabel(); }
   }
 }
 
@@ -1012,7 +1016,7 @@ function liveCardHtml(opts) {
   const me = AUTH.user ? AUTH.user.name : "";
   return `<section class="card livechat ${compact ? "compact" : "full"}${opts && opts.home ? " mini" : ""}" aria-label="실시간 톡">
     <div class="card-h">
-      ${icon("chat", "sm")}<h3>실시간 톡</h3>
+      ${compact ? `${icon("chat", "sm")}<h3>실시간 톡</h3>` : ""}
       <span class="live"><i></i>실시간</span>
       <span class="lc-count" id="liveCount">불러오는 중…</span>
       ${compact ? `<a class="more" href="#/live">크게 보기 ${icon("chev", "sm")}</a>` : ""}
@@ -1028,16 +1032,11 @@ function liveCardHtml(opts) {
   </section>`;
 }
 function pageLive() {
-  const u = AUTH.user;
   return `<div class="page">
     <div class="pagehead">
       <div class="grow">
         <h2 class="ptitle">실시간 톡</h2>
         <p class="desc">2.5초마다 새 메시지를 자동으로 불러옵니다.</p>
-      </div>
-      <div class="tools">
-        ${badge("자동 동기화 2.5초", "ok")}
-        ${badge((u ? u.name : "나") + " · " + myDeviceLabel(), "info")}
       </div>
     </div>
     ${liveCardHtml({ compact: false })}
@@ -1374,7 +1373,7 @@ function heroSrcFor(s, mobile) {
 }
 /* 로그인 히어로 배경: 홈 히어로 실사 7종 중 화면에 들어올 때마다 무작위 1장.
    직전에 보여 준 사진은 피해서 새로고침할 때마다 배경이 바뀌도록 한다(풀이 1장이면 그대로).
-   세로형 사진을 쓴다: 위쪽 건물 여백에 글자가, 아래쪽에 사람이 놓여 서로 가리지 않는다. */
+   세로형 사진을 쓰고, 글자는 사진 아래 남색 띠에 둔다. */
 const LOGIN_BG_POOL = HOME_HERO_SLIDES.map(s => s.src);
 let loginBgLast = null;
 let loginBgShown = null;   // 이번 페이지 진입에서 이미 고른 사진(로고인 화면이 여러 번 그려져도 같은 사진 유지)
@@ -1399,13 +1398,24 @@ function applyLoginBg() {
   const src = item ? heroSrcFor(item, true) : chosen;
   if (img.getAttribute("src") === src && box.classList.contains("is-ready")) return;
   box.classList.remove("is-ready");
-  img.onload = function () { box.classList.add("is-ready"); };
+  img.onload = function () { fitLoginPhoto(); box.classList.add("is-ready"); };
   img.onerror = function () { img.onerror = null; img.src = "/assets/hero-team.svg"; box.classList.add("is-ready"); };
   if (img.getAttribute("src") !== src) {
     img.src = src;
     img.setAttribute("data-src", src);
   }
-  if (img.complete && img.naturalWidth > 0) box.classList.add("is-ready");
+  if (img.complete && img.naturalWidth > 0) { fitLoginPhoto(); box.classList.add("is-ready"); }
+}
+/* 로그인 사진의 세로 초점: 상자 크기가 어떻든 머리 위에 여백을 조금 두고 얼굴이 잘리지 않게 맞춘다. */
+function fitLoginPhoto() {
+  const box = $("#loginBg"), img = $("#loginPhoto");
+  const w = box && box.clientWidth, h = box && box.clientHeight;
+  if (!w || !h || !img || !img.naturalWidth) return;
+  const head = HERO_HEAD_M[HOME_HERO_SLIDES.findIndex(s => s.src === loginBgShown)];
+  const drawH = img.naturalHeight * Math.max(w / img.naturalWidth, h / img.naturalHeight), rest = drawH - h;
+  if (head == null || rest < 1) { img.style.removeProperty("object-position"); return; }
+  const top = Math.min(rest, Math.max(0, head * drawH - h * .16));
+  img.style.objectPosition = `50% ${(top / rest * 100).toFixed(2)}%`;
 }
 /* 홈 히어로 시작 슬라이드도 매번 무작위로 고른다 — 로그인 직후 메인 사진이 늘 3명 사진으로 시작하지 않게. */
 function pickRandomStart(count, prev) {
@@ -1931,6 +1941,7 @@ function paintHandovers() {
   const list = $("#handoverList"), chips = $("#hoChips");
   if (list) list.innerHTML = handoverListHtml();
   if (chips) chips.innerHTML = handoverChipsHtml();
+  const bh = $("#boardHo"); if (bh) bh.innerHTML = boardHandoverHtml();
 }
 function handoverErr(msg) {
   const el = $("#hoMsg"); if (el) { el.textContent = msg; el.classList.add("on"); }
@@ -2053,7 +2064,6 @@ function markNoticeRead(id) {
       if (!res || !res.ok) return;
       NOTICE_STATS[id] = { read: Number(res.readCount) || 0, total: Number(res.total) || 0 };
       const stEl = $("#noticeReadStat"); if (stEl) stEl.innerHTML = `${icon("checkc", "sm")}${noticeReadText(id)}`;
-      const kv = $("#noticeReadKv"); if (kv) kv.textContent = `${NOTICE_STATS[id].read} / ${NOTICE_STATS[id].total}명`;
     })
     .catch(() => {});
 }
@@ -2101,27 +2111,31 @@ function filterMenu(v) {
 }
 function pageBoard() {
   const notices = POSTS.filter(p => p.kind === "notice").slice(0, 4);
-  const shifts = POSTS.filter(p => p.kind === "shift").slice(0, 3);
   return `<div class="page">
     <div class="pagehead compact">
-      <div class="grow">        <h2 class="ptitle">공지·인수인계</h2><p class="desc">현장 공지와 교대 인수인계, 근무 기준을 한곳에서 확인합니다.</p></div>
-      <div class="tools">${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}글쓰기</a>` : ""}</div>
+      <div class="grow"><h2 class="ptitle">공지·인수인계</h2><p class="desc">최근 공지와 교대 인수인계를 한곳에서 확인합니다.</p></div>
+      <div class="tools"><a class="btn ${isAdmin() ? "ghost" : "solid"} sm" href="#/handover">${icon("swap", "sm")}인수인계 남기기</a>${isAdmin() ? `<a class="btn solid sm" href="#/write?kind=notice">${icon("plus", "sm")}공지 쓰기</a>` : ""}</div>
     </div>
-    <div class="menu-grid quick4">
-      <a class="menu-item" href="#/notice/list"><span class="mi-ic" aria-hidden="true">${icon("megaphone")}</span><span class="mi-b"><b>공지사항</b><span>${counts("notice")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/list"><span class="mi-ic" aria-hidden="true">${icon("clock")}</span><span class="mi-b"><b>근무·교대</b><span>${counts("shift")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/access/list"><span class="mi-ic" aria-hidden="true">${icon("shieldc")}</span><span class="mi-b"><b>출입·순찰</b><span>${counts("access")}건</span></span>${icon("chev", "sm")}</a>
-      <a class="menu-item" href="#/shift/table"><span class="mi-ic" aria-hidden="true">${icon("cal")}</span><span class="mi-b"><b>주간 근무표</b><span>편성표</span></span>${icon("chev", "sm")}</a>
+    <div class="board-2">
+      <section>
+        <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
+        <div class="card"><div class="list">
+          ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${draftTag(p)}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span>${dateShort(p.date)}</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span></span></span>${icon("chev", "sm")}</a>`).join("") || `<div class="empty"><b>등록된 공지가 없습니다</b></div>`}
+        </div></div>
+      </section>
+      <section>
+        <div class="home-sec"><h3>최근 인수인계</h3><a class="sec-link" href="#/handover">전체 보기 ${icon("chev", "sm")}</a></div>
+        <div class="card" id="boardHo">${boardHandoverHtml()}</div>
+      </section>
     </div>
-    <div class="home-sec"><h3>최근 공지</h3><a class="sec-link" href="#/notice/list">전체 ${counts("notice")}건 ${icon("chev", "sm")}</a></div>
-    <div class="card"><div class="list">
-      ${notices.map(p => `<a class="li" href="#/notice/p/${p.id}"><span class="body"><span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span><span class="sep">·</span><span>조회 ${p.views}</span><span class="sep">·</span><span class="nr-stat">${icon("checkc", "sm")}${noticeReadText(p.id)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
-    </div></div>
-    <div class="home-sec"><h3>최근 인수인계 · 교대</h3><a class="sec-link" href="#/shift/list">전체 ${counts("shift")}건 ${icon("chev", "sm")}</a></div>
-    <div class="card"><div class="list">
-      ${shifts.map(p => `<a class="li" href="#/shift/p/${p.id}"><span class="body"><span class="ttl">${esc(p.title)}</span><span class="meta"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span class="sep">·</span><span>${dateShort(p.date)}</span></span></span>${icon("chev", "sm")}</a>`).join("")}
-    </div></div>
   </div>`;
+}
+function boardHandoverHtml() {
+  const s = HANDOVERS, empty = (t, d) => `<div class="empty"><b>${esc(t)}</b><span>${esc(d)}</span></div>`;
+  if (!s.loaded) return empty("인수인계를 불러오는 중입니다", "잠시만 기다려 주세요.");
+  if (s.err) return empty(s.err, "잠시 후 다시 열어 주세요.");
+  if (!s.items.length) return empty("아직 인수인계 기록이 없습니다", "교대할 때 전달사항을 남겨 보세요.");
+  return `<div class="list">${s.items.slice(0, 4).map(h => `<a class="li" href="#/handover"><span class="body"><span class="ttl">${h.acked ? "" : badge("확인 대기", "warn", true)}${esc(h.content)}</span><span class="meta"><span>${esc(h.zone)}</span><span>${esc(h.shift)}조</span><span>${esc(h.authorName || "운영")}</span><span>${esc(h.timeLabel || liveTimeLabel(h.createdAt))}</span></span></span>${icon("chev", "sm")}</a>`).join("")}</div>`;
 }
 function pageGates() {
   const stateLabel = s => s === "ok" ? "정상" : s === "warn" ? "주의" : "점검";
@@ -2216,12 +2230,14 @@ function pageChangelog() {
     { ic: "cal", t: "안전보건 일정", d: "법에서 정한 점검과 교육의 예정일을 미리 알려 주고, 한 일을 사진과 함께 기록합니다. 관리자가 쓰는 화면입니다." },
     { ic: "checkc", t: "상시평가 현황", d: "월 1회 평가, 주간 회의, 매일 TBM 가운데 기록이 비어 있는 날을 달력으로 보여 줍니다." },
     { ic: "file", t: "안전보건 월간 보고서", d: "한 달 기록을 결론부터 정리한 워드 보고서로 받습니다. 결론 문장은 받기 전에 고칠 수 있습니다." },
-    { ic: "chart", t: "위험성 지도", d: "개선 전과 개선 후의 위험성을 나란히 놓고, 얼마나 낮아졌는지 보여 줍니다." },
-    { ic: "star", t: "심사표 등급 통계", d: "보고서·통계에서 개선제안이 가, 나, 다, 라 가운데 어느 등급을 받았는지 건수로 보여 줍니다." },
+    { ic: "chart", t: "위험성 지도와 심사 등급 통계", d: "개선 전과 개선 후의 위험성을 나란히 놓아 얼마나 낮아졌는지 보여 주고, 개선제안이 가, 나, 다, 라 가운데 어느 등급을 받았는지 건수로 셉니다." },
     { ic: "refresh", t: "쓰던 내용 임시저장", d: "쓰다가 다른 화면으로 가거나 연결이 끊겨도 내용이 이 기기에 남아 이어서 쓸 수 있습니다." },
     { ic: "search", t: "빠른 검색", d: "상단 돋보기에서 메뉴와 공지, 내 기록을 바로 찾습니다. ‘ㅇㅎㅅ’처럼 자음만 넣어도 찾습니다." },
     { ic: "eye", t: "글씨 크기 고르기", d: "내 계정에서 보통, 크게, 더 크게 가운데 고르면 모든 화면에 바로 적용됩니다." },
     { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험요인 의견을 TBM에 바로 넣을 수도 있습니다." },
+    { ic: "file", t: "글쓰기 단추와 미리보기", d: "공지와 자료를 쓸 때 소제목, 목록, 강조 상자, 굵게를 단추로 넣고, 올리기 전에 모양을 확인합니다. 관리자가 쓰는 화면입니다." },
+    { ic: "megaphone", t: "공지와 인수인계를 한 화면에서", d: "최근 공지와 최근 인수인계를 나란히 보여 줍니다. 목록과 상세 화면에서 되풀이되던 정보를 줄이고, 눌러도 열리지 않던 링크를 없앴습니다." },
+    { ic: "home", t: "홈과 로그인 화면 정돈", d: "사진을 가리던 음영을 없애고, 인사말과 할 일을 사진 아래 띠 하나에 모았습니다." },
     { ic: "download", t: "문서 모양 정돈", d: "워드와 엑셀, 인쇄 문서의 날짜를 연도까지 적고, 서명과 표 칸을 가지런히 맞췄습니다." }
   ];
   const rel = [
@@ -2728,7 +2744,7 @@ function reportBodyHtml() {
       <div class="rep-notice-top"><b class="rep-notice-t">${esc(n.title)}</b><span class="rep-notice-pct">${repNum(n.pct)}%</span></div>
       <div class="rep-progress"><i style="width:${Math.max(0, Math.min(100, Number(n.pct) || 0))}%"></i></div>
       <div class="rep-notice-meta"><span class="mono">${esc(fpDateLabel(n.publishedAt))}</span><span>읽음 ${repNum(n.read)} / 활성 ${repNum(n.total)}명</span></div>
-    </div>`).join("") : repEmptyHtml("발행된 공지가 없습니다.");
+    </div>`).join("") : repEmptyHtml("게시된 공지가 없습니다.");
   const hoNoticeCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("megaphone", "sm")}<h3>교대 인수인계 · 공지 열람</h3><span class="rep-card-meta">최근 공지 ${repNum(nt.recentCount)}건 기준</span></div>
     <div class="rep-card-b">
@@ -2746,7 +2762,7 @@ function reportBodyHtml() {
     <div class="rep-card-h">${icon("users", "sm")}<h3>팀별 활동 요약</h3><span class="rep-card-meta">${repNum(teams.length)}개 팀</span></div>
     <div class="rep-card-b">
       ${teams.length ? `<div class="rep-table-wrap"><table class="rep-table">
-        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th><th class="rep-num">제안</th><th class="rep-num">의견</th><th class="rep-num">지킴이</th></tr></thead>
+        <thead><tr><th>팀 / 부서</th><th class="rep-num">인원</th><th class="rep-num">순회<wbr>점검</th><th class="rep-num">이슈</th><th class="rep-num">TBM 참여</th><th class="rep-num">제안</th><th class="rep-num">의견</th><th class="rep-num">지킴이</th></tr></thead>
         <tbody>${teams.map(tm => `<tr>
           <td class="rep-team">${esc(tm.team)}</td>
           <td class="rep-num">${repNum(tm.members)}</td>
@@ -2773,7 +2789,7 @@ function reportBodyHtml() {
     ${keeperCard}
     ${hoNoticeCard}
     ${teamCard}
-    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(fpDateLabel(d.generatedLabel))}</span></p>`;
+    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 게시 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(fpDateLabel(d.generatedLabel))}</span></p>`;
 }
 function pageReports() {
   const chips = REP_RANGES.map(r => {
@@ -2886,12 +2902,12 @@ function safetyCardHtml(p) {
       ${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}
       <span class="sf-arrow" aria-hidden="true">${icon("chev", "sm")}</span>
     </div>
-    <h3 class="sf-title">${esc(p.title)}</h3>
+    <h3 class="sf-title">${draftTag(p)}${esc(p.title)}</h3>
     <p class="sf-sum">${esc(p.summary || "")}</p>
     <div class="sf-foot">
       <span class="sf-meta-i">${icon("user", "sm")}${esc(a ? a.name : "운영")}</span>
       <span class="sf-meta-i">${icon("cal", "sm")}${dateFull(p.date)}</span>
-      <span class="sf-meta-i sf-files${nf ? " is-has" : ""}">${icon("paperclip", "sm")}첨부 ${nf}개</span>
+      ${nf ? `<span class="sf-meta-i sf-files is-has">${icon("paperclip", "sm")}첨부 ${nf}개</span>` : ""}
       <span class="sf-views">${icon("eye", "sm")}${Number(p.views || 0).toLocaleString("ko-KR")}</span>
     </div>
   </a>`;
@@ -2945,7 +2961,6 @@ async function bumpSafetyView(id) {
     if (!isFinite(n)) return;
     p.views = n;
     const a = $("#dtViews"); if (a) a.textContent = `조회 ${n}`;
-    const b = $("#dtViewsKv"); if (b) b.textContent = String(n);
   } catch (e) { /* 조회수 기록은 실패해도 화면을 막지 않는다 */ }
 }
 
@@ -4191,7 +4206,7 @@ async function tbmFillFromRisk(id) {
     if (!o || !$("#tbmForm")) return;
     const z = $("#tbmZone"), t = $("#tbmTitle"), d = nowParts();
     if (z && Array.from(z.options).some(x => x.value === o.zone)) z.value = o.zone;
-    if (t && !t.value.trim()) t.value = `${Number(d.mo)}/${Number(d.d)} ${o.zone || "현장"} 위험요인 공유 TBM`;
+    if (t && !t.value.trim()) t.value = `${d.mo}/${d.d} ${o.zone || "현장"} 위험요인 공유 TBM`;
     const a = appendLine("#tbmHazards", o.hazard), b = appendLine("#tbmMeasures", o.actionResult || o.opinion);
     draftTouch("tbm");
     toast(a || b ? "위험요인 의견을 TBM 내용에 넣었습니다" : "이미 들어 있는 내용입니다", "check");
@@ -4324,7 +4339,7 @@ async function onMailRecipientSave() {
 function pwChangeCardHtml() {
   const must = !!(AUTH.user && AUTH.user.mustChangePassword);
   return `<div class="card me-card" id="pwCard">
-    <div class="card-h">${icon("lock", "sm")}<h3>비밀번호 변경</h3><span class="more">${must ? badge("초기 비밀번호 사용 중", "warn", true) : badge("안전하게 관리", "neutral", true)}</span></div>
+    <div class="card-h">${icon("lock", "sm")}<h3>비밀번호 변경</h3>${must ? `<span class="more">${badge("초기 비밀번호 사용 중", "warn", true)}</span>` : ""}</div>
     <div class="card-b">
       <form id="pwChangeForm" class="pw-form" autocomplete="off" novalidate>
         <div class="fld"><label for="pwCur">현재 비밀번호</label><input class="input" id="pwCur" type="password" autocomplete="current-password" placeholder="지금 쓰는 비밀번호"></div>
@@ -4371,7 +4386,7 @@ function themeCardHtml() {
   const pref = state.themePref || "system";
   const opt = (v, ic, lb) => `<label class="theme-opt${pref === v ? " on" : ""}"><input type="radio" name="themePref" value="${v}" data-act="themeSet"${pref === v ? " checked" : ""}><span class="theme-opt-ic" aria-hidden="true">${icon(ic, "lg")}</span><span class="theme-opt-lb">${lb}</span></label>`;
   return `<div class="card me-card" id="themeCard">
-    <div class="card-h">${icon("moon", "sm")}<h3>화면 테마</h3><span class="more">${badge(pref === "system" ? "기기 설정" : pref === "dark" ? "다크" : "라이트", "neutral", true)}</span></div>
+    <div class="card-h">${icon("moon", "sm")}<h3>화면 테마</h3></div>
     <div class="card-b">
       <div class="theme-seg" role="radiogroup" aria-label="화면 테마">${opt("system", "auto", "시스템")}${opt("light", "sun", "라이트")}${opt("dark", "moon", "다크")}</div>
       <p class="theme-note">${pref === "system" ? "기기의 다크 모드 설정에 따라 자동으로 바뀝니다." : (pref === "dark" ? "어두운 화면을 항상 사용합니다." : "밝은 화면을 항상 사용합니다.")}</p>
@@ -4410,10 +4425,10 @@ function adminSummaryHtml() {
   const sm = ADMIN_USERS.summary || {};
   return [
     badge(`전체 ${Number(sm.total || 0).toLocaleString()}명`, "neutral"),
-    badge(`활성 ${Number(sm.active || 0).toLocaleString()}`, "ok"),
-    badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}`, sm.inactive ? "bad" : "neutral"),
-    badge(`초기 비밀번호 미변경 ${Number(sm.mustChange || 0).toLocaleString()}`, sm.mustChange ? "warn" : "neutral"),
-    badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}`, "info")
+    badge(`활성 ${Number(sm.active || 0).toLocaleString()}명`, "ok"),
+    badge(`비활성 ${Number(sm.inactive || 0).toLocaleString()}명`, sm.inactive ? "bad" : "neutral"),
+    badge(`초기 비밀번호 미변경 ${Number(sm.mustChange || 0).toLocaleString()}명`, sm.mustChange ? "warn" : "neutral"),
+    badge(`관리자 ${Number(sm.admins || 0).toLocaleString()}명`, "info")
   ].join("");
 }
 function adminTeamOptionsHtml() {
@@ -4491,7 +4506,7 @@ function adminUserCardHtml(u) {
   }
   if (u.role !== "superadmin") {
     const nextRole = u.role === "admin" ? "user" : "admin";
-    acts.push(`<button type="button" class="btn ghost sm" data-act="adminRole" data-id="${u.id}" data-role="${nextRole}" data-name="${esc(u.name)}">${icon("swap", "sm")}${u.role === "admin" ? "일반으로" : "관리자로"}</button>`);
+    acts.push(`<button type="button" class="btn ghost sm" data-act="adminRole" data-id="${u.id}" data-role="${nextRole}" data-name="${esc(u.name)}">${icon("swap", "sm")}${u.role === "admin" ? "일반 권한으로" : "관리자 권한으로"}</button>`);
   }
   if (!self) {
     const nextActive = u.active ? "0" : "1";
@@ -4814,7 +4829,7 @@ function ovAccountsHtml(data) {
         ${ovStatTile("전체 계정", ovNum(a.total), "명", `활성 ${ovNum(a.active)} · 비활성 ${ovNum(a.inactive)}`, "info")}
         ${ovStatTile("활성 계정", ovNum(a.active), "명", "로그인할 수 있는 계정", a.active ? "ok" : "")}
         ${ovStatTile("초기 비밀번호 미변경", ovNum(a.mustChange), "명", a.mustChange ? "첫 로그인 후 변경이 필요합니다" : "모두 변경 완료", a.mustChange ? "warn" : "ok")}
-        ${ovStatTile("활성 세션", ovNum(a.activeSessions), "개", `${ovNum(a.activeSessionUsers)}명 접속 중`)}
+        ${ovStatTile("로그인된 기기", ovNum(a.activeSessions), "대", `${ovNum(a.activeSessionUsers)}명이 로그인 유지 중`)}
       </div>
       <div class="ov-bar-block">
         <div class="ov-bar-top"><span>비밀번호 변경 완료</span><b>${ovNum(a.changed)} / ${ovNum(a.total)}명 · ${pwdPct}%</b></div>
@@ -5621,7 +5636,7 @@ function pageProposals() {
         <p class="desc">현장의 개선 아이디어를 제안하고, 산업안전보건위원회가 6개 항목(${proposalTotalMax()}점) 위원회 심사표로 채점해 가·나·다·라 등급으로 심사합니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("propTabs", "개선제안", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("propTabs", "개선제안", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("propTabs", "write", cur, `${draftBarHtml("proposal")}
     <form class="card form-card" id="propForm" autocomplete="off" novalidate>
       <div class="fld"><label for="propTitle">제목</label><input class="input" id="propTitle" type="text" maxlength="160" placeholder="예: 검색대 앞 바닥 미끄럼 방지 매트 설치"></div>
@@ -6235,7 +6250,7 @@ function pageRiskVoice() {
         <p class="desc">공식 양식 21문항 점검표와 현장 의견·자필 서명으로 위험성평가 기록을 남깁니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("riskTabs", "위험성평가 의견청취", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("riskTabs", "위험성평가 의견청취", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("riskTabs", "write", cur, `${draftBarHtml("risk")}
     <form class="card form-card rv-form-card" id="riskForm" autocomplete="off" novalidate>
       <div class="rv-meta">
@@ -6387,10 +6402,10 @@ function riskDetailBodyHtml() {
     <div class="card pad">
       <div class="fp-review">
         <div class="fp-sec"><div class="fp-sec-h">${icon("checkc", "sm")}조치 결과 · 답변</div><div class="fp-sec-b">${esc(o.actionResult || "아직 조치 결과가 등록되지 않았습니다.")}</div></div>
-        <div class="fp-kv">
+        ${o.actionBy || o.actionLabel ? `<div class="fp-kv">
           <div><span>조치자</span><b>${esc(o.actionBy || "-")}</b></div>
           <div><span>조치일시</span><b>${esc(o.actionLabel || "-")}</b></div>
-        </div>
+        </div>` : ""}
         <div class="fp-sec"><div class="fp-sec-h">${icon("paperclip", "sm")}근로자 자필 서명</div>
           <div class="fp-sign-box">${o.signatureData ? `<img src="${esc(o.signatureData)}" alt="근로자 자필 서명">` : ""}</div>
         </div>
@@ -6559,7 +6574,7 @@ function keeperFilterChipsHtml() {
 function kpCardHtml(l) {
   const meta = `<span class="fp-meta-i">${icon("user", "sm")}${esc(l.userName || "지킴이")}</span>
       <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
-      <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>`;
+      <span class="fp-meta-i">${icon("cal", "sm")}${esc(dateShort(l.logDate))}</span>`;
   if (keeperHasV34(l)) {
     const score = l.riskScore != null ? Number(l.riskScore) : (Number(l.likelihood) > 0 && Number(l.severity) > 0 ? Number(l.likelihood) * Number(l.severity) : null);
     const lv = KEEPER_RISK_LEVELS.find(x => x.label === l.riskLevel || x.key === l.riskLevel) || keeperRiskLevelOf(score);
@@ -6673,7 +6688,7 @@ function pageKeeper() {
         <p class="desc">공식 통합양식을 휴대폰에서 순서대로 씁니다. 위험성 크기는 가능성과 중대성을 고르면 자동으로 계산됩니다.</p>
       </div>
     </div>
-    ${viewTabsHtml("keepTabs", "안전지킴이", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait }], cur)}
+    ${viewTabsHtml("keepTabs", "안전지킴이", [{ k: "write", t: "쓰기" }, { k: "list", t: "기록", n: wait, pre: "대기 " }], cur)}
     ${viewPanelHtml("keepTabs", "write", cur, `${draftBarHtml("keeper")}
     <div class="kp-steps" id="keepSteps" role="group" aria-label="활동보고서 작성 순서">${KP_STEPS.map((t, i) => `<button type="button" class="kp-step" data-act="kpStep" data-s="${i + 1}" aria-label="${i + 1}번 ${t}"><span class="kp-sn">${i + 1}</span><span class="kp-sl">${t}</span></button>`).join("")}</div>
     <form class="form-card kp-v34-form" id="keeperForm" autocomplete="off" novalidate>
@@ -7598,7 +7613,7 @@ function titleFor(segs) {
   if (soonInfo(segs)) return soonInfo(segs).label + " · 준비 중 · 휴먼TSS 시설·안전 포털";
   if (KIND[first]) {
     if (segs[1] === "p" && byId(segs[2])) return byId(segs[2]).title + " · 휴먼TSS 시설·안전 포털";
-    return KIND[first].label + (segs[1] === "list" ? " 목록" : "") + " · 휴먼TSS 시설·안전 포털";
+    return KIND[first].label + " · 휴먼TSS 시설·안전 포털";
   }
   return "페이지 없음 · 휴먼TSS 시설·안전 포털";
 }
@@ -7770,6 +7785,7 @@ function hydrate(segs) {
     else { draftRestore("keeper"); initKeepPad(); loadKeeper(); xpHydrate("keeper"); keeperStepsInit(); }
   }
   if (first === "handover") { loadHandovers(true); draftRestore("handover"); }
+  if (first === "board") loadHandovers(false);
   if (first === "inbox") hydrateInbox();
   if (first === "duties" && isAdmin()) hydrateDuties(segs);
   if (first === "about" && segs[1] === "org") loadOrg();
@@ -7822,6 +7838,11 @@ function hydrate(segs) {
   if (first === "write") {
     const f = $("#composeForm");
     if (f) f.addEventListener("submit", onComposeSubmit);
+    if (f && !f.dataset.edit) {
+      draftRestore("post");
+      const st = $("#compState"), btn = $("#compSubmit"), paint = () => { btn.textContent = composeSubmitLabel(); };
+      if (st && btn) { st.addEventListener("change", paint); paint(); }
+    }
   }
 
   if (first === "admin" && segs[1] === "users" && isAdmin()) hydrateAdminUsers();
@@ -7938,7 +7959,7 @@ window.addEventListener("hashchange", () => { closeNotif(); closePanel(); render
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", () => { measureNav(); heroOnResize(); });
+  window.addEventListener("resize", () => { measureNav(); heroOnResize(); fitLoginPhoto(); });
 })();
 boot();
 </script>

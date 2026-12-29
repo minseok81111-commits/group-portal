@@ -80,9 +80,13 @@ function paintUser() {
   const rb = $("#userRole"); if (rb) { rb.textContent = roleLabel(); rb.className = "badge " + tone; }
   txt("#sideAv", ch); txt("#sideName", u.name);
   txt("#sideSub", [u.position, u.team].filter(Boolean).join(" · "));
-  const n = nowParts();
-  txt("#abDate", `${n.y}.${n.mo}.${n.d} (${n.w}) · ${CFG.site}`);
+  paintDate();
   const up = $("#userProfile"); if (up) up.setAttribute("data-to", "#/me");
+}
+/* 상단바의 날짜. 휴대폰 폭에서도 근무지 이름이 잘리지 않게 짧게 쓰고, 앱을 켜 둔 채 자정이 지나면 다시 그린다. */
+function paintDate() {
+  const el = $("#abDate"), n = nowParts();
+  if (el) el.textContent = `${n.mo}/${n.d} (${n.w}) ${CFG.site}`;
 }
 
 /* 초기 비밀번호(사번)로 로그인한 계정에 상단 배너를 띄운다. 본인이 새 비밀번호로 바꾸면 사라진다. */
@@ -158,7 +162,7 @@ function postLink(id) {
   return "#/" + (p.kind === "report" ? "reports" : p.kind) + "/p/" + p.id;
 }
 // 올해 날짜는 12/29, 다른 해 날짜는 헷갈리지 않게 2025.12.29 로 쓴다.
-function dateShort(d) { const [y, m, dd] = d.split("-"); return y === kstTodayStr().slice(0, 4) ? `${Number(m)}/${Number(dd)}` : `${y}.${m}.${dd}`; }
+function dateShort(d) { const [y, m, dd] = d.split("-"); return y === kstTodayStr().slice(0, 4) ? `${m}/${dd}` : `${y}.${m}.${dd}`; }
 function dateFull(d) { const [y, m, dd] = d.split("-"); return `${y}.${m}.${dd}`; }
 function weekday(d) { const w = ["일", "월", "화", "수", "목", "금", "토"]; return w[new Date(d + "T00:00:00").getDay()]; }
 function nowParts() {
@@ -593,6 +597,7 @@ function parseHash() {
   const raw = (location.hash || "#/").replace(/^#/, "");
   const [path, qs] = raw.split("?");
   const segs = path.split("/").filter(Boolean);
+  if (segs.length === 1 && segs[0] === "notice") segs.push("list");   // 공지사항은 목록이 첫 화면이다
   return { segs, q: new URLSearchParams(qs || "") };
 }
 function go(to) {
@@ -725,7 +730,7 @@ function render() {
     const kind = first;
     if (segs[1] === "list") view.innerHTML = pageList(kind);
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDetail(kind, segs[2]);
-    else view.innerHTML = pageCategory(kind);
+    else view.innerHTML = page404();
   } else view.innerHTML = page404();
 
   renderCrumb(segs);
@@ -851,8 +856,7 @@ function renderCrumb(segs) {
     if (!kd) { parts.push({ t: "페이지 없음" }); }
     else {
       parts.push({ t: kd.label, to: "#/" + kd.route });
-      if (segs[1] === "list") parts.push({ t: "목록" });
-      else if (segs[1] === "p") { const p = byId(segs[2]); parts.push({ t: p ? p.title : "문서" }); }
+      if (segs[1] === "p") { const p = byId(segs[2]); parts.push({ t: p ? p.title : "문서" }); }
     }
   }
   el.innerHTML = parts.map((p, i) => {

@@ -360,15 +360,9 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
   background: radial-gradient(340px 220px at 96% 4%, rgba(105,201,232,.5), transparent 62%); }
 .login-hero > * { position: relative; z-index: 1; }
 /* 로그인 히어로 배경 사진 — 홈 히어로 실사 7종 중 진입할 때마다 무작위 1장(JS applyLoginBg) */
-.login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
 .login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
 .login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
 .login-bg.is-ready .login-bg-img { opacity: 1; }
-.login-scrim { pointer-events: none;
-  background: linear-gradient(158deg, rgba(7,32,68,.86) 0%, rgba(11,63,122,.64) 42%, rgba(15,85,150,.40) 68%, rgba(8,40,84,.66) 100%); }
-.login-hero h1, .login-hero .login-mark, .login-hero .lead, .login-clock { text-shadow: 0 1px 12px rgba(4,16,36,.45); }
-.login-mark { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); font-size: var(--fs-md); }
-.login-mark .shield { width: 26px; height: 26px; stroke-width: 1.9; color: #9FD6F7; }
 .login-hero h1 { margin-top: var(--sp-4); font-size: var(--fs-3xl); line-height: var(--lh-tight); letter-spacing: var(--ls-tight); font-weight: var(--fw-heavy); color: #fff; }
 .login-hero .lead { margin-top: var(--sp-2); font-size: var(--fs-sm); line-height: var(--lh-loose); color: rgba(255,255,255,.82); font-weight: var(--fw-regular); max-width: 26em; }
 .login-clock { margin-top: var(--sp-5); display: flex; align-items: baseline; gap: var(--sp-3); }
@@ -376,7 +370,6 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-clock .d { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.8); }
 .login-hero .hero-foot { display: flex; gap: var(--sp-5); font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.78); margin-top: var(--sp-4); }
 .login-hero .hero-foot b { display: block; font-family: var(--mono); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: #fff; letter-spacing: -.02em; line-height: 1.2; }
-.login-ver { font-size: var(--fs-2xs); color: rgba(255,255,255,.66); font-weight: var(--fw-medium); margin-top: var(--sp-4); }
 .login-body { padding: var(--sp-6) var(--sp-5) var(--sp-5); background: var(--surface); display: flex; flex-direction: column; justify-content: center; }
 .login-body h2 { font-size: var(--fs-xl); letter-spacing: var(--ls-tight); font-weight: var(--fw-bold); }
 .login-body .sub { margin-top: var(--sp-1); font-size: var(--fs-md); color: var(--ink-3); }

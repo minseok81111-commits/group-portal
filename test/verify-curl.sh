@@ -2563,6 +2563,15 @@ has28() { jget "$WORK/$1.json" "'yes' if any(t['key']=='notice-$PID28' for t in 
 check "28-2" "201|$((u0+1))|$ua0|0|400|1|$u0|201|yes|$u0|no" "$c28n|$(jget "$WORK/ib_b2.json" "d['inbox']['unread']")|$(jget "$WORK/ib_a2.json" "d['inbox']['unread']")|$(jget "$WORK/nr_a.json" "d['changed']")|$c28bad|$(jget "$WORK/nr_b.json" "d['changed']")|$(jget "$WORK/nr_b.json" "d['unread']")|$c28p|$(has28 ib_b3)|$(jget "$WORK/ib_b3.json" "d['inbox']['unread']")|$(has28 ib_b4)" "공지: 작성자 외 알림 +1 · 남의 알림은 못 바꿈 · 읽으면 줄어듦 · 고정 공지는 할 일로 뜨고 확인하면 사라짐"
 del nd1 "$A" "/api/posts/$NID28" >/dev/null; del nd2 "$A" "/api/posts/$PID28" >/dev/null
 
+# 28-13 비공개 글 — 직원에게는 목록·상세·알림 어디에도 없다가, 게시하는 순간 모두에게 보이고 알림이 간다
+unread28() { get "$1" "$B" /api/inbox/count >/dev/null; jget "$WORK/$1.json" "d['inbox']['unread']"; }
+see28() { get "$1_bs" "$2" /api/bootstrap >/dev/null; get "$1_ls" "$2" "/api/posts?kind=notice&per=100" >/dev/null; echo "$(jget "$WORK/$1_bs.json" "'yes' if any(p['id']=='$DR28' for p in d['posts']) else 'no'")/$(jget "$WORK/$1_ls.json" "'yes' if any(p['id']=='$DR28' for p in d['items']) else 'no'")/$(get "$1_dt" "$2" "/api/posts/$DR28")"; }
+ud0=$(unread28 ud0); c28dr=$(post dr28 "$A" /api/posts '{"kind":"notice","cat":"운영","title":"[검증] 비공개 글 확인","summary":"비공개 확인","body":"비공개 확인용 본문입니다.","publishState":"draft"}'); DR28=$(jget "$WORK/dr28.json" "d['post']['id']")
+dr_b=$(see28 drb "$B"); dr_a=$(see28 dra "$A"); ud1=$(unread28 ud1)
+c28pu=$(curl -s -o "$WORK/pu28.json" -w "%{http_code}" -b "$A" -X PUT -H "$J" -d '{"kind":"notice","cat":"운영","title":"[검증] 비공개 글 확인","summary":"비공개 확인","body":"비공개 확인용 본문입니다.","publishState":"published"}' "$BASE/api/posts/$DR28"); pu_b=$(see28 pub "$B"); ud2=$(unread28 ud2)
+check "28-13" "201|no/no/404|yes/yes/200|$ud0|200|yes/yes/200|$((ud0+1))" "$c28dr|$dr_b|$dr_a|$ud1|$c28pu|$pu_b|$ud2" "비공개 글: 직원에게는 숨김(알림 없음) · 관리자만 봄 → 게시하면 모두에게 보이고 알림 +1"
+del dr28d "$A" "/api/posts/$DR28" >/dev/null
+
 # 28-3 내 제안이 심사되면 알림 + 내 기록의 단계가 바뀐다(본인이 처리한 일은 알리지 않는다)
 c28pp=$(post pp28 "$B" /api/proposals '{"title":"[검증] 알림 확인용 제안","category":"시설·설비","zone":"검색대","problem":"문제","plan":"방안","effect":"효과"}'); PP28=$(jget "$WORK/pp28.json" "d['proposal']['id']")
 get mr1 "$B" /api/my-records >/dev/null; c28rv=$(patch rv28 "$A" "/api/proposals/$PP28/review" '{"status":"reviewing"}'); get mr2 "$B" /api/my-records >/dev/null; get ib_b5 "$B" /api/inbox >/dev/null; get ib_a5 "$A" /api/inbox >/dev/null

@@ -9,7 +9,7 @@
 
 /* ---------- 화면 안 탭 ---------- */
 function viewTabsHtml(id, label, tabs, cur) {
-  return `<div class="vtabs" role="tablist" aria-label="${esc(label)}" id="${id}">${tabs.map(t => `<button type="button" role="tab" class="vtab${t.k === cur ? " on" : ""}" id="${id}-t-${t.k}" aria-selected="${t.k === cur ? "true" : "false"}" aria-controls="${id}-p-${t.k}" tabindex="${t.k === cur ? "0" : "-1"}" data-act="vtab" data-tabs="${id}" data-k="${t.k}"><span>${esc(t.t)}</span><span class="vtab-n" id="${id}-n-${t.k}"${t.n ? "" : " hidden"}>${Number(t.n) || 0}</span></button>`).join("")}</div>`;
+  return `<div class="vtabs" role="tablist" aria-label="${esc(label)}" id="${id}">${tabs.map(t => `<button type="button" role="tab" class="vtab${t.k === cur ? " on" : ""}" id="${id}-t-${t.k}" aria-selected="${t.k === cur ? "true" : "false"}" aria-controls="${id}-p-${t.k}" tabindex="${t.k === cur ? "0" : "-1"}" data-act="vtab" data-tabs="${id}" data-k="${t.k}"><span>${esc(t.t)}</span><span class="vtab-n" id="${id}-n-${t.k}"${t.n ? "" : " hidden"}>${t.pre || ""}${Number(t.n) || 0}</span></button>`).join("")}</div>`;
 }
 function viewPanelHtml(id, k, cur, html, cls) {
   return `<div class="vpanel${cls ? " " + cls : ""}" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}"${k === cur ? "" : " hidden"}>${html}</div>`;
@@ -310,7 +310,7 @@ function paletteGroups(term) {
   }
   const menus = menuEntries().filter(m => textMatch(m.t + " " + (m.kw || ""), term)).slice(0, 6);
   if (menus.length) out.push({ t: "메뉴", items: menus.map(m => ({ to: m.to, ic: m.ic || "list", t: m.t, s: m.g })) });
-  const posts = searchAll(term).posts.filter(p => ["notice", "safety", "report"].includes(p.kind)).sort((a, b) => b.date.localeCompare(a.date));
+  const posts = searchAll(term).posts.sort((a, b) => b.date.localeCompare(a.date));
   if (posts.length) out.push({ t: `공지와 자료 ${posts.length}건`, items: posts.slice(0, 5).map(p => ({ to: postLink(p.id), ic: KIND[p.kind].icon, t: p.title, s: `${KIND[p.kind].label}, ${dateFull(p.date)}` })) });
   const mine = (INBOX.records || []).filter(r => textMatch(r.title + " " + r.typeLabel + " " + (r.meta || ""), term)).slice(0, 4);
   if (mine.length) out.push({ t: "내 기록", items: mine.map(r => ({ to: r.link, ic: TODO_ICON[r.type] || "clip", t: r.title, s: `${r.typeLabel}, ${r.statusLabel}` })) });
@@ -421,6 +421,13 @@ const DRAFT_FORMS = {
   handover: {
     form: "handoverForm", ids: ["hoZone", "hoShift", "hoContent"],
     has: v => !!v.f.hoContent
+  },
+  /* 새 글만 남긴다. 이미 올린 글을 고치는 화면은 저장된 글이 기준이다. */
+  post: {
+    form: "composeForm", ids: ["compKind", "compCat", "compState", "compTitle", "compSummary", "compBody", "compTags", "compPinned"],
+    skip: () => { const f = $("#composeForm"); return !!(f && f.dataset.edit); }, note: "첨부 파일은 다시 골라 주세요.",
+    has: v => !!(v.f.compTitle || v.f.compBody),
+    apply: () => { const k = parseHash().q.get("kind"), el = $("#compKind"); if (k && KIND[k] && el) el.value = k; }
   }
 };
 function draftCollect(kind) {
@@ -429,7 +436,7 @@ function draftCollect(kind) {
 }
 function draftSave(kind) {
   const d = DRAFT_FORMS[kind];
-  if (!d || !$("#" + d.form) || !AUTH.user) return;
+  if (!d || !$("#" + d.form) || !AUTH.user || (d.skip && d.skip())) return;
   const v = draftCollect(kind);
   if (d.has(v)) lsSet(draftKey(kind), JSON.stringify({ at: Date.now(), v }));
   else lsDel(draftKey(kind));
@@ -462,7 +469,7 @@ function draftRestore(kind) {
   const bar = $("#df-" + kind);
   if (!bar) return;
   const t = new Date(saved.at), p = n => String(n).padStart(2, "0");
-  bar.innerHTML = `${icon("clip", "sm")}<span>${t.getMonth() + 1}월 ${t.getDate()}일 ${p(t.getHours())}:${p(t.getMinutes())}에 쓰던 내용입니다. 사진과 서명은 다시 넣어 주세요.</span><button type="button" class="btn ghost sm" data-act="draftReset" data-k="${kind}">새로 쓰기</button>`;
+  bar.innerHTML = `${icon("clip", "sm")}<span>${t.getMonth() + 1}월 ${t.getDate()}일 ${p(t.getHours())}:${p(t.getMinutes())}에 쓰던 내용입니다. ${d.note || "사진과 서명은 다시 넣어 주세요."}</span><button type="button" class="btn ghost sm" data-act="draftReset" data-k="${kind}">새로 쓰기</button>`;
   bar.hidden = false;
 }
 function draftReset(kind) {
@@ -511,4 +518,4 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("offline", paintNetBanner);
   window.addEventListener("online", () => { paintNetBanner(); if (state.booting) { boot(true); return; } toast("다시 연결되었습니다", "check"); refreshInbox(true); });
 }
-if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (document.hidden) draftFlush(); else refreshInbox(false); });
+if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (document.hidden) draftFlush(); else { paintDate(); refreshInbox(false); } });
