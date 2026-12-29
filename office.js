@@ -107,8 +107,10 @@ function xlStyleCell(cell, o = {}) {
 function addXlsxSheet(wb, spec) {
   const cols = Array.isArray(spec.widths) ? spec.widths : [];
   const ncol = cols.length || (spec.header ? spec.header.length : 1);
+  const F = { title: 15, sub: 9.5, head: 10, body: 0, note: 9, ...(spec.fonts || {}) };
+  const zoom = spec.zoom ? { zoomScale: spec.zoom } : {};
   const ws = wb.addWorksheet(spec.name, {
-    views: spec.freeze === false ? [] : [{ state: 'frozen', ySplit: spec.freezeY != null ? spec.freezeY : (spec.title ? (spec.subtitle ? 3 : 2) + (spec.header ? 1 : 0) : (spec.header ? 1 : 0)), xSplit: spec.freezeX || 0 }],
+    views: spec.freeze === false ? (spec.zoom ? [zoom] : []) : [{ ...zoom, state: 'frozen', ySplit: spec.freezeY != null ? spec.freezeY : (spec.title ? (spec.subtitle ? 3 : 2) + (spec.header ? 1 : 0) : (spec.header ? 1 : 0)), xSplit: spec.freezeX || 0 }],
     pageSetup: {
       paperSize: 9, orientation: spec.landscape === false ? 'portrait' : 'landscape',
       fitToPage: true, fitToWidth: 1, fitToHeight: 0,
@@ -123,19 +125,19 @@ function addXlsxSheet(wb, spec) {
     span(r, 1, ncol);
     const c = ws.getCell(r, 1);
     c.value = spec.title;
-    c.font = { name: '맑은 고딕', size: 15, bold: true, color: { argb: 'FF0F2D52' } };
+    c.font = { name: '맑은 고딕', size: F.title, bold: true, color: { argb: 'FF0F2D52' } };
     c.alignment = { horizontal: 'center', vertical: 'middle' };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: XL_SOFT } };
-    ws.getRow(r).height = 30;
+    ws.getRow(r).height = Math.max(30, F.title * 2);
     r++;
   }
   if (spec.subtitle) {
     span(r, 1, ncol);
     const c = ws.getCell(r, 1);
     c.value = spec.subtitle;
-    c.font = { name: '맑은 고딕', size: 9.5, color: { argb: 'FF4B5B73' } };
+    c.font = { name: '맑은 고딕', size: F.sub, color: { argb: 'FF4B5B73' } };
     c.alignment = { horizontal: 'right', vertical: 'middle' };
-    ws.getRow(r).height = 18;
+    ws.getRow(r).height = Math.max(18, F.sub * 1.9);
     r++;
   }
   const headerRowIndex = r;
@@ -144,9 +146,9 @@ function addXlsxSheet(wb, spec) {
     spec.header.forEach((h, i) => {
       const c = row.getCell(i + 1);
       c.value = h;
-      xlStyleCell(c, { bold: true, color: 'FFFFFFFF', fill: XL_NAVY, align: 'center', size: 10 });
+      xlStyleCell(c, { bold: true, color: 'FFFFFFFF', fill: XL_NAVY, align: 'center', size: F.head });
     });
-    row.height = 30;
+    row.height = Math.max(30, F.head * 2.2);
     r++;
   }
   const firstDataRow = r;
@@ -158,8 +160,9 @@ function addXlsxSheet(wb, spec) {
       const colSpan = Math.max(1, Number(sp.span) || 1);
       const cell = row.getCell(c);
       let o = {
-        bold: sp.bold, size: sp.size, color: sp.color, fill: sp.fill, align: sp.align, valign: sp.valign,
-        wrap: sp.wrap, numFmt: sp.numFmt, italic: sp.italic
+        bold: sp.bold, size: sp.size || F.body || undefined, color: sp.color, fill: sp.fill, align: sp.align, valign: sp.valign,
+        wrap: sp.wrap, numFmt: sp.numFmt, italic: sp.italic,
+        indent: spec.indent && (!sp.align || sp.align === 'left') ? spec.indent : 0
       };
       if (spec.rowStyle) Object.assign(o, spec.rowStyle(ri, sp) || {});
       if (!sp.fill && ri % 2 === 1) o.fill = XL_ALT;
@@ -179,9 +182,9 @@ function addXlsxSheet(wb, spec) {
     span(r, 1, ncol);
     const c = ws.getCell(r, 1);
     c.value = spec.footerNote;
-    c.font = { name: '맑은 고딕', size: 9, color: { argb: 'FF4B5B73' } };
+    c.font = { name: '맑은 고딕', size: F.note, color: { argb: 'FF4B5B73' } };
     c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-    ws.getRow(r).height = 26;
+    ws.getRow(r).height = Math.max(26, F.note * 3.4);
   }
   if (spec.autoFilter && spec.header && spec.rows && spec.rows.length) {
     ws.autoFilter = { from: { row: headerRowIndex, column: 1 }, to: { row: headerRowIndex + spec.rows.length, column: ncol } };
@@ -391,7 +394,7 @@ async function docxBuffer(children, opts = {}) {
         default: new Footer({
           children: [new Paragraph({
             alignment: AlignmentType.RIGHT,
-            children: [new TextRun({ text: footerText, size: 14, color: '6B7A90', font: DOC_FONT })]
+            children: [new TextRun({ text: footerText, size: opts.footerSize || 14, color: '6B7A90', font: DOC_FONT })]
           })]
         })
       },
@@ -817,7 +820,131 @@ async function keeperBulkDocx(list) {
   return docxBuffer(children, { title: '안전지킴이 활동 보고서 일괄', footer: '휴먼TSS · HS2 사업팀 — 안전지킴이 활동 보고서' });
 }
 
+/* ---------- 3-6. v40 안전보건 일정 (엑셀) ---------- */
+// 새로 만드는 보고 문서의 글씨 크기 — 제목 24 · 날짜·소속 16 · 대제목 18 · 소제목·내용 16 · 부연 12 (맑은 고딕)
+const REPORT_PT = { title: 24, sub: 16, h1: 18, body: 16, note: 12 };
+// 줄바꿈된 칸이 잘리지 않도록 글자 수로 줄 수를 어림해 행 높이를 정한다(한글은 두 칸으로 센다).
+function xlLines(text, width, size) {
+  const perLine = Math.max(4, width * 11 / size * 0.92);
+  return String(text == null ? '' : text).split('\n').reduce((n, line) => {
+    let u = 0;
+    for (const ch of line) u += ch.charCodeAt(0) > 0x2E80 ? 2 : 1;
+    return n + Math.max(1, Math.ceil(u / perLine));
+  }, 0);
+}
+function xlRowHeights(rows, widths, size) {
+  return rows.map(r => Math.min(400, Math.max(1, ...r.map((c, i) => xlLines(xlVal(c), widths[i], size))) * size * 1.55 + 10));
+}
+const DUTY_STATE_LABEL = { late: '지남', soon: '곧', ok: '여유', done: '끝남', off: '쓰지 않음' };
+async function dutyWorkbook({ items, logs, dateLabel, siteLabel, checkedLabel }) {
+  const fonts = { title: REPORT_PT.title, sub: REPORT_PT.sub, head: REPORT_PT.body, body: REPORT_PT.body, note: REPORT_PT.note };
+  const cur = items.filter(d => d.active);
+  const count = st => cur.filter(d => d.state === st).length;
+  const w1 = [30, 46, 14, 18, 17, 14, 18, 56, 64];
+  const rows1 = items.map(d => [
+    d.category, { v: d.title, bold: true }, { v: d.cycleLabel, align: 'center' }, { v: d.nextDue || '-', align: 'center' },
+    { v: d.ddayLabel || DUTY_STATE_LABEL[d.state], align: 'center', bold: d.state === 'late', fill: d.state === 'late' ? XL_BAD : d.state === 'soon' ? XL_WARN : undefined },
+    { v: d.ownerName || '-', align: 'center' }, { v: d.lastDone || '-', align: 'center' },
+    d.basisUrl ? `${d.basis}\n${d.basisUrl}` : d.basis, `${d.checkNeeded ? '[적용 여부 확인] ' : ''}${d.note}`
+  ]);
+  const w2 = [18, 46, 30, 18, 14, 64, 20];
+  const rows2 = logs.map(l => [
+    { v: l.doneDate, align: 'center' }, { v: l.dutyTitle, bold: true }, l.dutyCategory, { v: l.dueDate || '-', align: 'center' },
+    { v: l.byName || '-', align: 'center' }, l.memo || '-', l.photoLink ? { v: { text: '사진 열기', hyperlink: l.photoLink }, color: 'FF0B4F94', align: 'center' } : { v: '-', align: 'center' }
+  ]);
+  return xlsxBuffer([
+    {
+      name: '안전보건 일정', title: '안전보건 일정', subtitle: `${dateLabel}, ${siteLabel}`,
+      header: ['구분', '할 일', '주기', '다음 예정일', '남은 날', '담당', '최근 실시일', '근거', '기준과 확인할 점'],
+      widths: w1, rows: rows1, rowHeights: xlRowHeights(rows1, w1, REPORT_PT.body), fonts, zoom: 70, indent: 1, autoFilter: true,
+      footerNote: `쓰는 일정 ${cur.length}건 가운데 예정일이 지난 일정 ${count('late')}건, 곧 다가오는 일정 ${count('soon')}건입니다. 근거는 ${checkedLabel}에 확인했으며, 법령은 바뀔 수 있으니 원문을 함께 확인해 주세요.`
+    },
+    {
+      name: '이행 기록', title: '안전보건 일정 이행 기록', subtitle: `${dateLabel}, ${siteLabel}`,
+      header: ['실시일', '할 일', '구분', '채운 예정일', '기록자', '내용', '증빙 사진'],
+      widths: w2, rows: rows2, rowHeights: xlRowHeights(rows2.map(r => r.slice(0, 6)), w2, REPORT_PT.body), fonts, zoom: 70, indent: 1, autoFilter: true,
+      footerNote: rows2.length ? `최근 기록부터 ${rows2.length}건입니다. 증빙 사진은 포털에 로그인한 상태에서 열립니다.` : '아직 남긴 이행 기록이 없습니다.'
+    }
+  ]);
+}
+
+/* ---------- 3-7. v40 안전보건 월간 보고서 (워드) ---------- */
+// 결론부터 쓰고, 읽는 사람이 묻는 순서대로 문답 제목을 단다.
+const RP = { title: REPORT_PT.title * 2, sub: REPORT_PT.sub * 2, h1: REPORT_PT.h1 * 2, body: REPORT_PT.body * 2, note: REPORT_PT.note * 2 };
+const mP = (text, o = {}) => dp(text, { size: RP.body, line: 320, after: 100, ...o });
+const mH = text => dp(text, { size: RP.h1, bold: true, color: '0B4F94', before: 320, after: 120, line: 300, keepNext: true });
+const mNote = text => dp(text, { size: RP.note, color: '4B5B73', line: 270, after: 50 });
+const mCell = (text, o = {}) => ({ v: text, size: RP.body, ...o });
+function mTable(header, rows, widths) {
+  // 16pt 글자가 칸 위쪽에서 잘리지 않도록 줄 간격을 넉넉히 준 문단으로 채운다.
+  const cell = (sp, i, extra = {}) => dCell(dLines(sp.v).map(t => mP(t || ' ', { line: 300, after: 0, bold: sp.bold, align: sp.align || 'left', color: sp.color, ...extra })), { width: widths[i], fill: sp.fill });
+  const head = dRow(header.map((h, i) => cell({ v: h, bold: true, color: 'FFFFFF', fill: '0B4F94', align: 'center' }, i)), { header: true });
+  const body = rows.map(r => dRow(r.map((c, i) => cell(c && typeof c === 'object' ? c : { v: c }, i))));
+  return dTable([head, ...body]);
+}
+function monthlyReportBlocks(d) {
+  const { now, before, ca } = d;
+  const m = `${Number(d.month.slice(5, 7))}월`, pm = d.prevLabel.replace(/^.*년 /, '');
+  const c = v => mCell(v, { align: 'center' });
+  const cnt = (n, extra) => (n ? `${n}건${extra ? ` (${extra})` : ''}` : '없음');
+  const tbmText = t => (t.sessions ? `${t.sessions}회 (서명률 ${t.signRate}%)` : '없음');
+  const lvl = Object.fromEntries((now.riskOpinions.byLevel || []).map(x => [x.key, x.count]));
+  const out = [
+    dp(`${d.label} 안전보건 월간 보고서`, { size: RP.title, bold: true, align: 'center', color: '0A2F5C', line: 320, before: 60, after: 100 }),
+    dp(`${d.dateLabel}, ${d.orgLabel} ${d.author}`, { size: RP.sub, align: 'center', color: '4B5B73', after: 200, line: 300 }),
+    mH(`1. ${m}은 어땠나요?`),
+    dTable([dRow([dCell(dLines(d.conclusion).map(t => mP(t || ' ', { bold: true, after: 0 })), { fill: 'EAF2FB', width: 100 })])]),
+    dSpace(160),
+    mTable(['항목', m, pm], [
+      [mCell('위험요인 의견', { bold: true }), c(cnt(now.riskOpinions.total, `조치 ${now.riskOpinions.resolved}건`)), c(cnt(before.riskOpinions.total, `조치 ${before.riskOpinions.resolved}건`))],
+      [mCell('TBM', { bold: true }), c(tbmText(now.tbm)), c(tbmText(before.tbm))],
+      [mCell('안전지킴이 일지', { bold: true }), c(cnt(now.keeperLogs.total, `확인 ${now.keeperLogs.confirmed}건`)), c(cnt(before.keeperLogs.total, `확인 ${before.keeperLogs.confirmed}건`))],
+      [mCell('개선제안', { bold: true }), c(cnt(now.proposals.total, `채택 ${now.proposals.adopted}건`)), c(cnt(before.proposals.total, `채택 ${before.proposals.adopted}건`))]
+    ], [32, 34, 34]),
+    mH('2. 왜 하는 일인가요?'),
+    mP('새 위험성평가 지침이 2026년 11월 4일부터 시행되었습니다. 최초평가 뒤 매월 근로자가 참여하는 평가를 하면 정기평가를 한 것으로 봅니다.'),
+    mP('상시근로자 50명 이상 사업장은 2027년 1월 1일부터 위험성평가를 하지 않거나 근로자 참여, 결과 공유, 기록 보존을 지키지 않으면 과태료 대상입니다.'),
+    mH('3. 상시평가는 어떻게 이행했나요?'),
+    mTable(['기준', '포털 기록', '상태'], [
+      ['매월 근로자 참여 평가', c(`의견 ${ca.monthly.count}건, ${ca.monthly.participants}명 참여`), c({ done: '평가 완료', partial: '평가 기록 필요', none: '기록 없음' }[ca.monthly.state])],
+      ['매주 관리자 점검회의', c(`${ca.weekly.past}주 가운데 ${ca.weekly.done}주 실시`), c(ca.weekly.done >= ca.weekly.past && ca.weekly.past ? '모두 실시' : ca.weekly.done ? '일부 실시' : '기록 없음')],
+      ['매 작업일 TBM', c(`${ca.daily.past}일 가운데 ${ca.daily.done}일 실시`), c(ca.daily.done >= ca.daily.past && ca.daily.past ? '모두 실시' : ca.daily.done ? '일부 실시' : '기록 없음')]
+    ], [38, 36, 26]),
+    mNote('포털에 남은 기록을 센 결과입니다. 이행 여부는 지침 원문과 함께 판단해 주세요.'),
+    mH('4. 어떤 위험이 나왔나요?')
+  ];
+  const items = (now.keeperLogs.byItem || []).map(i => ({ label: i.label, n: i.warn + i.bad })).filter(i => i.n).sort((a, b) => b.n - a.n).slice(0, 3);
+  if (now.riskOpinions.total) out.push(mP(`위험요인 의견의 위험 수준은 상 ${lvl.high || 0}건, 중 ${lvl.mid || 0}건, 하 ${lvl.low || 0}건입니다.`));
+  if (items.length) out.push(mP(`안전지킴이 점검에서 주의나 불량이 많았던 항목은 ${items.map(i => `${i.label} ${i.n}건`).join(', ')}입니다.`));
+  if (now.riskMatrix && now.riskMatrix.compared) out.push(mP(`개선 전후를 비교한 ${now.riskMatrix.compared}건의 평균 위험성은 ${now.riskMatrix.avgBefore}점에서 ${now.riskMatrix.avgAfter}점이 되었습니다.`));
+  if (!now.riskOpinions.total && !items.length && !(now.riskMatrix && now.riskMatrix.compared)) out.push(mP(`${m}에 새로 등록된 위험요인이 없습니다. 현장 의견을 더 받을 필요가 있는지 확인해 주세요.`));
+  out.push(mH('5. 무엇이 남았나요?'));
+  const left = [];
+  if (d.pending.risk.count) left.push(['위험요인 의견 조치', c(`${d.pending.risk.count}건`)]);
+  if (d.pending.proposals.count) left.push(['개선제안 심사', c(`${d.pending.proposals.count}건`)]);
+  if (d.pending.keeper.count) left.push(['안전지킴이 일지 확인', c(`${d.pending.keeper.count}건`)]);
+  for (const x of d.late.slice(0, 6)) left.push([x.title, mCell(x.ddayLabel, { align: 'center', bold: true, color: 'B3261E' })]);
+  if (left.length) out.push(mTable(['남은 일', '건수 또는 기한'], left, [66, 34]));
+  else out.push(mP('오늘 기준으로 남은 조치가 없습니다.'));
+  if (left.length) out.push(mNote(`${d.dateLabel} 기준입니다.${d.late.length > 6 ? ` 지난 일정 ${d.late.length - 6}건은 포털의 안전보건 일정에서 확인할 수 있습니다.` : ''}`));
+  out.push(mH('6. 다음에는 무엇을 하나요?'));
+  if (d.upcoming.length) {
+    out.push(mTable(['할 일', '예정일', '담당'], d.upcoming.slice(0, 8).map(x => [x.title, c(x.nextDueLabel), c(x.ownerName || '정하기')]), [52, 26, 22]));
+    if (d.upcoming.length > 8) out.push(mNote(`이 밖에 ${d.upcoming.length - 8}건이 더 있습니다.`));
+  } else out.push(mP(`${d.nextLabel}까지 예정된 안전보건 일정이 없습니다. 포털의 안전보건 일정에서 기본 항목을 불러올 수 있습니다.`));
+  out.push(mH('7. 무엇을 결정해 주셔야 하나요?'));
+  for (const t of dLines(d.request || '이번 달에는 결정이 필요한 사항이 없습니다.')) out.push(mP(t || ' '));
+  out.push(dp('근거 자료', { size: RP.body, bold: true, before: 320, after: 80, line: 300, keepNext: true }));
+  for (const x of ca.basis.sources) out.push(mNote(`${x.label}: ${x.url}`));
+  out.push(mNote(`법령과 고시는 ${d.checkedLabel}에 확인했습니다. 제출 전에 원문을 다시 확인해 주세요.`));
+  return out;
+}
+async function monthlyReportDocx(d) {
+  return docxBuffer(monthlyReportBlocks(d), { title: `${d.label} 안전보건 월간 보고서`, footer: d.orgLabel, footerSize: RP.note });
+}
+
 module.exports = {
+  dutyWorkbook, monthlyReportDocx,
   OFFICIAL_CHECKLIST, PROPOSAL_CRITERIA, PROPOSAL_TOTAL_MAX, PROPOSAL_GRADE_BANDS,
   KEEPER_RISK_LEVELS, KEEPER_MEASURES, keeperRiskLevelOf, DAILY_CHECK_LABELS,
   xlsxBuffer, docxBuffer,

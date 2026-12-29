@@ -25,6 +25,7 @@ const { parseImportFile } = require('./user-import');
 const org = require('./org');
 const qr = require('./qr');
 const office = require('./office');
+const duties = require('./duties');
 const { BASE_MONDAY, TEST_ACCOUNTS } = require('./seed');
 const { SAFETY_CATEGORIES, SAFETY_SEED_KEY, SAFETY_KOSHA_KEY, LEGACY_CAT_FALLBACK, LEGACY_POST_CAT, SAFETY_DEFAULTS, SAFETY_KOSHA_DEFAULTS } = require('./safety-seed');
 
@@ -207,7 +208,15 @@ const ready = (async () => {
   // v28 — 안전보건공단(KOSHA) 공식 자료 3건(f18~f20)을 별도 플래그(safety_library_kosha_v1)로 1회 보충.
   try { await ensureSafetyLibraryKosha(); }
   catch (e) { console.error('[server] ensureSafetyLibraryKosha 실패:', e && e.message ? e.message : e); }
+  // v40 — 180일이 지난 개인 알림은 지운다(서버를 켤 때와 하루에 한 번).
+  await pruneOldNotifications();
+  setInterval(pruneOldNotifications, 24 * 3600 * 1000).unref();
 })();
+const NOTIFICATION_KEEP_DAYS = 180;
+async function pruneOldNotifications() {
+  try { await db.pruneNotifications(new Date(Date.now() - NOTIFICATION_KEEP_DAYS * 86400000).toISOString()); }
+  catch (e) { console.error('[server] 지난 알림 정리 실패:', e && e.message ? e.message : e); }
+}
 
 // 없는 테스트 계정만 INSERT ... ON CONFLICT DO NOTHING 으로 채운다(기존 데이터 보존).
 async function ensureBootstrapped() {
@@ -1052,6 +1061,7 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
     noticeStats,
     tbmPending: await db.countTbmPending(req.user.id),
     work: await db.workSummary(req.user.id),
+    inbox: await inboxBrief(req.user),
     posts,
     members: await db.listMembers(),
     gates: await db.listGates(),
@@ -1155,6 +1165,7 @@ app.post('/api/posts', requireAdmin, async (req, res) => {
   await db.insertPost({ ...parsed.fields, id });
   await linkAttachments(id, parsed.attachmentIds);
   await audit(req, 'post.create', id, { title: parsed.fields.title, kind: parsed.fields.kind, state: parsed.fields.publish_state });
+  if (parsed.fields.publish_state === 'published') await notifyNewNotice(req, id, parsed.fields);
   res.status(201).json({ ok: true, post: await db.getPost(id) });
 });
 
@@ -1166,6 +1177,7 @@ app.put('/api/posts/:id', requireAdmin, async (req, res) => {
   await db.updatePost(existing.id, parsed.fields);
   await linkAttachments(existing.id, parsed.attachmentIds);
   await audit(req, 'post.update', existing.id, { title: parsed.fields.title });
+  if (existing.postState === 'draft' && parsed.fields.publish_state === 'published') await notifyNewNotice(req, existing.id, parsed.fields);
   res.json({ ok: true, post: await db.getPost(existing.id) });
 });
 
@@ -1549,6 +1561,7 @@ const ACTIVITY_CATEGORIES = [
   { key: 'proposal', label: '개선제안' },
   { key: 'risk', label: '의견청취' },
   { key: 'keeper', label: '안전지킴이' },
+  { key: 'duty', label: '안전보건 일정' },
   { key: 'admin', label: '계정·설정' }
 ];
 const ACTIVITY_CATEGORY_LABEL = Object.fromEntries(ACTIVITY_CATEGORIES.map(c => [c.key, c.label]));
@@ -1567,13 +1580,16 @@ const ACTIVITY_ACTION_LABEL = {
   'tbm.create': '모바일 TBM 개설', 'tbm.sign': 'TBM 자필 서명',
   'tbm.status': 'TBM 마감 상태 변경', 'tbm.export': 'TBM 서명부 엑셀',
   'tbm.guest_sign': 'TBM 현장(QR) 자필 서명', 'tbm.guest_toggle': 'TBM 외부 서명 허용 설정',
-  'report.export': '보고서 CSV 내보내기',
+  'report.export': '보고서 CSV 내보내기', 'report.monthly': '월간 보고서 워드 받기',
   'proposal.create': '개선제안 작성', 'proposal.review': '개선제안 등급 심사', 'proposal.export': '개선제안 엑셀 받기',
   'proposal.review_save': '위원회 심사표 저장', 'proposal.review_delete': '위원회 심사표 삭제', 'proposal.final': '최종 심사표 확정',
   'proposal.export_committee': '위원회 심사표 엑셀 받기', 'proposal.export_final': '최종 심사표 엑셀 받기',
   'risk.create': '위험성평가 의견 등록', 'risk.update': '위험성평가 의견 조치', 'risk.export': '의견청취 엑셀 받기',
   'risk.export_checklist': '위험요인 조사표(21문항) 엑셀 받기',
   'keeper.create': '안전지킴이 일지 제출', 'keeper.confirm': '안전지킴이 일지 확인', 'keeper.export': '안전지킴이 엑셀 받기',
+  'duty.create': '안전보건 일정 추가', 'duty.update': '안전보건 일정 수정', 'duty.delete': '안전보건 일정 삭제',
+  'duty.done': '안전보건 일정 완료 기록', 'duty.undo': '안전보건 일정 완료 취소',
+  'duty.import': '안전보건 기본 항목 불러오기', 'duty.export': '안전보건 일정 엑셀 받기',
   'safety.seed': '안전자료실 기본 자료 준비',
   'safety.kosha': '안전자료실 KOSHA 공식 자료 보충',
   'admin.backup': '전체 데이터 백업',
@@ -1597,6 +1613,7 @@ function activityCategory(action) {
   if (a.startsWith('proposal.')) return 'proposal';
   if (a.startsWith('risk.')) return 'risk';
   if (a.startsWith('keeper.')) return 'keeper';
+  if (a.startsWith('duty.')) return 'duty';
   return 'admin';
 }
 // 상세(detail) JSON 의 키를 사람이 읽기 쉬운 이름으로 바꿔 한 줄 텍스트로 만든다.
@@ -1622,6 +1639,7 @@ DETAIL_KEY_LABEL.score = '심사점수';
 DETAIL_KEY_LABEL.patrol = '연계 순회점검';
 DETAIL_KEY_LABEL.level = '위험수준';
 DETAIL_KEY_LABEL.logDate = '활동일';
+Object.assign(DETAIL_KEY_LABEL, { doneDate: '실시일', due: '예정일', nextDue: '다음 예정일', cycle: '주기', month: '대상 월', log: '기록 번호' });
 function detailToText(d) {
   if (d == null || d === '') return '';
   try {
@@ -1648,6 +1666,7 @@ function activityTargetLabel(action, target) {
   if (a.startsWith('proposal.')) return `개선제안 #${t}`;
   if (a.startsWith('risk.')) return `의견청취 #${t}`;
   if (a.startsWith('keeper.')) return `안전지킴이 #${t}`;
+  if (a.startsWith('duty.') && /^\d+$/.test(t)) return `안전보건 일정 #${t}`;
   if (a.startsWith('upload.') || a.startsWith('photo.')) return `첨부 #${t}`;
   if (a === 'user.create' || a === 'user.update' || a === 'user.reset_password') return `계정 ${t}`;
   if (a === 'mail.send' && t.includes(':')) return `${t.split(':')[0] === 'issue' ? '이슈' : '순회점검'} #${t.split(':').slice(1).join(':')}`;
@@ -1844,7 +1863,7 @@ app.get('/api/admin/activity.csv', requireAdmin, async (req, res) => {
 app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
   const generatedAt = nowIso();
   const filename = `hs2-portal-backup-${kstDate(new Date()).replace(/-/g, '')}.json`;
-  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests, proposals, riskOpinions, keeperLogs, proposalReviews] = await Promise.all([
+  const [noticeRes, members, inspections, issues, live, handovers, feedbacks, userRows, noticeReadRows, tbmSessions, tbmInvites, tbmGuests, proposals, riskOpinions, keeperLogs, proposalReviews, dutyItems, dutyLogs] = await Promise.all([
     db.listPosts({ kind: 'notice', includeDrafts: true }),
     db.listMembers(),
     db.listInspectionsForExport(50000),
@@ -1860,7 +1879,9 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
     db.listProposalsForExport(50000),
     db.listRiskOpinionsForExport(50000),
     db.listKeeperLogsForExport(50000),
-    db.listAllProposalReviews(50000)
+    db.listAllProposalReviews(50000),
+    db.listDuties({ includeInactive: true }),
+    db.listDutyLogs({ limit: 50000 })
   ]);
   const memberName = id => { const m = members.find(x => x.id === id); return m ? m.name : ''; };
   const notices = noticeRes.items.map(p => ({
@@ -1876,7 +1897,7 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
       app: '휴먼TSS 시설·안전 포털 (HS2 포털)', format: 'hs2-portal-backup', formatVersion: 3,
       generatedAt, generatedLabel: kstFull(generatedAt),
       generatedBy: { loginId: req.user.login_id, name: req.user.name, role: req.user.role },
-      excludes: ['비밀번호 해시', '세션 토큰', '로그인 실패·잠금 정보', '첨부 파일 본문'],
+      excludes: ['비밀번호 해시', '세션 토큰', '로그인 실패·잠금 정보', '첨부 파일 본문', '개인 알림'],
       signaturesIncluded: true,
       counts: {
         notices: notices.length,
@@ -1893,6 +1914,8 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
         riskOpinions: riskOpinions.length,
         keeperLogs: keeperLogs.length,
         proposalReviews: proposalReviews.length,
+        safetyDuties: dutyItems.length,
+        dutyLogs: dutyLogs.length,
         accounts: userRows.length
       }
     },
@@ -1972,6 +1995,15 @@ app.get('/api/admin/backup.json', requireAdmin, async (req, res) => {
       status: k.status, confirmComment: k.confirmComment, confirmedBy: k.confirmedBy,
       confirmedById: k.confirmedById, confirmedAt: k.confirmedAt,
       createdAt: k.createdAt, updatedAt: k.updatedAt
+    })),
+    safetyDuties: dutyItems.map(d => ({
+      id: d.id, templateKey: d.tplKey, title: d.title, category: d.category, cycle: d.cycle, nextDue: d.nextDue,
+      ownerName: d.ownerName, basis: d.basis, basisUrl: d.basisUrl, note: d.note, checkNeeded: d.checkNeeded, active: d.active,
+      createdByName: d.createdByName, createdAt: d.createdAt, updatedAt: d.updatedAt
+    })),
+    dutyLogs: dutyLogs.map(l => ({
+      id: l.id, dutyId: l.dutyId, dutyTitle: l.dutyTitle, dueDate: l.dueDate, doneDate: l.doneDate, memo: l.memo,
+      attachmentId: l.attachmentId, byId: l.byId, byName: l.byName, createdAt: l.createdAt
     })),
     accounts: userRows.map(u => ({
       id: Number(u.id), loginId: u.login_id, sabun: u.sabun, name: u.name,
@@ -2340,6 +2372,7 @@ app.patch('/api/proposals/:id/review', requireAdmin, async (req, res) => {
     reviewer_id: req.user.id, reviewer_name: req.user.name || req.user.login_id, reviewed_at: now, updated_at: now
   });
   await audit(req, 'proposal.review', id, { status, from: existing.status, grade: grade || '', score: score == null ? '' : score });
+  if (status !== existing.status) await notifyProposal(req, existing, status, grade ? `등급 ${grade}` : '');
   res.json({ ok: true, proposal: proposalView(await db.getProposal(id), req.user) });
 });
 
@@ -2414,7 +2447,10 @@ app.post('/api/proposals/:id/reviews', requireAdmin, async (req, res) => {
   let reviewId;
   if (existing) { await db.updateProposalReview(existing.id, row); reviewId = existing.id; }
   else reviewId = await db.insertProposalReview(row);
-  if (p.status === 'submitted') await db.updateProposalStatus(id, 'reviewing', now);
+  if (p.status === 'submitted') {
+    await db.updateProposalStatus(id, 'reviewing', now);
+    await notifyProposal(req, p, 'reviewing', '');
+  }
   await audit(req, 'proposal.review_save', reviewId, { proposal: id, reviewer: reviewerName, excluded, total, updated: !!existing });
   const updated = await db.getProposal(id);
   res.status(existing ? 200 : 201).json({ ...(await proposalDetailPayload(updated, req.user)), reviewId });
@@ -2461,6 +2497,12 @@ app.patch('/api/proposals/:id/final', requireAdmin, async (req, res) => {
   const agg = proposalAggregate(await db.listProposalReviews(id));
   const finalGrade = adjustedGrade || agg.grade || '';
   await audit(req, 'proposal.final', id, { scope: appliedScope, adjustedGrade, finalGrade, total: agg.total, valid: agg.validCount, award: PROPOSAL_AWARD_SCOPES.includes(appliedScope) });
+  if (!existing.finalAt) {
+    await notify(req, existing.userId, {
+      kind: 'proposal', title: '개선제안 최종 심사가 끝났습니다', link: `#/proposals/p/${id}`,
+      body: [existing.title, finalGrade && `${finalGrade} 등급`, appliedScope && `적용 범위 ${appliedScope}`].filter(Boolean).join(', ')
+    });
+  }
   res.json(await proposalDetailPayload(await db.getProposal(id), req.user));
 });
 
@@ -2702,6 +2744,10 @@ app.patch('/api/risk-opinions/:id', requireAdmin, async (req, res) => {
     patrol_id: patrolId, updated_at: now
   });
   await audit(req, 'risk.update', id, { status, from: existing.status, patrol: patrolId || '', resolved: resolvedNow });
+  if (status !== existing.status) {
+    const title = { resolved: '올려 주신 위험요인 의견을 조치했습니다', linked: '올려 주신 위험요인 의견을 순회점검과 연계했습니다', open: '올려 주신 위험요인 의견을 다시 검토합니다' }[status];
+    await notify(req, existing.userId, { kind: 'risk', title, body: resolvedNow ? actionResult : existing.hazard, link: `#/risk-voice/p/${id}` });
+  }
   res.json({ ok: true, opinion: riskView(await db.getRiskOpinion(id), req.user) });
 });
 
@@ -2873,6 +2919,10 @@ app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
     confirmed_at: now, updated_at: now
   });
   await audit(req, 'keeper.confirm', id, { logDate: existing.logDate, by: req.user.login_id, hasComment: !!comment });
+  await notify(req, existing.userId, {
+    kind: 'keeper', title: '안전지킴이 일지를 확인했습니다', link: `#/keeper/p/${id}`,
+    body: `${kstMonthDay(existing.logDate)} ${existing.zone || ''} 활동${comment ? `. 확인 의견: ${comment}` : ''}`
+  });
   res.json({ ok: true, log: keeperView(await attachKeeperAuthor(await db.getKeeperLog(id)), req.user) });
 });
 
@@ -2880,6 +2930,348 @@ app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
 app.get('/api/work-summary', requireAuth, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, ...(await db.workSummary(req.user.id)), generatedAt: nowIso() });
+});
+
+/* ------------------------------------------- v40 개인 알림 · 할 일 (#/inbox) */
+// 알림은 '내 기록에 생긴 변화'만 보낸다. 본인이 직접 처리한 일은 알리지 않고,
+// 알림 저장에 실패해도 원래 작업(심사·확인 등)은 그대로 끝낸다.
+function clipText(s, n) {
+  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}
+function kstMonthDay(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+  return m ? `${Number(m[2])}월 ${Number(m[3])}일` : '';
+}
+async function notify(req, userId, n) {
+  const uid = Number(userId);
+  if (!uid || (req.user && uid === Number(req.user.id))) return;
+  try {
+    await db.insertNotification({ user_id: uid, kind: n.kind, title: n.title, body: clipText(n.body, 120), link: n.link || '', created_at: nowIso() });
+  } catch (e) { console.error('[notify] 저장 실패:', e && e.message ? e.message : e); }
+}
+// 새 공지는 전 직원에게 알린다. 상단에 고정한 필독 공지는 '할 일'에 뜨므로 알림을 따로 보내지 않는다.
+async function notifyNewNotice(req, id, fields) {
+  if (fields.kind !== 'notice' || fields.pinned) return;
+  try {
+    await db.insertNotificationForAll({ kind: 'notice', title: '새 공지가 올라왔습니다', body: clipText(fields.title, 120), link: `#/notice/p/${id}`, created_at: nowIso() }, req.user.id);
+  } catch (e) { console.error('[notify] 새 공지 알림 저장 실패:', e && e.message ? e.message : e); }
+}
+async function notifyProposal(req, p, status, extra) {
+  const title = {
+    reviewing: '개선제안 심사를 시작했습니다', adopted: '개선제안이 채택되었습니다',
+    hold: '개선제안이 보류되었습니다', submitted: '개선제안을 다시 접수했습니다'
+  }[status];
+  await notify(req, p.userId, { kind: 'proposal', title, body: [p.title, extra].filter(Boolean).join(', '), link: `#/proposals/p/${p.id}` });
+}
+function notificationView(n) {
+  return { id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, createdAt: n.createdAt, timeLabel: kstShort(n.createdAt), read: !!n.readAt };
+}
+function ddayLabel(left) {
+  if (left == null) return '';
+  if (left < 0) return `${-left}일 지남`;
+  return left === 0 ? '오늘까지' : `${left}일 남음`;
+}
+function dutyView(d, today) {
+  const st = duties.dutyState(d, today);
+  return {
+    ...d, ...st, ddayLabel: ddayLabel(st.daysLeft),
+    cycleLabel: duties.DUTY_CYCLE_LABEL[d.cycle] || d.cycle,
+    nextDueLabel: kstMonthDay(d.nextDue), lastDoneLabel: kstMonthDay(d.lastDone)
+  };
+}
+// 할 일은 저장하지 않고 볼 때마다 실제 기록에서 계산한다(처리하면 바로 사라진다). 한 줄이 한 건이다.
+async function buildTodos(user) {
+  const today = kstDate(new Date());
+  const since = new Date(Date.now() - 2 * 86400000).toISOString();
+  const [tbms, hands, notices] = await Promise.all([
+    db.listTbmToSign(user.id, 10), db.listHandoversToAck(user.id, user.team, since, 5), db.listNoticesToAck(user.id, 10)
+  ]);
+  const late = [], now = [], soon = [];
+  if (isAdmin(user)) {
+    const [pend, dueRows] = await Promise.all([db.adminPending(), db.listDutiesDue(kstShiftDate(today, duties.SOON_MAX_DAYS), 100)]);
+    for (const row of dueRows) {
+      const d = dutyView(row, today);
+      if (d.state !== 'late' && d.state !== 'soon') continue;
+      (d.state === 'late' ? late : soon).push({
+        key: `duty-${d.id}`, type: 'duty', title: d.title, body: `${d.category}, 예정일 ${d.nextDueLabel}`,
+        status: d.ddayLabel, tone: d.state === 'late' ? 'late' : 'soon', link: `#/duties/p/${d.id}`
+      });
+    }
+    const wait = (p, type, title, link) => {
+      if (!p.count) return;
+      const days = p.oldest ? Math.max(0, duties.diffDays(kstDate(new Date(p.oldest)), today)) : 0;
+      now.push({ key: `admin-${type}`, type, title, body: days ? `가장 오래된 접수가 ${days}일 지났습니다.` : '오늘 접수했습니다.', status: `${p.count}건`, tone: 'now', count: p.count, link });
+    };
+    wait(pend.risk, 'risk', '위험요인 의견 조치하기', '#/risk-voice?tab=list');
+    wait(pend.keeper, 'keeper', '안전지킴이 일지 확인하기', '#/keeper?tab=list');
+    wait(pend.proposals, 'proposal', '개선제안 심사하기', '#/proposals?tab=list');
+    wait(pend.feedback, 'feedback', '포털 건의 처리하기', '#/admin/overview');
+  }
+  const mine = [];
+  for (const t of tbms) mine.push({ key: `tbm-${t.id}`, type: 'tbm', title: 'TBM 서명하기', body: `${kstMonthDay(t.tbmDate)} ${t.title}`, status: t.tbmDate < today ? '서명 늦음' : '서명 대기', tone: t.tbmDate < today ? 'late' : 'now', link: `#/tbm/p/${t.id}` });
+  for (const h of hands) mine.push({ key: `handover-${h.id}`, type: 'handover', title: '인수인계 확인하기', body: `${h.zone} ${h.shift}: ${clipText(h.content, 60)}`, status: '확인 대기', tone: 'now', link: '#/handover' });
+  for (const n of notices) mine.push({ key: `notice-${n.id}`, type: 'notice', title: '필독 공지 확인하기', body: n.title, status: '확인 전', tone: 'now', link: `#/notice/p/${n.id}` });
+  if (Number(user.must_change_password) === 1) soon.push({ key: 'password', type: 'account', title: '초기 비밀번호 바꾸기', body: '처음 받은 비밀번호를 그대로 쓰고 있습니다.', status: '권장', tone: 'soon', link: '#/me' });
+  return [...mine.filter(x => x.tone === 'late'), ...late, ...mine.filter(x => x.tone !== 'late'), ...now, ...soon];
+}
+async function inboxBrief(user) {
+  const [todos, unread] = await Promise.all([buildTodos(user), db.countUnreadNotifications(user.id)]);
+  return { todoCount: todos.length, unread, first: todos[0] || null };
+}
+app.get('/api/inbox/count', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, inbox: await inboxBrief(req.user) });
+});
+app.get('/api/inbox', requireAuth, async (req, res) => {
+  const [todos, notifications, unread] = await Promise.all([
+    buildTodos(req.user), db.listNotifications(req.user.id, 60), db.countUnreadNotifications(req.user.id)
+  ]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, todos, notifications: notifications.map(notificationView), inbox: { todoCount: todos.length, unread, first: todos[0] || null } });
+});
+// 읽음 처리 — {ids:[1,2]} 는 그 알림만, {all:true} 는 전부. 다른 사람의 알림 번호는 무시된다.
+app.post('/api/notifications/read', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  let ids = null;
+  if (body.all !== true) {
+    if (!Array.isArray(body.ids)) return err(res, 400, '읽음으로 바꿀 알림을 골라 주세요.', 'VALIDATION');
+    ids = [...new Set(body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 200);
+  }
+  const changed = await db.markNotificationsRead(req.user.id, ids, nowIso());
+  res.json({ ok: true, changed, unread: await db.countUnreadNotifications(req.user.id) });
+});
+
+/* 내 기록 — 내가 올린 제안·의견·일지·인수인계·서명이 지금 어느 단계인지 */
+app.get('/api/my-records', requireAuth, async (req, res) => {
+  const r = await db.listMyRecords(req.user.id, 40);
+  const items = [];
+  const push = (type, typeLabel, id, title, meta, link, at, steps, step, statusLabel, tone) =>
+    items.push({ key: `${type}-${id}`, type, typeLabel, id, title: clipText(title, 80), meta, link, at, timeLabel: kstShort(at), steps, step, done: step >= steps.length, statusLabel, tone });
+  for (const p of r.proposals) {
+    const step = { submitted: 1, reviewing: 2, adopted: 3, hold: 3 }[p.status] || 1;
+    push('proposal', '개선제안', p.id, p.title, p.category || '', `#/proposals/p/${p.id}`, p.createdAt, ['접수', '심사', p.status === 'hold' ? '보류' : '채택'], step,
+      { submitted: '심사 대기', reviewing: '심사 중', adopted: '채택', hold: '보류' }[p.status] || '', { adopted: 'ok', hold: 'off' }[p.status] || 'now');
+  }
+  for (const o of r.risks) {
+    const step = { open: 1, linked: 2, resolved: 3 }[o.status] || 1;
+    push('risk', '위험요인 의견', o.id, o.hazard, o.zone, `#/risk-voice/p/${o.id}`, o.createdAt, ['접수', '점검 연계', '조치'], step,
+      { open: '검토 중', linked: '순회점검 연계', resolved: '조치 완료' }[o.status] || '', o.status === 'resolved' ? 'ok' : 'now');
+  }
+  for (const k of r.keepers) {
+    push('keeper', '안전지킴이', k.id, `${kstMonthDay(k.logDate)} 활동일지`, [k.zone, k.shift].filter(Boolean).join(' '), `#/keeper/p/${k.id}`, k.createdAt, ['제출', '확인'], k.status === 'confirmed' ? 2 : 1,
+      k.status === 'confirmed' ? '확인 완료' : '확인 대기', k.status === 'confirmed' ? 'ok' : 'now');
+  }
+  for (const h of r.handovers) {
+    push('handover', '인수인계', h.id, h.content, `${h.zone} ${h.shift}`, '#/handover', h.createdAt, ['작성', '확인'], h.ackAt ? 2 : 1,
+      h.ackAt ? `${h.ackByName} 님 확인` : '확인 대기', h.ackAt ? 'ok' : 'now');
+  }
+  for (const t of r.tbms) push('tbm', 'TBM 서명', t.id, t.title, `${kstMonthDay(t.tbmDate)} ${t.zone}`, `#/tbm/p/${t.id}`, t.signedAt, ['서명'], 1, '서명 완료', 'ok');
+  items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, items: items.slice(0, 100), waiting: items.filter(i => !i.done).length });
+});
+
+/* ------------------------------------------- v40 안전보건 일정 (#/duties) · 관리자 */
+// 법정 점검·회의·교육·검진을 주기와 근거까지 함께 관리한다. 날짜 계산과 기본 항목은 duties.js 에 있다.
+const DUTY_MAX = { title: 100, category: 20, ownerName: 40, basis: 200, basisUrl: 500, note: 500, memo: 500 };
+function dutyFieldsFromBody(body, existing) {
+  const f = {}, has = k => body[k] !== undefined;
+  const text = (k, label, required) => {
+    const v = String(body[k] == null ? '' : body[k]).replace(/\r\n/g, '\n').trim();
+    if (required && !v) return `${label}을 입력해 주세요.`;
+    if (v.length > DUTY_MAX[k]) return `${label}은 ${DUTY_MAX[k]}자 이하로 입력해 주세요.`;
+    f[{ ownerName: 'owner_name', basisUrl: 'basis_url' }[k] || k] = v;
+    return null;
+  };
+  for (const [k, label, required] of [['title', '할 일 이름', true], ['category', '구분 이름', false], ['ownerName', '담당자 이름', false], ['basis', '근거 내용', false], ['basisUrl', '원문 주소 값', false], ['note', '확인할 점 내용', false]]) {
+    if (!has(k) && (existing || !required)) continue;
+    const e = text(k, label, required);
+    if (e) return { error: e, code: required && !f.title ? 'EMPTY_TITLE' : 'TOO_LONG' };
+  }
+  if (f.basis_url && !/^https?:\/\/\S+$/i.test(f.basis_url)) return { error: '원문 주소는 http 또는 https로 시작해야 합니다.', code: 'BAD_URL' };
+  if (has('cycle') || !existing) {
+    const c = String(body.cycle || '').trim();
+    if (!duties.DUTY_CYCLE_KEYS.includes(c)) return { error: '주기를 골라 주세요.', code: 'BAD_CYCLE' };
+    f.cycle = c;
+  }
+  if (has('nextDue') || !existing) {
+    const d = String(body.nextDue || '').trim();
+    if (!validKstDateStr(d)) return { error: '다음 예정일을 골라 주세요.', code: 'BAD_DATE' };
+    f.next_due = d;
+  }
+  if (has('checkNeeded')) f.check_needed = parseBoolFlag(body.checkNeeded) ? 1 : 0;
+  if (has('active')) f.active = parseBoolFlag(body.active) === false ? 0 : 1;
+  return { fields: f };
+}
+function dutyLogView(l) {
+  return { ...l, doneLabel: kstMonthDay(l.doneDate), dueLabel: kstMonthDay(l.dueDate), photoUrl: l.attachmentId ? `/api/attachments/${l.attachmentId}/view` : null };
+}
+async function dutyFromParam(req, res) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { err(res, 400, '일정 번호가 올바르지 않습니다.', 'VALIDATION'); return null; }
+  const d = await db.getDuty(id);
+  if (!d) { err(res, 404, '안전보건 일정을 찾을 수 없습니다.', 'NOT_FOUND'); return null; }
+  return d;
+}
+app.get('/api/duties', requireAdmin, async (req, res) => {
+  const today = kstDate(new Date());
+  const items = (await db.listDuties({ includeInactive: true })).map(d => dutyView(d, today));
+  const have = new Set(items.map(d => d.tplKey).filter(Boolean));
+  const n = st => items.filter(d => d.state === st).length;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true, today, items, summary: { total: items.filter(d => d.active).length, late: n('late'), soon: n('soon'), ok: n('ok') },
+    cycles: duties.DUTY_CYCLES, categories: duties.DUTY_CATEGORIES, basisCheckedAt: duties.BASIS_CHECKED_AT,
+    templates: duties.DUTY_TEMPLATES.map(t => ({
+      key: t.key, title: t.title, category: t.category, cycleLabel: duties.DUTY_CYCLE_LABEL[t.cycle], basis: t.basis, basisUrl: t.url,
+      note: t.note, checkNeeded: !!t.checkNeeded, imported: have.has(t.key), firstDue: duties.firstDue(t, today)
+    }))
+  });
+});
+app.post('/api/duties', requireAdmin, async (req, res) => {
+  const p = dutyFieldsFromBody(req.body || {}, null);
+  if (p.error) return err(res, 400, p.error, p.code);
+  const now = nowIso();
+  const id = await db.insertDuty({ ...p.fields, active: true, created_by: req.user.id, created_by_name: req.user.name || req.user.login_id, created_at: now });
+  await audit(req, 'duty.create', id, { title: p.fields.title, cycle: duties.DUTY_CYCLE_LABEL[p.fields.cycle], nextDue: p.fields.next_due });
+  res.status(201).json({ ok: true, duty: dutyView(await db.getDuty(id), kstDate(new Date())) });
+});
+// 기본 항목 불러오기 — 고른 항목만 추가하고, 이미 있는 항목은 건드리지 않는다.
+app.post('/api/duties/import-template', requireAdmin, async (req, res) => {
+  const raw = (req.body || {}).keys;
+  if (!Array.isArray(raw) || !raw.length) return err(res, 400, '불러올 항목을 하나 이상 골라 주세요.', 'VALIDATION');
+  const keys = new Set(raw.map(String));
+  const picked = duties.DUTY_TEMPLATES.filter(t => keys.has(t.key));
+  if (!picked.length) return err(res, 400, '불러올 항목을 찾을 수 없습니다. 화면을 새로 고쳐 주세요.', 'VALIDATION');
+  const have = new Set((await db.listDuties({ includeInactive: true })).map(d => d.tplKey).filter(Boolean));
+  const today = kstDate(new Date()), now = nowIso();
+  const added = [];
+  for (const t of picked) {
+    if (have.has(t.key)) continue;
+    await db.insertDuty({
+      tpl_key: t.key, title: t.title, category: t.category, cycle: t.cycle, next_due: duties.firstDue(t, today), owner_name: '',
+      basis: t.basis, basis_url: t.url, note: t.note, check_needed: t.checkNeeded ? 1 : 0,
+      created_by: req.user.id, created_by_name: req.user.name || req.user.login_id, created_at: now
+    });
+    added.push(t.title);
+  }
+  if (added.length) await audit(req, 'duty.import', added.length === 1 ? added[0] : `${added.length}건`, { count: added.length });
+  res.json({ ok: true, added: added.length, skipped: picked.length - added.length });
+});
+app.get('/api/duties/export.xlsx', requireAdmin, async (req, res) => {
+  const today = kstDate(new Date());
+  const [items, logs] = await Promise.all([db.listDuties({ includeInactive: true }), db.listDutyLogs({ limit: 5000 })]);
+  const buf = await office.dutyWorkbook({
+    today, dateLabel: kstLongDate(today), siteLabel: '휴먼TSS HS2사업팀', checkedLabel: kstLongDate(duties.BASIS_CHECKED_AT),
+    items: items.map(d => dutyView(d, today)), logs: logs.map(l => ({ ...dutyLogView(l), photoLink: l.attachmentId ? absUrl(req, `/api/attachments/${l.attachmentId}/view`) : '' }))
+  });
+  await audit(req, 'duty.export', `${items.length}건`, { count: items.length });
+  sendDocFile(res, buf, `hs2-safety-duties-${today.replace(/-/g, '')}.xlsx`, XLSX_MIME);
+});
+app.get('/api/duties/:id', requireAdmin, async (req, res) => {
+  const d = await dutyFromParam(req, res);
+  if (!d) return;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, today: kstDate(new Date()), duty: dutyView(d, kstDate(new Date())), logs: (await db.listDutyLogs({ dutyId: d.id, limit: 200 })).map(dutyLogView), cycles: duties.DUTY_CYCLES, categories: duties.DUTY_CATEGORIES, basisCheckedAt: duties.BASIS_CHECKED_AT });
+});
+app.patch('/api/duties/:id', requireAdmin, async (req, res) => {
+  const d = await dutyFromParam(req, res);
+  if (!d) return;
+  const p = dutyFieldsFromBody(req.body || {}, d);
+  if (p.error) return err(res, 400, p.error, p.code);
+  if (!Object.keys(p.fields).length) return err(res, 400, '바꿀 내용이 없습니다.', 'VALIDATION');
+  await db.updateDuty(d.id, p.fields, nowIso());
+  await audit(req, 'duty.update', d.id, { title: p.fields.title || d.title, nextDue: p.fields.next_due || d.nextDue });
+  res.json({ ok: true, duty: dutyView(await db.getDuty(d.id), kstDate(new Date())) });
+});
+app.delete('/api/duties/:id', requireAdmin, async (req, res) => {
+  const d = await dutyFromParam(req, res);
+  if (!d) return;
+  // 이행 기록이 남아 있으면 지우지 않는다 — 기록은 3년간 보존해야 하므로 '쓰지 않음'으로 바꾸도록 안내한다.
+  if (d.logCount) return err(res, 409, `이행 기록 ${d.logCount}건이 있어 삭제할 수 없습니다. ‘쓰지 않음’으로 바꾸면 기록은 남고 할 일에서만 빠집니다.`, 'HAS_LOGS');
+  await db.deleteDuty(d.id);
+  await audit(req, 'duty.delete', d.id, { title: d.title });
+  res.json({ ok: true, deleted: d.id });
+});
+// 완료 기록 — 화면에서 본 예정일(due)과 지금 예정일이 다르면(다른 관리자가 먼저 완료) 409 로 알린다.
+app.post('/api/duties/:id/logs', requireAdmin, async (req, res) => {
+  const d = await dutyFromParam(req, res);
+  if (!d) return;
+  const body = req.body || {}, today = kstDate(new Date());
+  const doneDate = String(body.doneDate || today).trim();
+  if (!validKstDateStr(doneDate)) return err(res, 400, '실시한 날짜를 골라 주세요.', 'BAD_DATE');
+  if (doneDate > today) return err(res, 400, '실시한 날짜는 오늘까지만 고를 수 있습니다.', 'FUTURE_DATE');
+  const memo = String(body.memo == null ? '' : body.memo).replace(/\r\n/g, '\n').trim();
+  if (memo.length > DUTY_MAX.memo) return err(res, 400, `내용은 ${DUTY_MAX.memo}자 이하로 입력해 주세요.`, 'TOO_LONG');
+  if (body.due !== undefined && String(body.due) !== d.nextDue) {
+    return err(res, 409, '그 사이 예정일이 바뀌었습니다. 화면을 새로 고친 뒤 다시 확인해 주세요.', 'STALE');
+  }
+  const photo = parsePhotoId(body.attachmentId);
+  if (photo.error) return err(res, 400, photo.error, 'VALIDATION');
+  const photoErr = await checkPhotoAttachment(photo.id);
+  if (photoErr) return err(res, 400, photoErr, 'BAD_PHOTO');
+  const c = duties.completionOf(d.nextDue, d.cycle, doneDate);
+  const now = nowIso();
+  const logId = await db.completeDuty(d.id, c.covers ? { from: d.nextDue, to: c.nextDue } : null, {
+    duty_id: d.id, due_date: c.covers ? d.nextDue : '', done_date: doneDate, memo, attachment_id: photo.id,
+    by_id: req.user.id, by_name: req.user.name || req.user.login_id, created_at: now
+  }, now);
+  if (!logId) return err(res, 409, '다른 관리자가 먼저 완료를 기록했습니다. 화면을 새로 고쳐 확인해 주세요.', 'STALE');
+  await audit(req, 'duty.done', d.id, { title: d.title, doneDate, nextDue: c.nextDue || '-' });
+  res.status(201).json({ ok: true, covers: c.covers, duty: dutyView(await db.getDuty(d.id), today), log: dutyLogView(await db.getDutyLog(logId)) });
+});
+app.delete('/api/duties/:id/logs/:logId', requireAdmin, async (req, res) => {
+  const d = await dutyFromParam(req, res);
+  if (!d) return;
+  const log = await db.getDutyLog(Number(req.params.logId) || 0);
+  if (!log || log.dutyId !== d.id) return err(res, 404, '완료 기록을 찾을 수 없습니다.', 'NOT_FOUND');
+  const restored = await db.removeDutyLog(log, nowIso());
+  await audit(req, 'duty.undo', d.id, { title: d.title, doneDate: log.doneDate, log: log.id });
+  res.json({ ok: true, restored, duty: dutyView(await db.getDuty(d.id), kstDate(new Date())) });
+});
+
+/* 상시평가 이행 현황 — 한 달 동안 포털에 남은 기록(의견청취·주간 회의·TBM)을 세어 보여 준다. */
+const validMonthStr = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || ''));
+const monthLabel = m => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
+const kstLongDate = s => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? `${Number(s.slice(0, 4))}년 ${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일` : '');
+const kstRangeIso = (from, to) => ({
+  fromIso: new Date(from + 'T00:00:00+09:00').toISOString(),
+  toIso: new Date(new Date(to + 'T00:00:00+09:00').getTime() + 86400000).toISOString()
+});
+async function continuousAssessment(month) {
+  const today = kstDate(new Date());
+  const { from, to, days } = duties.monthRange(month);
+  const weeks = duties.weeksOfMonth(month);
+  const [data, monthlyLogs, weeklyLogs, monthlyDuty, weeklyDuty] = await Promise.all([
+    db.continuousAssessmentData({ from, to, ...kstRangeIso(from, to) }),
+    db.listDutyLogs({ tplKey: 'risk_monthly', from, to }),
+    db.listDutyLogs({ tplKey: 'risk_weekly', from: weeks[0].from, to: weeks[weeks.length - 1].to }),
+    db.getDutyByTpl('risk_monthly'), db.getDutyByTpl('risk_weekly')
+  ]);
+  const weekRows = weeks.map((w, i) => {
+    const logs = weeklyLogs.filter(l => l.doneDate >= w.from && l.doneDate <= w.to).map(dutyLogView);
+    return { no: i + 1, from: w.from, to: w.to, label: `${kstMonthDay(w.from)}~${kstMonthDay(w.to)}`, state: logs.length ? 'done' : w.from > today ? 'future' : w.to >= today ? 'now' : 'none', logs };
+  });
+  const dayRows = days.map(date => {
+    const t = data.tbmByDay.get(date);
+    return { date, dow: new Date(date + 'T00:00:00Z').getUTCDay(), sessions: t ? t.sessions : 0, invited: t ? t.invited : 0, signed: t ? t.signed : 0, state: t ? 'done' : date > today ? 'future' : date === today ? 'now' : 'none' };
+  });
+  const past = dayRows.filter(d => d.date <= today).length;
+  const dutyRef = d => (d ? { id: d.id, active: d.active } : null);
+  return {
+    month, label: monthLabel(month), today, isCurrent: month === today.slice(0, 7), isFuture: from > today,
+    monthly: { ...data.opinions, logs: monthlyLogs.map(dutyLogView), state: monthlyLogs.length ? 'done' : data.opinions.count ? 'partial' : 'none', duty: dutyRef(monthlyDuty) },
+    weekly: { weeks: weekRows, done: weekRows.filter(w => w.state === 'done').length, past: weekRows.filter(w => w.from <= today).length, duty: dutyRef(weeklyDuty) },
+    daily: { days: dayRows, done: dayRows.filter(d => d.state === 'done').length, past },
+    basis: duties.CONTINUOUS_BASIS
+  };
+}
+app.get('/api/continuous-assessment', requireAdmin, async (req, res) => {
+  const month = String(req.query.month || kstDate(new Date()).slice(0, 7));
+  if (!validMonthStr(month)) return err(res, 400, '월은 YYYY-MM 형식이어야 합니다.', 'BAD_MONTH');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, ...(await continuousAssessment(month)) });
 });
 
 /* ------------------------------------------- 구역별 교대 인수인계 (#/handover) */
@@ -2922,7 +3314,13 @@ app.post('/api/handovers/:id/ack', requireAuth, async (req, res) => {
   }
   const at = nowIso();
   const changed = await db.ackHandover(id, req.user.id, req.user.name || req.user.login_id, at);
-  if (changed) await audit(req, 'handover.ack', id, { zone: existing.zone, shift: existing.shift, author: existing.authorName, by: req.user.login_id });
+  if (changed) {
+    await audit(req, 'handover.ack', id, { zone: existing.zone, shift: existing.shift, author: existing.authorName, by: req.user.login_id });
+    await notify(req, existing.authorId, {
+      kind: 'handover', title: `${req.user.name || req.user.login_id} 님이 인수인계를 확인했습니다`,
+      body: `${existing.zone} ${existing.shift}: ${existing.content || ''}`, link: '#/handover'
+    });
+  }
   const saved = await db.getHandover(id);
   res.json({ ok: true, handover: handoverView(saved, req.user), unchanged: !changed });
 });
@@ -3045,6 +3443,64 @@ app.get('/api/reports/summary.csv', requireAuth, async (req, res) => {
   res.send('\uFEFF' + body);
 });
 
+/* ------------------------------------------- v40 월간 보고서 (워드) · 관리자 */
+// 한 달 실적을 결론부터 정리한 보고서. 첫 장에 결론과 숫자, 이어서 이유·한 일·남은 일·다음 달·요청 순서다.
+async function monthlyReportData(month) {
+  const prevMonth = duties.addMonths(month + '-01', -1).slice(0, 7);
+  const nextMonth = duties.addMonths(month + '-01', 1).slice(0, 7);
+  const cur = duties.monthRange(month), prev = duties.monthRange(prevMonth), next = duties.monthRange(nextMonth);
+  const today = kstDate(new Date()), at = nowIso();
+  const summary = r => db.reportSummary({ from: r.from, to: r.to, days: r.days, nowIso: at, ...kstRangeIso(r.from, r.to) });
+  const [now, before, ca, items, logs, pending] = await Promise.all([
+    summary(cur), summary(prev), continuousAssessment(month), db.listDuties(), db.listDutyLogs({ from: cur.from, to: cur.to, limit: 500 }), db.adminPending()
+  ]);
+  const dutyItems = items.map(d => dutyView(d, today));
+  const late = dutyItems.filter(d => d.state === 'late');
+  const upcoming = dutyItems.filter(d => d.nextDue && d.nextDue <= next.to && d.state !== 'late');
+  return { month, label: monthLabel(month), prevLabel: monthLabel(prevMonth), nextLabel: monthLabel(nextMonth), today, range: cur, now, before, ca, late, upcoming, logs: logs.map(dutyLogView), pending };
+}
+// 결론 문장 — 관리자가 직접 쓰지 않으면 숫자로 만든다.
+function monthlyConclusion(d) {
+  const m = `${Number(d.month.slice(5, 7))}월`;
+  const { riskOpinions: r, proposals: p, keeperLogs: k, tbm: t } = d.now;
+  const did = [];
+  if (r.total) did.push(`위험요인 의견 ${r.total}건 가운데 ${r.resolved}건을 조치했습니다`);
+  if (t.sessions) did.push(`TBM을 ${t.sessions}회 열어 서명률 ${t.signRate}%를 기록했습니다`);
+  if (k.total) did.push(`안전지킴이 일지 ${k.total}건 가운데 ${k.confirmed}건을 확인했습니다`);
+  if (p.total) did.push(`개선제안 ${p.total}건을 받았습니다`);
+  const first = did.length ? `${m}에는 ${did.slice(0, 2).join('. ')}.` : `${m}에는 포털에 남은 안전보건 기록이 없습니다.`;
+  const left = [];
+  if (d.pending.risk.count) left.push(`의견 조치 ${d.pending.risk.count}건`);
+  if (d.pending.proposals.count) left.push(`제안 심사 ${d.pending.proposals.count}건`);
+  if (d.pending.keeper.count) left.push(`일지 확인 ${d.pending.keeper.count}건`);
+  if (d.late.length) left.push(`예정일이 지난 일정 ${d.late.length}건`);
+  const second = left.length ? `남은 일은 ${left.join(', ')}입니다.` : '남은 조치는 없습니다.';
+  return `${first} ${second}`;
+}
+app.get('/api/reports/monthly', requireAdmin, async (req, res) => {
+  const month = String(req.query.month || kstDate(new Date()).slice(0, 7));
+  if (!validMonthStr(month)) return err(res, 400, '월은 YYYY-MM 형식이어야 합니다.', 'BAD_MONTH');
+  const d = await monthlyReportData(month);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, month, label: d.label, conclusion: monthlyConclusion(d) });
+});
+app.post('/api/reports/monthly.docx', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  const month = String(body.month || '');
+  if (!validMonthStr(month)) return err(res, 400, '보고서를 만들 달을 골라 주세요.', 'BAD_MONTH');
+  if (month > kstDate(new Date()).slice(0, 7)) return err(res, 400, '아직 시작하지 않은 달은 보고서를 만들 수 없습니다.', 'FUTURE_MONTH');
+  const text = (v, n) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, n);
+  const conclusion = text(body.conclusion, 500), request = text(body.request, 500);
+  const d = await monthlyReportData(month);
+  const buf = await office.monthlyReportDocx({
+    ...d, conclusion: conclusion || monthlyConclusion(d), request,
+    dateLabel: kstLongDate(d.today), author: req.user.name || req.user.login_id, orgLabel: '휴먼TSS HS2사업팀',
+    checkedLabel: kstLongDate(duties.BASIS_CHECKED_AT)
+  });
+  await audit(req, 'report.monthly', month, { month: d.label });
+  sendDocFile(res, buf, `hs2-monthly-report-${month}.docx`, DOCX_MIME);
+});
+
 /* ------------------------------------------------ 포털 오류·건의함 (feedbacks) */
 // 직원은 #/me · #/menu 에서 제출, 관리자는 #/admin/overview 접수 목록에서 처리완료로 바꾼다.
 app.post('/api/feedback', requireAuth, async (req, res) => {
@@ -3086,6 +3542,7 @@ app.patch('/api/admin/feedbacks/:id', requireAdmin, async (req, res) => {
   const now = nowIso();
   await db.updateFeedbackStatus(id, status, status === 'done' ? now : null);
   await audit(req, 'feedback.status', id, { from: existing.status, to: status, category: existing.category, by: req.user.login_id });
+  if (status === 'done') await notify(req, existing.userId, { kind: 'feedback', title: `보내 주신 ${existing.category === '오류' ? '오류 신고' : '건의'}를 처리했습니다`, body: existing.content, link: '#/inbox?tab=alerts' });
   res.json({ ok: true, feedback: feedbackView(await db.getFeedback(id)) });
 });
 

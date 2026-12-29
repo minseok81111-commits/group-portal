@@ -19,8 +19,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 
-let state = null; // { kind: 'sqlite'|'pg', sqlite?, pool?, file?, txClient? }
+let state = null; // { kind: 'sqlite'|'pg', sqlite?, pool?, file? }
+// 트랜잭션에 쓰는 PostgreSQL 연결은 그 요청의 비동기 흐름에만 붙인다.
+// (전역 변수로 두면 같은 순간에 들어온 다른 요청의 저장까지 한 묶음에 섞여 함께 취소될 수 있다)
+const txStore = new AsyncLocalStorage();
+const pgClient = s => txStore.getStore() || s.pool;
 
 /* ------------------------------------------------------------------- schema */
 
@@ -466,6 +471,55 @@ CREATE TABLE IF NOT EXISTS keeper_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_keeper_status ON keeper_logs(status, log_date DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_keeper_date ON keeper_logs(log_date DESC, id DESC);
+
+-- v40: 개인 알림 (#/inbox) — 내가 올린 기록(제안·의견·일지·인수인계·건의)에 생긴 변화와 새 공지를 알린다.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         ${ID},
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, -- 받는 사람
+  kind       TEXT NOT NULL DEFAULT '',               -- proposal·risk·keeper·handover·feedback·notice
+  title      TEXT NOT NULL,                          -- 무슨 일이 있었는지
+  body       TEXT NOT NULL DEFAULT '',               -- 대상·결과 한 줄
+  link       TEXT NOT NULL DEFAULT '',               -- 누르면 열 화면 (#/...)
+  created_at TEXT NOT NULL,
+  read_at    TEXT                                    -- 읽은 시각(ISO) · NULL=안 읽음
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, id DESC);
+
+-- v40: 안전보건 일정 (#/duties) — 법정 점검·회의·교육·검진을 주기와 근거까지 함께 관리한다.
+CREATE TABLE IF NOT EXISTS safety_duties (
+  id              ${ID},
+  tpl_key         TEXT NOT NULL DEFAULT '',          -- 기본 항목 식별자(직접 추가한 항목은 '')
+  title           TEXT NOT NULL,                     -- 할 일
+  category        TEXT NOT NULL DEFAULT '',          -- 구분 (위험성평가·위원회·교육·건강검진 …)
+  cycle           TEXT NOT NULL DEFAULT 'once',      -- 주기 once·weekly·monthly·quarterly·half·yearly·biennial
+  next_due        TEXT NOT NULL DEFAULT '',          -- 다음 예정일 YYYY-MM-DD ('' = 끝난 1회성 항목)
+  owner_name      TEXT NOT NULL DEFAULT '',          -- 담당자
+  basis           TEXT NOT NULL DEFAULT '',          -- 근거 (법령·고시 조문)
+  basis_url       TEXT NOT NULL DEFAULT '',          -- 근거 원문 주소
+  note            TEXT NOT NULL DEFAULT '',          -- 기준·확인할 점
+  check_needed    INTEGER NOT NULL DEFAULT 0,        -- 1=우리 사업장에 적용되는지 확인 필요
+  active          INTEGER NOT NULL DEFAULT 1,        -- 0=쓰지 않음(보관)
+  created_by      INTEGER,
+  created_by_name TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_duties_due ON safety_duties(active, next_due);
+
+-- v40: 안전보건 일정 이행 기록 — 언제 했는지·누가 남겼는지·증빙 사진.
+CREATE TABLE IF NOT EXISTS duty_logs (
+  id            ${ID},
+  duty_id       INTEGER NOT NULL REFERENCES safety_duties(id) ON DELETE CASCADE,
+  due_date      TEXT NOT NULL DEFAULT '',            -- 이 기록이 채운 예정일
+  done_date     TEXT NOT NULL,                       -- 실제로 한 날 YYYY-MM-DD
+  memo          TEXT NOT NULL DEFAULT '',
+  attachment_id INTEGER,                             -- 증빙 사진 (attachments.id)
+  by_id         INTEGER,
+  by_name       TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_duty_logs_duty ON duty_logs(duty_id, done_date DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_duty_logs_done ON duty_logs(done_date);
 ` + (dialect === 'pg' ? `
 -- 첨부 파일 본문: Postgres 모드에서만 사용(uploads/ 폴더 대신 DB 에 보관 → 재배포해도 유지)
 CREATE TABLE IF NOT EXISTS attachment_blobs (
@@ -496,7 +550,7 @@ async function init(opts = {}) {
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 15000
     });
-    state = { kind: 'pg', pool, txClient: null };
+    state = { kind: 'pg', pool };
     await pool.query(schemaFor('pg'));
     await migrateUserColumns(state);
     await migrateTbmColumns(state);
@@ -749,14 +803,14 @@ function toPg(sql) {
 async function all(sql, params = []) {
   const s = ensure();
   if (s.kind === 'sqlite') return s.sqlite.prepare(sql).all(...params);
-  const r = await (s.txClient || s.pool).query(toPg(sql), params);
+  const r = await pgClient(s).query(toPg(sql), params);
   return r.rows;
 }
 
 async function get(sql, params = []) {
   const s = ensure();
   if (s.kind === 'sqlite') return s.sqlite.prepare(sql).get(...params);
-  const r = await (s.txClient || s.pool).query(toPg(sql), params);
+  const r = await pgClient(s).query(toPg(sql), params);
   return r.rows[0];
 }
 
@@ -766,7 +820,7 @@ async function run(sql, params = []) {
     const r = s.sqlite.prepare(sql).run(...params);
     return { changes: r.changes, lastId: Number(r.lastInsertRowid) };
   }
-  const r = await (s.txClient || s.pool).query(toPg(sql), params);
+  const r = await pgClient(s).query(toPg(sql), params);
   return { changes: r.rowCount, lastId: null };
 }
 
@@ -776,11 +830,11 @@ async function insert(sql, params = []) {
   if (s.kind === 'sqlite') {
     return Number(s.sqlite.prepare(sql).run(...params).lastInsertRowid);
   }
-  const r = await (s.txClient || s.pool).query(toPg(sql) + ' RETURNING id', params);
+  const r = await pgClient(s).query(toPg(sql) + ' RETURNING id', params);
   return Number(r.rows[0].id);
 }
 
-// 여러 번의 쓰기를 한 트랜잭션으로 묶는다. (시드 스크립트처럼 서버 기동 전에만 쓴다)
+// 여러 번의 쓰기를 한 트랜잭션으로 묶는다(모두 저장되거나, 하나도 저장되지 않는다).
 async function tx(fn) {
   const s = ensure();
   if (s.kind === 'sqlite') {
@@ -788,19 +842,17 @@ async function tx(fn) {
     try { const r = await fn(); s.sqlite.exec('COMMIT'); return r; }
     catch (e) { try { s.sqlite.exec('ROLLBACK'); } catch (e2) { /* 무시 */ } throw e; }
   }
-  if (s.txClient) return fn(); // 이미 트랜잭션 안
+  if (txStore.getStore()) return fn(); // 이미 트랜잭션 안
   const client = await s.pool.connect();
-  s.txClient = client;
   try {
     await client.query('BEGIN');
-    const r = await fn();
+    const r = await txStore.run(client, fn);
     await client.query('COMMIT');
     return r;
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch (e2) { /* 무시 */ }
     throw e;
   } finally {
-    s.txClient = null;
     client.release();
   }
 }
@@ -808,7 +860,7 @@ async function tx(fn) {
 async function reset() {
   // seed.js 전용: 모든 테이블을 비우고 다시 만든다.
   const s = ensure();
-  const tables = ['app_settings', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'keeper_logs', 'proposal_reviews', 'risk_opinions', 'safety_proposals', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
+  const tables = ['app_settings', 'duty_logs', 'safety_duties', 'notifications', 'attachment_blobs', 'tbm_guest_signatures', 'tbm_invites', 'tbm_sessions', 'feedbacks', 'handovers', 'notice_reads', 'issues', 'patrol_inspections', 'live_comments', 'audit_logs', 'shift_assignments', 'patrol_logs', 'keeper_logs', 'proposal_reviews', 'risk_opinions', 'safety_proposals', 'attachments', 'post_reads', 'posts', 'gates', 'members', 'sessions', 'users'];
   if (s.kind === 'sqlite') {
     s.sqlite.pragma('foreign_keys = OFF');
     for (const t of tables) s.sqlite.exec(`DROP TABLE IF EXISTS ${t}`);
@@ -1843,7 +1895,8 @@ const ACTIVITY_CATEGORY_SQL = {
   proposal: "a.action LIKE 'proposal.%'",
   risk: "a.action LIKE 'risk.%'",
   keeper: "a.action LIKE 'keeper.%'",
-  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%' OR a.action LIKE 'tbm.%' OR a.action LIKE 'proposal.%' OR a.action LIKE 'risk.%' OR a.action LIKE 'keeper.%')"
+  duty: "a.action LIKE 'duty.%'",
+  admin: "NOT (a.action LIKE 'auth.%' OR a.action LIKE 'patrol.%' OR a.action LIKE 'issue.%' OR a.action LIKE 'live.%' OR a.action LIKE 'post.%' OR a.action LIKE 'upload.%' OR a.action LIKE 'photo.%' OR a.action LIKE 'notice.%' OR a.action LIKE 'handover.%' OR a.action LIKE 'feedback.%' OR a.action LIKE 'tbm.%' OR a.action LIKE 'proposal.%' OR a.action LIKE 'risk.%' OR a.action LIKE 'keeper.%' OR a.action LIKE 'duty.%')"
 };
 const ACTIVITY_SELECT = `SELECT a.id, a.user_id,
     COALESCE(u.login_id, a.login_id) AS login_id, u.sabun, COALESCE(u.name, '') AS user_name,
@@ -2453,7 +2506,8 @@ async function reportSummary(opts = {}) {
   };
 
   // 9) 안전지킴이 활동일지 — 실시일(log_date)이 기간 안인 일지 · 확인률 · 6대 점검항목 주의/불량
-  const keepRows = await all(`SELECT log_date, status, user_id, item_ppe, item_equip, item_floor, item_fire, item_exit, item_thermal
+  const keepRows = await all(`SELECT log_date, status, user_id, item_ppe, item_equip, item_floor, item_fire, item_exit, item_thermal,
+      likelihood, severity, after_likelihood, after_severity
     FROM keeper_logs WHERE log_date >= ? AND log_date <= ?`, [from, to]);
   let kPending = 0, kConfirmed = 0, kWarn = 0, kBad = 0;
   const kDays = new Set();
@@ -2481,6 +2535,9 @@ async function reportSummary(opts = {}) {
     ]
   };
 
+  // 9-1) 위험성 지도 — 안전지킴이 위험성평가(가능성 1~5 × 중대성 1~4)의 개선 전·후 건수
+  const riskMatrix = riskMatrixOf(keepRows);
+
   // 6) 팀별 활동 요약 — 활성 인원 · 순회점검 · 이슈 · TBM · 개선제안 · 의견청취 · 안전지킴이
   const teamsMap = new Map();
   const ensureTeam = tm => {
@@ -2505,7 +2562,248 @@ async function reportSummary(opts = {}) {
 
   return {
     generatedAt: nowIso,
-    patrol, issues, tbm, handovers, notices, proposals, riskOpinions, keeperLogs, teams
+    patrol, issues, tbm, handovers, notices, proposals, riskOpinions, keeperLogs, riskMatrix, teams
+  };
+}
+
+// 가능성(행 5→1) × 중대성(열 1→4) 칸마다 몇 건인지 센다. 개선 후 값이 있는 건은 after 에도 센다.
+function riskMatrixOf(rows) {
+  const grid = () => [5, 4, 3, 2, 1].map(l => [1, 2, 3, 4].map(sv => ({ likelihood: l, severity: sv, score: l * sv, count: 0 })));
+  const before = grid(), after = grid();
+  const hit = (g, l, sv) => { const row = g[5 - l]; const c = row && row[sv - 1]; if (c) { c.count++; return true; } return false; };
+  let rated = 0, compared = 0, lowered = 0, highBefore = 0, highAfter = 0, sumBefore = 0, sumAfter = 0;
+  for (const r of rows) {
+    const l = Number(r.likelihood), sv = Number(r.severity);
+    if (!(l >= 1 && sv >= 1) || !hit(before, l, sv)) continue;
+    rated++;
+    if (l * sv >= 15) highBefore++;
+    const al = Number(r.after_likelihood), asv = Number(r.after_severity);
+    if (al >= 1 && asv >= 1 && hit(after, al, asv)) {
+      compared++; sumBefore += l * sv; sumAfter += al * asv;
+      if (al * asv < l * sv) lowered++;
+      if (al * asv >= 15) highAfter++;
+    }
+  }
+  const avg = (sum, n) => (n ? Math.round(sum / n * 10) / 10 : null);
+  return { rated, compared, lowered, highBefore, highAfter, avgBefore: avg(sumBefore, compared), avgAfter: avg(sumAfter, compared), before, after };
+}
+
+/* ------------------------------------------------ v40 개인 알림 (notifications) */
+function notificationRow(r) {
+  return {
+    id: Number(r.id), kind: r.kind || '', title: r.title || '', body: r.body || '', link: r.link || '',
+    createdAt: r.created_at, readAt: r.read_at || null
+  };
+}
+async function insertNotification(n) {
+  return insert(`INSERT INTO notifications (user_id, kind, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    [n.user_id, n.kind || '', n.title, n.body || '', n.link || '', n.created_at]);
+}
+// 새 공지처럼 전 직원에게 한 번에 알릴 때 쓴다(글쓴이 제외).
+async function insertNotificationForAll(n, exceptUserId) {
+  return (await run(`INSERT INTO notifications (user_id, kind, title, body, link, created_at)
+    SELECT id, ?, ?, ?, ?, ? FROM users WHERE active = 1 AND status <> 'disabled' AND id <> ?`,
+    [n.kind || '', n.title, n.body || '', n.link || '', n.created_at, Number(exceptUserId) || 0])).changes;
+}
+async function listNotifications(userId, limit = 50) {
+  const n = Math.min(200, Math.max(1, Number(limit) || 50));
+  const rows = await all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?', [userId, n]);
+  return rows.map(notificationRow);
+}
+async function countUnreadNotifications(userId) {
+  const r = await get('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL', [userId]);
+  return num(r && r.n);
+}
+// ids 를 주면 그 알림만, 없으면 안 읽은 알림 전부를 읽음으로 바꾼다. 다른 사람의 알림은 건드리지 않는다.
+async function markNotificationsRead(userId, ids, nowIso) {
+  if (Array.isArray(ids)) {
+    if (!ids.length) return 0;
+    const ph = ids.map(() => '?').join(',');
+    return (await run(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (${ph})`, [nowIso, userId, ...ids])).changes;
+  }
+  return (await run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', [nowIso, userId])).changes;
+}
+async function pruneNotifications(beforeIso) {
+  return (await run('DELETE FROM notifications WHERE created_at < ?', [beforeIso])).changes;
+}
+
+/* ------------------------------------------------ v40 할 일 · 내 기록 (#/inbox) */
+// 아직 서명하지 않은 진행 중 TBM (최근 실시일 먼저)
+async function listTbmToSign(userId, limit = 20) {
+  const rows = await all(`SELECT t.id, t.title, t.tbm_date, t.zone FROM tbm_invites i JOIN tbm_sessions t ON t.id = i.tbm_id
+    WHERE i.user_id = ? AND i.signed_at IS NULL AND t.status = 'open' ORDER BY t.tbm_date DESC, t.id DESC LIMIT ?`, [userId, limit]);
+  return rows.map(r => ({ id: Number(r.id), title: r.title, tbmDate: r.tbm_date, zone: r.zone || '' }));
+}
+// 상단 고정 공지 중 내가 '확인했습니다'를 누르지 않은 것
+async function listNoticesToAck(userId, limit = 20) {
+  const rows = await all(`SELECT p.id, p.title, p.published_at FROM posts p
+    WHERE p.kind = 'notice' AND p.publish_state = 'published' AND p.pinned = 1
+      AND NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = ?)
+    ORDER BY p.published_at DESC, p.created_at DESC LIMIT ?`, [userId, limit]);
+  return rows.map(r => ({ id: r.id, title: r.title, publishedAt: r.published_at || '' }));
+}
+// 같은 팀 동료가 최근에 남긴 인수인계 중 아직 아무도 확인하지 않은 것(내가 쓴 것은 제외)
+async function listHandoversToAck(userId, team, sinceIso, limit = 10) {
+  if (!team) return [];
+  const rows = await all(`SELECT h.* FROM handovers h JOIN users u ON u.id = h.author_id
+    WHERE h.ack_at IS NULL AND h.author_id <> ? AND u.team = ? AND h.created_at >= ? ORDER BY h.id DESC LIMIT ?`,
+    [userId, team, sinceIso, limit]);
+  return rows.map(handoverRow);
+}
+// 관리자가 처리할 건수와 가장 오래 기다린 접수 시각
+async function adminPending() {
+  const one = async (table, cond) => {
+    const r = await get(`SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM ${table} WHERE ${cond}`);
+    return { count: num(r && r.n), oldest: (r && r.oldest) || null };
+  };
+  const [proposals, risk, keeper, feedback] = await Promise.all([
+    one('safety_proposals', "status IN ('submitted', 'reviewing')"),
+    one('risk_opinions', "status IN ('open', 'linked')"),
+    one('keeper_logs', "status = 'pending'"),
+    one('feedbacks', "status = 'open'")
+  ]);
+  return { proposals, risk, keeper, feedback };
+}
+// 내가 남긴 기록 — 개선제안·의견·안전지킴이·TBM 서명·인수인계
+async function listMyRecords(userId, limit = 30) {
+  const n = Math.min(100, Math.max(1, Number(limit) || 30));
+  const [props, risks, keeps, tbms, hands] = await Promise.all([
+    all('SELECT * FROM safety_proposals WHERE user_id = ? ORDER BY id DESC LIMIT ?', [userId, n]),
+    all('SELECT id, zone, hazard, level, status, action_by, action_at, created_at, updated_at FROM risk_opinions WHERE user_id = ? ORDER BY id DESC LIMIT ?', [userId, n]),
+    all('SELECT id, log_date, shift, zone, status, confirmed_by, confirmed_at, created_at FROM keeper_logs WHERE user_id = ? ORDER BY id DESC LIMIT ?', [userId, n]),
+    all(`SELECT t.id, t.title, t.tbm_date, t.zone, i.signed_at FROM tbm_invites i JOIN tbm_sessions t ON t.id = i.tbm_id
+      WHERE i.user_id = ? AND i.signed_at IS NOT NULL ORDER BY i.signed_at DESC LIMIT ?`, [userId, n]),
+    all('SELECT id, zone, shift, content, created_at, ack_by_name, ack_at FROM handovers WHERE author_id = ? ORDER BY id DESC LIMIT ?', [userId, n])
+  ]);
+  return {
+    proposals: props.map(proposalRow),
+    risks: risks.map(r => ({ id: Number(r.id), zone: r.zone || '', hazard: r.hazard || '', level: r.level, status: r.status, actionBy: r.action_by || '', actionAt: r.action_at || null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at })),
+    keepers: keeps.map(r => ({ id: Number(r.id), logDate: r.log_date, shift: r.shift || '', zone: r.zone || '', status: r.status, confirmedBy: r.confirmed_by || '', confirmedAt: r.confirmed_at || null, createdAt: r.created_at })),
+    tbms: tbms.map(r => ({ id: Number(r.id), title: r.title, tbmDate: r.tbm_date, zone: r.zone || '', signedAt: r.signed_at })),
+    handovers: hands.map(r => ({ id: Number(r.id), zone: r.zone, shift: r.shift, content: r.content || '', createdAt: r.created_at, ackByName: r.ack_by_name || '', ackAt: r.ack_at || null }))
+  };
+}
+
+/* ------------------------------------------------ v40 안전보건 일정 (#/duties) */
+function dutyRow(r) {
+  return {
+    id: Number(r.id), tplKey: r.tpl_key || '', title: r.title || '', category: r.category || '', cycle: r.cycle || 'once',
+    nextDue: r.next_due || '', ownerName: r.owner_name || '', basis: r.basis || '', basisUrl: r.basis_url || '', note: r.note || '',
+    checkNeeded: Number(r.check_needed) === 1, active: Number(r.active) === 1,
+    createdByName: r.created_by_name || '', createdAt: r.created_at, updatedAt: r.updated_at || r.created_at,
+    lastDone: r.last_done || '', logCount: num(r.log_count)
+  };
+}
+const DUTY_SELECT = `SELECT d.*,
+    (SELECT MAX(l.done_date) FROM duty_logs l WHERE l.duty_id = d.id) AS last_done,
+    (SELECT COUNT(*) FROM duty_logs l WHERE l.duty_id = d.id) AS log_count
+  FROM safety_duties d`;
+async function listDuties(opts = {}) {
+  const rows = await all(`${DUTY_SELECT} ${opts.includeInactive ? '' : 'WHERE d.active = 1'}
+    ORDER BY d.active DESC, CASE WHEN d.next_due = '' THEN 1 ELSE 0 END, d.next_due, d.id`);
+  return rows.map(dutyRow);
+}
+async function getDuty(id) {
+  const r = await get(`${DUTY_SELECT} WHERE d.id = ?`, [id]);
+  return r ? dutyRow(r) : null;
+}
+async function getDutyByTpl(key) {
+  const r = await get(`${DUTY_SELECT} WHERE d.tpl_key = ? ORDER BY d.active DESC, d.id LIMIT 1`, [key]);
+  return r ? dutyRow(r) : null;
+}
+async function insertDuty(d) {
+  return insert(`INSERT INTO safety_duties (tpl_key, title, category, cycle, next_due, owner_name, basis, basis_url, note, check_needed, active, created_by, created_by_name, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [d.tpl_key || '', d.title, d.category || '', d.cycle, d.next_due || '', d.owner_name || '', d.basis || '', d.basis_url || '', d.note || '',
+      d.check_needed ? 1 : 0, d.active === false ? 0 : 1, d.created_by ?? null, d.created_by_name || '', d.created_at, d.updated_at || d.created_at]);
+}
+const DUTY_COLS = ['title', 'category', 'cycle', 'next_due', 'owner_name', 'basis', 'basis_url', 'note', 'check_needed', 'active'];
+async function updateDuty(id, f, nowIso) {
+  const sets = [], params = [];
+  for (const c of DUTY_COLS) if (Object.prototype.hasOwnProperty.call(f, c)) { sets.push(`${c} = ?`); params.push(f[c]); }
+  if (!sets.length) return 0;
+  sets.push('updated_at = ?');
+  return (await run(`UPDATE safety_duties SET ${sets.join(', ')} WHERE id = ?`, [...params, nowIso, id])).changes;
+}
+async function deleteDuty(id) {
+  await run('DELETE FROM duty_logs WHERE duty_id = ?', [id]);
+  return (await run('DELETE FROM safety_duties WHERE id = ?', [id])).changes;
+}
+function dutyLogRow(r) {
+  return {
+    id: Number(r.id), dutyId: Number(r.duty_id), dueDate: r.due_date || '', doneDate: r.done_date, memo: r.memo || '',
+    attachmentId: r.attachment_id ? Number(r.attachment_id) : null, byId: r.by_id == null ? null : Number(r.by_id), byName: r.by_name || '',
+    createdAt: r.created_at, dutyTitle: r.duty_title || '', dutyCategory: r.duty_category || '', tplKey: r.duty_tpl || '', filename: r.filename || ''
+  };
+}
+async function listDutyLogs(opts = {}) {
+  const where = [], params = [];
+  if (opts.dutyId) { where.push('l.duty_id = ?'); params.push(Number(opts.dutyId)); }
+  if (opts.tplKey) { where.push('d.tpl_key = ?'); params.push(String(opts.tplKey)); }
+  if (opts.from) { where.push('l.done_date >= ?'); params.push(String(opts.from)); }
+  if (opts.to) { where.push('l.done_date <= ?'); params.push(String(opts.to)); }
+  const rows = await all(`SELECT l.*, d.title AS duty_title, d.category AS duty_category, d.tpl_key AS duty_tpl, a.filename AS filename
+    FROM duty_logs l JOIN safety_duties d ON d.id = l.duty_id LEFT JOIN attachments a ON a.id = l.attachment_id
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.done_date DESC, l.id DESC LIMIT ?`,
+    [...params, Math.min(50000, Math.max(1, Number(opts.limit) || 200))]);
+  return rows.map(dutyLogRow);
+}
+async function getDutyLog(id) {
+  const r = await get('SELECT * FROM duty_logs WHERE id = ?', [id]);
+  return r ? dutyLogRow(r) : null;
+}
+async function insertDutyLog(l) {
+  return insert(`INSERT INTO duty_logs (duty_id, due_date, done_date, memo, attachment_id, by_id, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [l.duty_id, l.due_date || '', l.done_date, l.memo || '', l.attachment_id ?? null, l.by_id ?? null, l.by_name || '', l.created_at]);
+}
+// 완료 기록과 다음 예정일을 한 번에 저장한다. 그 사이 다른 관리자가 먼저 완료했으면 null 을 돌려준다.
+async function completeDuty(id, move, log, nowIso) {
+  return tx(async () => {
+    if (move) {
+      const ch = (await run('UPDATE safety_duties SET next_due = ?, updated_at = ? WHERE id = ? AND next_due = ?',
+        [move.to, nowIso, id, move.from])).changes;
+      if (!ch) return null;
+    }
+    return insertDutyLog(log);
+  });
+}
+// 완료 기록을 지운다. 예정일을 채웠던 가장 최근 기록이면 그 예정일로 되돌린다.
+async function removeDutyLog(log, nowIso) {
+  return tx(async () => {
+    await run('DELETE FROM duty_logs WHERE id = ?', [log.id]);
+    if (!log.dueDate) return false;
+    const later = await get("SELECT id FROM duty_logs WHERE duty_id = ? AND due_date > ? LIMIT 1", [log.dutyId, log.dueDate]);
+    if (later) return false;
+    await run('UPDATE safety_duties SET next_due = ?, updated_at = ? WHERE id = ?', [log.dueDate, nowIso, log.dutyId]);
+    return true;
+  });
+}
+// 지난 일정·곧 다가올 일정 (할 일 목록과 종 배지에 쓴다)
+async function listDutiesDue(untilDate, limit = 50) {
+  const rows = await all(`${DUTY_SELECT} WHERE d.active = 1 AND d.next_due <> '' AND d.next_due <= ? ORDER BY d.next_due, d.id LIMIT ?`, [untilDate, limit]);
+  return rows.map(dutyRow);
+}
+
+/* 상시평가 이행 현황 — 한 달(KST from~to)의 의견청취·TBM 기록을 센다. */
+async function continuousAssessmentData({ from, to, fromIso, toIso }) {
+  const [opRows, tbmRows, inviteRows] = await Promise.all([
+    all('SELECT id, user_id, status, level, created_at FROM risk_opinions WHERE created_at >= ? AND created_at < ?', [fromIso, toIso]),
+    all('SELECT id, tbm_date FROM tbm_sessions WHERE tbm_date >= ? AND tbm_date <= ?', [from, to]),
+    all(`SELECT t.tbm_date, COUNT(*) AS invited, SUM(CASE WHEN i.signed_at IS NOT NULL THEN 1 ELSE 0 END) AS signed
+      FROM tbm_invites i JOIN tbm_sessions t ON t.id = i.tbm_id WHERE t.tbm_date >= ? AND t.tbm_date <= ? GROUP BY t.tbm_date`, [from, to])
+  ]);
+  const byDay = new Map();
+  for (const r of tbmRows) byDay.set(r.tbm_date, { sessions: (byDay.get(r.tbm_date) || { sessions: 0 }).sessions + 1, invited: 0, signed: 0 });
+  for (const r of inviteRows) { const d = byDay.get(r.tbm_date); if (d) { d.invited = num(r.invited); d.signed = num(r.signed); } }
+  return {
+    opinions: {
+      count: opRows.length,
+      participants: new Set(opRows.map(r => Number(r.user_id))).size,
+      resolved: opRows.filter(r => r.status === 'resolved').length,
+      high: opRows.filter(r => r.level === 'high').length,
+      days: [...new Set(opRows.map(r => kstDayOf(r.created_at)))].sort()
+    },
+    tbmByDay: byDay
   };
 }
 
@@ -2542,5 +2840,9 @@ module.exports = {
   listProposalReviews, listAllProposalReviews, getProposalReview, findProposalReviewByName, insertProposalReview, updateProposalReview, deleteProposalReview, deleteProposalReviewsOfProposal,
   listRiskOpinions, getRiskOpinion, insertRiskOpinion, updateRiskOpinion, deleteRiskOpinion, listRiskOpinionsForExport, riskSummary,
   listKeeperLogs, getKeeperLog, insertKeeperLog, updateKeeperLogProposal, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
-  workSummary
+  workSummary,
+  insertNotification, insertNotificationForAll, listNotifications, countUnreadNotifications, markNotificationsRead, pruneNotifications,
+  listTbmToSign, listNoticesToAck, listHandoversToAck, adminPending, listMyRecords,
+  listDuties, getDuty, getDutyByTpl, insertDuty, updateDuty, deleteDuty,
+  listDutyLogs, getDutyLog, completeDuty, removeDutyLog, listDutiesDue, continuousAssessmentData
 };
