@@ -2040,6 +2040,18 @@ async function listAllProposalReviews(max = 5000) {
   const rows = await all('SELECT * FROM proposal_reviews ORDER BY proposal_id DESC, id LIMIT ?', [n]);
   return rows.map(reviewRow);
 }
+// 기간 안에 접수된 제안 가운데 위원회 심사표가 있는 것 — 등급 계산은 server.js 가 한다.
+async function listReviewedProposals({ fromIso, toIso }) {
+  const rows = await all(`SELECT r.*, p.adjusted_grade AS p_adjusted FROM proposal_reviews r
+    JOIN safety_proposals p ON p.id = r.proposal_id WHERE p.created_at >= ? AND p.created_at < ? ORDER BY r.proposal_id, r.id`, [fromIso, toIso]);
+  const map = new Map();
+  for (const r of rows) {
+    const id = Number(r.proposal_id);
+    if (!map.has(id)) map.set(id, { id, adjustedGrade: r.p_adjusted || '', reviews: [] });
+    map.get(id).reviews.push(reviewRow(r));
+  }
+  return [...map.values()];
+}
 async function getProposalReview(id) {
   const r = await get('SELECT * FROM proposal_reviews WHERE id = ?', [id]);
   return r ? reviewRow(r) : null;
@@ -2837,7 +2849,7 @@ module.exports = {
   KEEPER_ITEMS, KEEPER_ITEM_LABEL,
   listProposals, getProposal, insertProposal, reviewProposal, deleteProposal, listProposalsForExport, proposalSummary,
   updateProposalFinal, updateProposalStatus,
-  listProposalReviews, listAllProposalReviews, getProposalReview, findProposalReviewByName, insertProposalReview, updateProposalReview, deleteProposalReview, deleteProposalReviewsOfProposal,
+  listProposalReviews, listAllProposalReviews, listReviewedProposals, getProposalReview, findProposalReviewByName, insertProposalReview, updateProposalReview, deleteProposalReview, deleteProposalReviewsOfProposal,
   listRiskOpinions, getRiskOpinion, insertRiskOpinion, updateRiskOpinion, deleteRiskOpinion, listRiskOpinionsForExport, riskSummary,
   listKeeperLogs, getKeeperLog, insertKeeperLog, updateKeeperLogProposal, confirmKeeperLog, deleteKeeperLog, listKeeperLogsForExport, keeperSummary,
   workSummary,

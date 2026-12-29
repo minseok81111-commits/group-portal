@@ -2166,12 +2166,12 @@ import sys
 raw=open(sys.argv[1],'rb').read()
 ok=(raw[:3]==b'\xef\xbb\xbf')
 txt=raw[3:].decode('utf-8')
-need=['산안위 개선제안','위험성평가 의견청취','안전지킴이 활동일지','[산안위 개선제안 등급 심사]','[위험성평가 의견청취]','[안전지킴이 활동일지]','등급 S','6대 점검항목','인원,순회점검,이슈,TBM 참여,개선제안,의견청취,안전지킴이']
+need=['산안위 개선제안','위험성평가 의견청취','안전지킴이 활동보고서','[산안위 개선제안 등급 심사]','[위험성평가 의견청취]','[안전지킴이 활동보고서]','등급 S','6대 점검항목','인원,순회점검,이슈,TBM 참여,개선제안,의견청취,안전지킴이']
 ok=ok and all(n in txt for n in need)
 print(('ok' if ok else 'bad'))
 PY
 )
-check "25-2" "200|ok" "$c_rep_csv_v29|$(echo "$rep_csv_v29")" "보고서 CSV v29 섹션: 핵심 지표 3줄 + [산안위 개선제안 등급 심사]·[위험성평가 의견청취]·[안전지킴이 활동일지] + 팀 표 신규 열 포함"
+check "25-2" "200|ok" "$c_rep_csv_v29|$(echo "$rep_csv_v29")" "보고서 CSV v29 섹션: 핵심 지표 3줄 + [산안위 개선제안 등급 심사]·[위험성평가 의견청취]·[안전지킴이 활동보고서] + 팀 표 신규 열 포함"
 
 # 25-3 전체 백업 JSON에 신규 3종 포함(자필 서명 포함 · 비번 해시 없음)
 curl -s -b "$A" "$BASE/api/admin/backup.json" -o "$WORK/backup_v29.json"
@@ -2220,7 +2220,7 @@ def acts(d): return {x['action']:x for x in d.get('logs',[])}
 a1=acts(pp); a2=acts(rv); a3=acts(kp)
 ok1=('proposal.create' in a1 and 'proposal.review' in a1 and 'proposal.export' in a1 and a1['proposal.review']['actionLabel']=='개선제안 등급 심사' and a1['proposal.review']['targetLabel'].startswith('개선제안 #') and a1['proposal.review']['category']=='proposal' and '등급=A' in a1['proposal.review']['detailText'])
 ok2=('risk.create' in a2 and 'risk.update' in a2 and 'risk.export' in a2 and a2['risk.update']['actionLabel']=='위험성평가 의견 조치' and a2['risk.update']['targetLabel'].startswith('의견청취 #') and a2['risk.update']['category']=='risk')
-ok3=('keeper.create' in a3 and 'keeper.confirm' in a3 and 'keeper.export' in a3 and a3['keeper.confirm']['actionLabel']=='안전지킴이 일지 확인' and a3['keeper.confirm']['targetLabel'].startswith('안전지킴이 #') and a3['keeper.confirm']['category']=='keeper')
+ok3=('keeper.create' in a3 and 'keeper.confirm' in a3 and 'keeper.export' in a3 and a3['keeper.confirm']['actionLabel']=='활동보고서 확인' and a3['keeper.confirm']['targetLabel'].startswith('안전지킴이 #') and a3['keeper.confirm']['category']=='keeper')
 cats={c['key']:c['label'] for c in allx.get('categories',[])}
 ok4=(cats.get('proposal')=='개선제안' and cats.get('risk')=='의견청취' and cats.get('keeper')=='안전지킴이')
 print('|'.join(['ok' if x else 'bad' for x in (ok1,ok2,ok3,ok4)])+'|'+str(len(pp.get('logs',[])))+'|'+str(len(rv.get('logs',[])))+'|'+str(len(kp.get('logs',[]))))
@@ -2618,6 +2618,22 @@ et28=$(curl -s -D - -o /dev/null "$BASE/" | grep -i '^etag:' | cut -d' ' -f2- | 
 c28et=$(curl -s -o /dev/null -w "%{http_code}" -H "If-None-Match: $et28" "$BASE/")
 gz28=$(curl -s -D - -o "$WORK/boot.gz" -b "$A" -H 'Accept-Encoding: gzip' "$BASE/api/bootstrap" | grep -ic '^content-encoding: gzip'); gzok28=$(python3 -c "import gzip,json,sys; print('ok' if json.loads(gzip.open(sys.argv[1]).read())['ok'] else 'bad')" "$WORK/boot.gz" 2>/dev/null)
 check "28-8" "ok|ok|ok|304|1|ok" "$(jget "$WORK/rs28.json" "(lambda m: 'ok' if len(m['before'])==5 and all(len(r)==4 for r in m['before']) and sum(c['count'] for r in m['before'] for c in r)==m['rated'] else 'bad')(d['riskMatrix'])")|$(python3 -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); s=json.dumps(d,ensure_ascii=False); print('ok' if 'safetyDuties' in s and 'dutyLogs' in s and 'password_hash' not in s else 'bad')" "$WORK/bk28.json")|$(jget "$WORK/ac28.json" "'ok' if d['logs'] and set(i['category'] for i in d['logs'])=={'duty'} else 'bad'")|$c28et|$gz28|$gzok28" "위험성 지도 5×4칸 합계 일치 · 백업에 일정과 완료 기록 포함(비밀번호 제외) · 활동 이력 분류 · 바뀌지 않은 화면 304 · 큰 응답 압축"
+
+# 28-9 위원회 심사표 등급 — 제안 목록의 등급을 센 값과 보고서·CSV 숫자가 같다
+get pl28 "$A" "/api/proposals?limit=200" >/dev/null; get rg28 "$A" "/api/reports/summary?range=month" >/dev/null; curl -s -b "$A" "$BASE/api/reports/summary.csv?range=month" -o "$WORK/rg28.csv"
+gr28=$(python3 - "$WORK/pl28.json" "$WORK/rg28.json" "$WORK/rg28.csv" "$MONTH_KST" <<'PY'
+import csv,datetime,io,json,sys
+kst=datetime.timezone(datetime.timedelta(hours=9))
+month=lambda s: datetime.datetime.fromisoformat(s.replace('Z','+00:00')).astimezone(kst).strftime('%Y-%m')
+want={k:0 for k in '가나다라'}
+for p in json.load(open(sys.argv[1],encoding='utf-8'))['proposals']:
+    if (p.get('committee') or {}).get('count') and p.get('finalGrade') in want and month(p['createdAt'])==sys.argv[4]: want[p['finalGrade']]+=1
+o=json.load(open(sys.argv[2],encoding='utf-8'))['proposals']['official']; got={g['key']:g['count'] for g in o['grades']}
+rows={r[0]:r[1] for r in csv.reader(io.StringIO(open(sys.argv[3],encoding='utf-8-sig').read())) if len(r)>1}
+print('ok' if got==want and o['graded']==sum(want.values()) else 'bad', 'ok' if all(rows.get(f'위원회 심사표 {k} 등급')==str(n) for k,n in want.items()) else 'bad', 'yes' if sum(want.values()) else 'none', want)
+PY
+)
+check "28-9" "ok|ok|yes" "$(echo "$gr28" | cut -d' ' -f1)|$(echo "$gr28" | cut -d' ' -f2)|$(echo "$gr28" | cut -d' ' -f3)" "보고서의 위원회 심사표 등급(가·나·다·라)이 제안 목록·CSV와 일치 ($(echo "$gr28" | cut -d' ' -f4-))"
 
 
 echo

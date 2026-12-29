@@ -1607,7 +1607,7 @@ const ACTIVITY_ACTION_LABEL = {
   'proposal.export_committee': '위원회 심사표 엑셀 받기', 'proposal.export_final': '최종 심사표 엑셀 받기',
   'risk.create': '위험성평가 의견 등록', 'risk.update': '위험성평가 의견 조치', 'risk.export': '의견청취 엑셀 받기',
   'risk.export_checklist': '위험요인 조사표(21문항) 엑셀 받기',
-  'keeper.create': '안전지킴이 일지 제출', 'keeper.confirm': '안전지킴이 일지 확인', 'keeper.export': '안전지킴이 엑셀 받기',
+  'keeper.create': '활동보고서 제출', 'keeper.confirm': '활동보고서 확인', 'keeper.export': '안전지킴이 엑셀 받기',
   'duty.create': '안전보건 일정 추가', 'duty.update': '안전보건 일정 수정', 'duty.delete': '안전보건 일정 삭제',
   'duty.done': '안전보건 일정 완료 기록', 'duty.undo': '안전보건 일정 완료 취소',
   'duty.import': '안전보건 기본 항목 불러오기', 'duty.export': '안전보건 일정 엑셀 받기',
@@ -2903,9 +2903,9 @@ app.get('/api/keeper-logs/export-data', requireAdmin, async (req, res) => {
 });
 app.get('/api/keeper-logs/:id/export.docx', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '활동보고서 번호가 올바르지 않습니다.', 'VALIDATION');
   const l = await db.getKeeperLog(id);
-  if (!l) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (!l) return err(res, 404, '활동보고서를 찾을 수 없습니다.', 'NOT_FOUND');
   await attachKeeperAuthor(l);
   const rec = keeperView(l, req.user);
   await attachKeeperPhotos(rec);
@@ -2916,9 +2916,9 @@ app.get('/api/keeper-logs/:id/export.docx', requireAdmin, async (req, res) => {
 
 app.get('/api/keeper-logs/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '활동보고서 번호가 올바르지 않습니다.', 'VALIDATION');
   const l = await db.getKeeperLog(id);
-  if (!l) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (!l) return err(res, 404, '활동보고서를 찾을 수 없습니다.', 'NOT_FOUND');
   await attachKeeperAuthor(l);
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, log: keeperView(l, req.user), items: KEEPER_ITEMS.map(k => ({ key: k, label: KEEPER_ITEM_LABEL[k] })),
@@ -2926,9 +2926,9 @@ app.get('/api/keeper-logs/:id', requireAuth, async (req, res) => {
 });
 app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '일지 번호가 올바르지 않습니다.', 'VALIDATION');
+  if (!Number.isInteger(id) || id <= 0) return err(res, 400, '활동보고서 번호가 올바르지 않습니다.', 'VALIDATION');
   const existing = await db.getKeeperLog(id);
-  if (!existing) return err(res, 404, '안전지킴이 일지를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (!existing) return err(res, 404, '활동보고서를 찾을 수 없습니다.', 'NOT_FOUND');
   if (existing.status === 'confirmed') return res.json({ ok: true, log: keeperView(existing, req.user), unchanged: true });
   const body = req.body || {};
   const comment = String(body.comment == null ? '' : body.comment).replace(/\r\n/g, '\n').trim();
@@ -2941,7 +2941,7 @@ app.patch('/api/keeper-logs/:id/confirm', requireAdmin, async (req, res) => {
   });
   await audit(req, 'keeper.confirm', id, { logDate: existing.logDate, by: req.user.login_id, hasComment: !!comment });
   await notify(req, existing.userId, {
-    kind: 'keeper', title: '안전지킴이 일지를 확인했습니다', link: `#/keeper/p/${id}`,
+    kind: 'keeper', title: '제출하신 활동보고서를 확인했습니다', link: `#/keeper/p/${id}`,
     body: `${kstMonthDay(existing.logDate)} ${existing.zone || ''} 활동${comment ? `. 확인 의견: ${comment}` : ''}`
   });
   res.json({ ok: true, log: keeperView(await attachKeeperAuthor(await db.getKeeperLog(id)), req.user) });
@@ -3030,7 +3030,7 @@ async function buildTodos(user) {
       now.push({ key: `admin-${type}`, type, title, body: days ? `가장 오래된 접수가 ${days}일 지났습니다.` : '오늘 접수했습니다.', status: `${p.count}건`, tone: 'now', count: p.count, link });
     };
     wait(pend.risk, 'risk', '위험요인 의견 조치하기', '#/risk-voice?tab=list');
-    wait(pend.keeper, 'keeper', '안전지킴이 일지 확인하기', '#/keeper?tab=list');
+    wait(pend.keeper, 'keeper', '안전지킴이 활동보고서 확인하기', '#/keeper?tab=list');
     wait(pend.proposals, 'proposal', '개선제안 심사하기', '#/proposals?tab=list');
     wait(pend.feedback, 'feedback', '포털 건의 처리하기', '#/admin/overview');
   }
@@ -3077,16 +3077,16 @@ app.get('/api/my-records', requireAuth, async (req, res) => {
   for (const p of r.proposals) {
     const step = { submitted: 1, reviewing: 2, adopted: 3, hold: 3 }[p.status] || 1;
     push('proposal', '개선제안', p.id, p.title, p.category || '', `#/proposals/p/${p.id}`, p.createdAt, ['접수', '심사', p.status === 'hold' ? '보류' : '채택'], step,
-      { submitted: '심사 대기', reviewing: '심사 중', adopted: '채택', hold: '보류' }[p.status] || '', { adopted: 'ok', hold: 'off' }[p.status] || 'now');
+      PROPOSAL_STATUS_LABEL[p.status] || '', { adopted: 'ok', hold: 'off' }[p.status] || 'now');
   }
   for (const o of r.risks) {
     const step = { open: 1, linked: 2, resolved: 3 }[o.status] || 1;
     push('risk', '위험요인 의견', o.id, o.hazard, o.zone, `#/risk-voice/p/${o.id}`, o.createdAt, ['접수', '점검 연계', '조치'], step,
-      { open: '검토 중', linked: '순회점검 연계', resolved: '조치 완료' }[o.status] || '', o.status === 'resolved' ? 'ok' : 'now');
+      RISK_STATUS_LABEL[o.status] || '', o.status === 'resolved' ? 'ok' : 'now');
   }
   for (const k of r.keepers) {
-    push('keeper', '안전지킴이', k.id, `${kstMonthDay(k.logDate)} 활동일지`, [k.zone, k.shift].filter(Boolean).join(' '), `#/keeper/p/${k.id}`, k.createdAt, ['제출', '확인'], k.status === 'confirmed' ? 2 : 1,
-      k.status === 'confirmed' ? '확인 완료' : '확인 대기', k.status === 'confirmed' ? 'ok' : 'now');
+    push('keeper', '안전지킴이', k.id, `${kstMonthDay(k.logDate)} 활동보고서`, [k.zone, k.shift].filter(Boolean).join(' '), `#/keeper/p/${k.id}`, k.createdAt, ['제출', '확인'], k.status === 'confirmed' ? 2 : 1,
+      KEEPER_STATUS_LABEL[k.status] || '', k.status === 'confirmed' ? 'ok' : 'now');
   }
   for (const h of r.handovers) {
     push('handover', '인수인계', h.id, h.content, `${h.zone} ${h.shift}`, '#/handover', h.createdAt, ['작성', '확인'], h.ackAt ? 2 : 1,
@@ -3354,12 +3354,23 @@ app.post('/api/handovers/:id/ack', requireAuth, async (req, res) => {
 /* ---------------------------------------------- 보고서 · 통계 (#/reports) */
 // 로그인한 직원 모두가 현장 통계를 열람한다(기존 현장 기능과 같은 requireAuth 정책).
 // 집계는 실제 DB 테이블만 사용하며, 기간은 KST 날짜 기준 range=week|month|30d 또는 start·end 로 받는다.
+// 공식 심사표의 등급(가·나·다·라)은 위원 점수로 계산하는 값이라 여기서 세어 붙인다. 최종 심사표에서 조정했으면 조정한 등급을 쓴다.
+async function reportData(r) {
+  const opts = { from: r.from, to: r.to, days: r.days, nowIso: nowIso(), ...kstRangeIso(r.from, r.to) };
+  const [data, reviewed] = await Promise.all([db.reportSummary(opts), db.listReviewedProposals(opts)]);
+  const n = Object.fromEntries(PROPOSAL_GRADE_BANDS.map(b => [b.key, 0]));
+  let graded = 0;
+  for (const p of reviewed) {
+    const g = p.adjustedGrade || proposalAggregate(p.reviews).grade;
+    if (n[g] != null) { n[g]++; graded++; }
+  }
+  data.proposals.official = { graded, grades: PROPOSAL_GRADE_BANDS.map(b => ({ key: b.key, range: b.range, count: n[b.key] })) };
+  return data;
+}
 app.get('/api/reports/summary', requireAuth, async (req, res) => {
   const r = reportRangeFromQuery(req.query);
   if (r.error) return err(res, 400, r.error, r.code);
-  const data = await db.reportSummary({
-    from: r.from, to: r.to, fromIso: r.fromIso, toIso: r.toIso, days: r.days, nowIso: nowIso()
-  });
+  const data = await reportData(r);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     ok: true,
@@ -3386,7 +3397,7 @@ function reportCsvBody(data, range, req) {
   row('TBM 서명률', `${data.tbm.signRate}%`, `개설 ${data.tbm.sessions}회차 · 서명 ${data.tbm.signed}/${data.tbm.invites}명 · 현장 서명 ${data.tbm.guests}건`);
   row('산안위 개선제안', data.proposals.total, `채택·시행 ${data.proposals.adopted}건 (${data.proposals.adoptRate}%) · 평균 점수 ${data.proposals.avgScore == null ? '-' : data.proposals.avgScore + '점'}`);
   row('위험성평가 의견청취', data.riskOpinions.total, `조치 완료 ${data.riskOpinions.resolved}건 (${data.riskOpinions.resolveRate}%) · 상 위험 ${data.riskOpinions.high}건 · 순회점검 연계 ${data.riskOpinions.linkedPatrol}건`);
-  row('안전지킴이 활동일지', data.keeperLogs.total, `확인 완료 ${data.keeperLogs.confirmed}건 (${data.keeperLogs.confirmRate}%) · 주의 ${data.keeperLogs.warn} · 불량 ${data.keeperLogs.bad}`);
+  row('안전지킴이 활동보고서', data.keeperLogs.total, `확인 완료 ${data.keeperLogs.confirmed}건 (${data.keeperLogs.confirmRate}%) · 주의 ${data.keeperLogs.warn} · 불량 ${data.keeperLogs.bad}`);
   row('공지·인수인계', `인수인계 ${data.handovers.total}건`, `인계 확인 ${data.handovers.acked}건 (${data.handovers.ackRate}%) · 최근 공지 평균 열람률 ${data.notices.avgReadRate}%`);
   blank();
   row('[순회점검 일자별 추이]');
@@ -3426,6 +3437,7 @@ function reportCsvBody(data, range, req) {
   row('상태', '건수', '비율');
   for (const s of data.proposals.byStatus) row(s.label, s.count, `${s.pct}%`);
   row('합계', data.proposals.total, data.proposals.total ? '100%' : '0%');
+  for (const g of data.proposals.official.grades) row(`위원회 심사표 ${g.key} 등급`, g.count, g.range);
   row('등급 S', data.proposals.grades.S, '');
   row('등급 A', data.proposals.grades.A, '');
   row('등급 B', data.proposals.grades.B, '');
@@ -3442,9 +3454,9 @@ function reportCsvBody(data, range, req) {
   row('사진 첨부', data.riskOpinions.photos, '');
   row('순회점검 연계', data.riskOpinions.linkedPatrol, '');
   blank();
-  row('[안전지킴이 활동일지]');
+  row('[안전지킴이 활동보고서]');
   row('항목', '값');
-  row('일지 건수', data.keeperLogs.total);
+  row('보고서 건수', data.keeperLogs.total);
   row('확인 완료', data.keeperLogs.confirmed);
   row('확인 대기', data.keeperLogs.pending);
   row('활동 일수', data.keeperLogs.days);
@@ -3458,9 +3470,7 @@ function reportCsvBody(data, range, req) {
 app.get('/api/reports/summary.csv', requireAuth, async (req, res) => {
   const r = reportRangeFromQuery(req.query);
   if (r.error) return err(res, 400, r.error, r.code);
-  const data = await db.reportSummary({
-    from: r.from, to: r.to, fromIso: r.fromIso, toIso: r.toIso, days: r.days, nowIso: nowIso()
-  });
+  const data = await reportData(r);
   const body = reportCsvBody(data, r, req);
   await audit(req, 'report.export', `${r.from}~${r.to}`, { period: r.label, start: r.from, end: r.to, count: data.patrol.total + data.issues.total });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -3475,10 +3485,9 @@ async function monthlyReportData(month) {
   const prevMonth = duties.addMonths(month + '-01', -1).slice(0, 7);
   const nextMonth = duties.addMonths(month + '-01', 1).slice(0, 7);
   const cur = duties.monthRange(month), prev = duties.monthRange(prevMonth), next = duties.monthRange(nextMonth);
-  const today = kstDate(new Date()), at = nowIso();
-  const summary = r => db.reportSummary({ from: r.from, to: r.to, days: r.days, nowIso: at, ...kstRangeIso(r.from, r.to) });
+  const today = kstDate(new Date());
   const [now, before, ca, items, logs, pending] = await Promise.all([
-    summary(cur), summary(prev), continuousAssessment(month), db.listDuties(), db.listDutyLogs({ from: cur.from, to: cur.to, limit: 500 }), db.adminPending()
+    reportData(cur), reportData(prev), continuousAssessment(month), db.listDuties(), db.listDutyLogs({ from: cur.from, to: cur.to, limit: 500 }), db.adminPending()
   ]);
   const dutyItems = items.map(d => dutyView(d, today));
   const late = dutyItems.filter(d => d.state === 'late');
@@ -3492,13 +3501,13 @@ function monthlyConclusion(d) {
   const did = [];
   if (r.total) did.push(`위험요인 의견 ${r.total}건 가운데 ${r.resolved}건을 조치했습니다`);
   if (t.sessions) did.push(`TBM을 ${t.sessions}회 열어 서명률 ${t.signRate}%를 기록했습니다`);
-  if (k.total) did.push(`안전지킴이 일지 ${k.total}건 가운데 ${k.confirmed}건을 확인했습니다`);
+  if (k.total) did.push(`안전지킴이 활동보고서 ${k.total}건 가운데 ${k.confirmed}건을 확인했습니다`);
   if (p.total) did.push(`개선제안 ${p.total}건을 받았습니다`);
   const first = did.length ? `${m}에는 ${did.slice(0, 2).join('. ')}.` : `${m}에는 포털에 남은 안전보건 기록이 없습니다.`;
   const left = [];
   if (d.pending.risk.count) left.push(`의견 조치 ${d.pending.risk.count}건`);
   if (d.pending.proposals.count) left.push(`제안 심사 ${d.pending.proposals.count}건`);
-  if (d.pending.keeper.count) left.push(`일지 확인 ${d.pending.keeper.count}건`);
+  if (d.pending.keeper.count) left.push(`활동보고서 확인 ${d.pending.keeper.count}건`);
   if (d.late.length) left.push(`예정일이 지난 일정 ${d.late.length}건`);
   const second = left.length ? `남은 일은 ${left.join(', ')}입니다.` : '남은 조치는 없습니다.';
   return `${first} ${second}`;
@@ -3727,6 +3736,8 @@ async function attachmentDataUrl(aid) {
   } catch (e) { return null; }
 }
 
+// 받침에 맞는 조사를 붙인다: 활동기간은, 입사일자는
+const withTopic = s => { const c = String(s).charCodeAt(String(s).length - 1) - 0xAC00; return s + (c >= 0 && c < 11172 && c % 28 ? '은' : '는'); };
 /* ---------- TBM 회의록 입력 정리 (생성·보완 공용) ---------- */
 async function normalizeTbmRecordInput(body, req, opts = {}) {
   const b = body || {};
@@ -3736,7 +3747,7 @@ async function normalizeTbmRecordInput(body, req, opts = {}) {
   for (const [ck, col, max, label] of TBM_RECORD_TEXT_INPUTS) {
     if (partial && !has(ck)) continue;
     const v = String(b[ck] == null ? '' : b[ck]).replace(/\r\n/g, '\n').trim();
-    if (v.length > max) return { error: `${label}은(는) ${max}자 이하로 입력해 주세요.`, code: 'TOO_LONG' };
+    if (v.length > max) return { error: `${withTopic(label)} ${max}자 이하로 입력해 주세요.`, code: 'TOO_LONG' };
     fields[col] = v;
   }
   if (opts.forCreate) {
@@ -3752,7 +3763,7 @@ async function normalizeTbmRecordInput(body, req, opts = {}) {
   for (const [ck, col, label] of [['activityStart', 'activity_start', '활동 시작 시각'], ['activityEnd', 'activity_end', '활동 종료 시각']]) {
     if (partial && !has(ck)) continue;
     const v = String(b[ck] == null ? '' : b[ck]).trim();
-    if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return { error: `${label}은(는) HH:MM 형식이어야 합니다.`, code: 'BAD_TIME' };
+    if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return { error: `${withTopic(label)} 06:55처럼 입력해 주세요.`, code: 'BAD_TIME' };
     fields[col] = v;
   }
   if (fields.activity_start !== undefined && fields.activity_end !== undefined && fields.activity_start && fields.activity_end && fields.activity_end < fields.activity_start) {
@@ -4122,7 +4133,7 @@ async function normalizeKeeperV34(body) {
   const fields = {};
   const str = (key, max, label) => {
     const v = String(b[key] == null ? '' : b[key]).replace(/\r\n/g, '\n').trim();
-    if (v.length > max) return `${label}은(는) ${max}자 이하로 입력해 주세요.`;
+    if (v.length > max) return `${withTopic(label)} ${max}자 이하로 입력해 주세요.`;
     return null;
   };
   const textDefs = [

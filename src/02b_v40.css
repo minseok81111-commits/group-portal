@@ -426,6 +426,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .pp-selbox { display: none; }
 .view.is-picking .pp-selbox { display: inline-flex; min-height: 40px; }
 /* 선택한 건 인쇄: 휴대폰은 글 한 줄 + 단추 한 줄, PC는 모두 한 줄 */
+#propSelBar:empty { display: none; }
 .pp-selbar { gap: 8px; padding: 12px; border-style: solid; color: var(--ink-2); }
 .pp-selbar > span { display: inline-flex; align-items: center; gap: 4px; }
 .pp-selbar > span:first-child { color: var(--brand-ink); font-weight: var(--fw-semibold); }
@@ -520,6 +521,9 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .rep-kpi-l { order: 1; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .rep-kpi-s { order: 3; font-size: var(--fs-xs); }
 .rep-card-h h3 { font-size: var(--fs-base); }
+.rep-hbar-fill[style="width:0%"] { min-width: 0; }
+.rep-mini.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rep-sub-h small { color: var(--ink-3); }
 .ig-plat, .ig-plat.on { background: none; border-color: var(--line); }
 .ig-plat.on { border-color: var(--brand-ink); }
 .ig-list { margin: 0; }

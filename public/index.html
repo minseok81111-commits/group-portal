@@ -5470,6 +5470,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .pp-selbox { display: none; }
 .view.is-picking .pp-selbox { display: inline-flex; min-height: 40px; }
 /* 선택한 건 인쇄: 휴대폰은 글 한 줄 + 단추 한 줄, PC는 모두 한 줄 */
+#propSelBar:empty { display: none; }
 .pp-selbar { gap: 8px; padding: 12px; border-style: solid; color: var(--ink-2); }
 .pp-selbar > span { display: inline-flex; align-items: center; gap: 4px; }
 .pp-selbar > span:first-child { color: var(--brand-ink); font-weight: var(--fw-semibold); }
@@ -5564,6 +5565,9 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .rep-kpi-l { order: 1; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .rep-kpi-s { order: 3; font-size: var(--fs-xs); }
 .rep-card-h h3 { font-size: var(--fs-base); }
+.rep-hbar-fill[style="width:0%"] { min-width: 0; }
+.rep-mini.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rep-sub-h small { color: var(--ink-3); }
 .ig-plat, .ig-plat.on { background: none; border-color: var(--line); }
 .ig-plat.on { border-color: var(--brand-ink); }
 .ig-list { margin: 0; }
@@ -11520,7 +11524,7 @@ function pageChangelog() {
     { ic: "refresh", t: "쓰던 내용 임시저장", d: "쓰다가 다른 화면으로 가거나 연결이 끊겨도 내용이 이 기기에 남아 이어서 쓸 수 있습니다." },
     { ic: "search", t: "빠른 검색", d: "상단 돋보기에서 메뉴와 공지, 내 기록을 바로 찾습니다. ‘ㅇㅎㅅ’처럼 자음만 넣어도 찾습니다." },
     { ic: "eye", t: "글씨 크기 고르기", d: "내 계정에서 보통, 크게, 더 크게 가운데 고르면 모든 화면에 바로 적용됩니다." },
-    { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험 의견을 TBM에 바로 넣을 수도 있습니다." }
+    { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험요인 의견을 TBM에 바로 넣을 수도 있습니다." }
   ];
   const rel = [
     { ic: "camera", t: "사진·파일 첨부, 한글 버튼으로", d: "사진 선택·교체·삭제를 한글 버튼 하나로 끝내고, 고른 사진은 그 자리에서 미리보기로 바로 확인합니다." },
@@ -11535,7 +11539,7 @@ function pageChangelog() {
     { ic: "star", t: "HS2사업팀 브랜드 아이콘 · 스플래시", d: "홈 화면 아이콘과 시작 화면에 공식 마크와 'HS2사업팀' 이름을 새겼습니다." }
   ];
   const prev = [
-    { t: "현장 페이퍼리스 기반", d: "개선제안 · 위험성평가 의견청취 · 안전지킴이 활동일지를 온라인으로 옮기고 자필 서명·사진 첨부·관리자 검토 흐름을 갖췄습니다." },
+    { t: "현장 페이퍼리스 기반", d: "개선제안 · 위험성평가 의견청취 · 안전지킴이 활동보고서를 온라인으로 옮기고 자필 서명·사진 첨부·관리자 검토 흐름을 갖췄습니다." },
     { t: "공식 서식 반영", d: "위원회 심사표·최종 심사표, 위험요인 조사표, TBM 회의록 등 현장에서 쓰던 공식 양식을 화면에 맞게 정리했습니다." },
     { t: "모바일 포털 정리", d: "홈 · 실시간 톡 · 순회점검 · 이슈 조치 · 공지 · 교대 인수인계 · 안전자료실 · 보고서 · 조직도를 모바일 화면 하나로 묶었습니다." },
     { t: "운영 · 보안 강화", d: "계정과 운영 현황 관리, 개인정보 수집 동의, 화면 최적화로 대규모 현장에서 안정적으로 쓸 수 있게 다듬었습니다." }
@@ -11874,6 +11878,9 @@ function repKpiHtml(k) {
     <span class="rep-kpi-s">${esc(k.sub)}</span>
   </div>`;
 }
+// 셀 대상이 없으면 0% 대신 '-' 로 보여 준다(0%는 하나도 처리하지 못했다는 뜻으로 읽힌다).
+const repRate = (rate, total) => (Number(total) ? { v: repNum(rate), unit: "%" } : { v: "-", unit: "" });
+function repRateHtml(rate, total) { const r = repRate(rate, total); return `<b>${r.v}${r.unit ? `<em>${r.unit}</em>` : ""}</b>`; }
 function repHBarHtml(label, pct, valueText, tone) {
   const w = Math.max(0, Math.min(100, Number(pct) || 0));
   return `<div class="rep-hbar">
@@ -11923,8 +11930,8 @@ function reportBodyHtml() {
   const teams = d.teams || [];
   const kpis = [
     { tone: "brand", ic: "walk", v: repNum(p.total), unit: "건", label: "순회점검", sub: `이상·조치 필요 ${repNum(p.flagged)}건 · 조치 후 사진 ${repNum(p.resolved)}건` },
-    { tone: "ok", ic: "alert", v: repNum(iss.doneRate), unit: "%", label: "이슈 처리율", sub: `조치 완료 ${repNum(iss.done)} · 조치 중 ${repNum(iss.doing)} · 미조치 ${repNum(iss.open)}` },
-    { tone: "cyan", ic: "hardhat", v: repNum(t.signRate), unit: "%", label: "TBM 서명률", sub: `개설 ${repNum(t.sessions)}회차 · 서명 ${repNum(t.signed)}/${repNum(t.invites)}명` },
+    { tone: "ok", ic: "alert", ...repRate(iss.doneRate, iss.total), label: "이슈 처리율", sub: `조치 완료 ${repNum(iss.done)} · 조치 중 ${repNum(iss.doing)} · 미조치 ${repNum(iss.open)}` },
+    { tone: "cyan", ic: "hardhat", ...repRate(t.signRate, t.invites), label: "TBM 서명률", sub: `개설 ${repNum(t.sessions)}회차 · 서명 ${repNum(t.signed)}/${repNum(t.invites)}명` },
     { tone: "violet", ic: "megaphone", v: repNum(h.total), unit: "건", label: "공지·인수인계", sub: `최근 공지 평균 열람률 ${repNum(nt.avgReadRate)}%` }
   ].map(repKpiHtml).join("");
 
@@ -11947,7 +11954,7 @@ function reportBodyHtml() {
   const issueCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("alert", "sm")}<h3>이슈 현황</h3><span class="rep-card-meta">총 ${repNum(iss.total)}건</span></div>
     <div class="rep-card-b">
-      <div class="rep-metric"><b>${repNum(iss.doneRate)}<em>%</em></b><span>처리율 · 조치 완료 ${repNum(iss.done)}/${repNum(iss.total)}건</span></div>
+      <div class="rep-metric">${repRateHtml(iss.doneRate, iss.total)}<span>처리율 · 조치 완료 ${repNum(iss.done)}/${repNum(iss.total)}건</span></div>
       ${iss.total ? `<div class="rep-hbars">${(iss.byStatus || []).map(s => repHBarHtml(s.label, s.pct, `${repNum(s.count)}건 · ${repNum(s.pct)}%`, s.key === "done" ? "is-ok" : s.key === "doing" ? "is-warn" : "is-bad")).join("")}</div>` : repEmptyHtml("기간 내 등록된 이슈가 없습니다.")}
     </div>
   </section>`;
@@ -11955,7 +11962,7 @@ function reportBodyHtml() {
   const tbmCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("hardhat", "sm")}<h3>모바일 TBM</h3><span class="rep-card-meta">개설 ${repNum(t.sessions)}회차</span></div>
     <div class="rep-card-b">
-      <div class="rep-metric"><b>${repNum(t.signRate)}<em>%</em></b><span>자필 서명률 · ${repNum(t.signed)}/${repNum(t.invites)}명</span></div>
+      <div class="rep-metric">${repRateHtml(t.signRate, t.invites)}<span>자필 서명률 · ${repNum(t.signed)}/${repNum(t.invites)}명</span></div>
       <div class="rep-progress" role="img" aria-label="TBM 서명률 ${repNum(t.signRate)}%"><i style="width:${Math.max(0, Math.min(100, Number(t.signRate) || 0))}%"></i></div>
       <div class="rep-mini">
         <div class="rep-mini-i"><b>${repNum(t.sessions)}</b><span>개설 회차</span></div>
@@ -11973,22 +11980,26 @@ function reportBodyHtml() {
   const ro = d.riskOpinions || { total: 0, open: 0, linked: 0, resolved: 0, resolveRate: 0, high: 0, mid: 0, low: 0, photos: 0, linkedPatrol: 0, byStatus: [], byLevel: [] };
   const kl = d.keeperLogs || { total: 0, pending: 0, confirmed: 0, confirmRate: 0, days: 0, warn: 0, bad: 0, byItem: [], byStatus: [] };
   const prGrades = pr.grades || { S: 0, A: 0, B: 0, C: 0 };
+  const prOfficial = pr.official && Array.isArray(pr.official.grades) ? pr.official : null;   // 위원회 심사표로 정해진 가·나·다·라
+  const prQuick = (Number(prGrades.S) || 0) + (Number(prGrades.A) || 0) + (Number(prGrades.B) || 0) + (Number(prGrades.C) || 0);
   const propCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("file", "sm")}<h3>개선제안 등급 심사</h3><span class="rep-card-meta">총 ${repNum(pr.total)}건</span></div>
     <div class="rep-card-b">
-      <div class="rep-metric"><b>${repNum(pr.adoptRate)}<em>%</em></b><span>채택률 · 채택 ${repNum(pr.adopted)}/${repNum(pr.total)}건${pr.avgScore == null ? "" : ` · 평균 ${repNum(pr.avgScore)}점`}</span></div>
+      <div class="rep-metric">${repRateHtml(pr.adoptRate, pr.total)}<span>채택률 · 채택 ${repNum(pr.adopted)}/${repNum(pr.total)}건${pr.avgScore == null ? "" : ` · 평균 ${repNum(pr.avgScore)}점`}</span></div>
       ${pr.total ? `<div class="rep-hbars">${(pr.byStatus || []).map(s => repHBarHtml(s.label, s.pct, `${repNum(s.count)}건 · ${repNum(s.pct)}%`, s.key === "adopted" ? "is-ok" : s.key === "reviewing" ? "is-warn" : s.key === "hold" ? "is-bad" : "is-brand")).join("")}</div>
-      <div class="rep-mini">
+      ${prOfficial ? `<div class="rep-sub-h">위원회 심사표 등급 <small>${prOfficial.graded ? `${repNum(prOfficial.graded)}건 심사` : "아직 없음"}</small></div>
+      <div class="rep-mini is-4">${prOfficial.grades.map(g => `<div class="rep-mini-i"><b>${repNum(g.count)}</b><span>${esc(g.key)} 등급</span></div>`).join("")}</div>` : ""}
+      ${!prOfficial || prQuick ? `${prOfficial ? `<div class="rep-sub-h">심사 입력 등급 <small>${repNum(prQuick)}건 입력</small></div>` : ""}<div class="rep-mini">
         <div class="rep-mini-i"><b>${repNum(prGrades.S)}</b><span>S 등급</span></div>
         <div class="rep-mini-i"><b>${repNum(prGrades.A)}</b><span>A 등급</span></div>
         <div class="rep-mini-i"><b>${repNum(prGrades.B)}</b><span>B 등급</span></div>
-      </div>` : repEmptyHtml("기간 내 접수된 개선제안이 없습니다.")}
+      </div>` : ""}` : repEmptyHtml("기간 내 접수된 개선제안이 없습니다.")}
     </div>
   </section>`;
   const riskCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("chat", "sm")}<h3>위험성평가 의견청취</h3><span class="rep-card-meta">총 ${repNum(ro.total)}건</span></div>
     <div class="rep-card-b">
-      <div class="rep-metric"><b>${repNum(ro.resolveRate)}<em>%</em></b><span>조치율 · 조치 완료 ${repNum(ro.resolved)}/${repNum(ro.total)}건</span></div>
+      <div class="rep-metric">${repRateHtml(ro.resolveRate, ro.total)}<span>조치율 · 조치 완료 ${repNum(ro.resolved)}/${repNum(ro.total)}건</span></div>
       ${ro.total ? `<div class="rep-mini">
         <div class="rep-mini-i is-warn"><b>${repNum(ro.high)}</b><span>상 위험</span></div>
         <div class="rep-mini-i is-brand"><b>${repNum(ro.mid)}</b><span>중 위험</span></div>
@@ -12002,23 +12013,23 @@ function reportBodyHtml() {
     </div>
   </section>`;
   const keeperCard = `<section class="card rep-card">
-    <div class="rep-card-h">${icon("shieldc", "sm")}<h3>안전지킴이 활동일지</h3><span class="rep-card-meta">총 ${repNum(kl.total)}건 · ${repNum(kl.days)}일</span></div>
+    <div class="rep-card-h">${icon("shieldc", "sm")}<h3>안전지킴이 활동보고서</h3><span class="rep-card-meta">총 ${repNum(kl.total)}건 · ${repNum(kl.days)}일</span></div>
     <div class="rep-card-b">
-      <div class="rep-metric"><b>${repNum(kl.confirmRate)}<em>%</em></b><span>확인율 · 확인 완료 ${repNum(kl.confirmed)}/${repNum(kl.total)}건</span></div>
+      <div class="rep-metric">${repRateHtml(kl.confirmRate, kl.total)}<span>확인율 · 확인 완료 ${repNum(kl.confirmed)}/${repNum(kl.total)}건</span></div>
       ${kl.total ? `<div class="rep-mini">
         <div class="rep-mini-i is-ok"><b>${repNum(kl.confirmed)}</b><span>확인 완료</span></div>
         <div class="rep-mini-i is-warn"><b>${repNum(kl.pending)}</b><span>확인 대기</span></div>
         <div class="rep-mini-i is-brand"><b>${repNum(kl.warn + kl.bad)}</b><span>주의·불량 항목</span></div>
       </div>
       <div class="rep-sub-h">${icon("shieldc", "sm")}6대 점검항목 주의·불량 <small>주의 ${repNum(kl.warn)} · 불량 ${repNum(kl.bad)}</small></div>
-      <div class="rep-hbars">${(kl.byItem || []).map(it => repHBarHtml(KEEPER_ITEM_SHORT[it.key] || it.label, it.issueRate || 0, `${repNum(it.warn + it.bad)}건 (${repNum(it.warn)}/${repNum(it.bad)})`, it.bad > 0 ? "is-bad" : "is-warn")).join("")}</div>` : repEmptyHtml("기간 내 제출된 활동일지가 없습니다.")}
+      <div class="rep-hbars">${(kl.byItem || []).map(it => repHBarHtml(KEEPER_ITEM_SHORT[it.key] || it.label, it.issueRate || 0, `${repNum(it.warn + it.bad)}건 (${repNum(it.warn)}/${repNum(it.bad)})`, it.bad > 0 ? "is-bad" : "is-warn")).join("")}</div>` : repEmptyHtml("기간 내 제출된 활동보고서가 없습니다.")}
     </div>
   </section>`;
 
   const noticeHtml = (nt.recent || []).length ? nt.recent.map(n => `<div class="rep-notice">
       <div class="rep-notice-top"><b class="rep-notice-t">${esc(n.title)}</b><span class="rep-notice-pct">${repNum(n.pct)}%</span></div>
       <div class="rep-progress"><i style="width:${Math.max(0, Math.min(100, Number(n.pct) || 0))}%"></i></div>
-      <div class="rep-notice-meta"><span class="mono">${esc(n.publishedAt || "")}</span><span>읽음 ${repNum(n.read)} / 활성 ${repNum(n.total)}명</span></div>
+      <div class="rep-notice-meta"><span class="mono">${esc(fpDateLabel(n.publishedAt))}</span><span>읽음 ${repNum(n.read)} / 활성 ${repNum(n.total)}명</span></div>
     </div>`).join("") : repEmptyHtml("발행된 공지가 없습니다.");
   const hoNoticeCard = `<section class="card rep-card">
     <div class="rep-card-h">${icon("megaphone", "sm")}<h3>교대 인수인계 · 공지 열람</h3><span class="rep-card-meta">최근 공지 ${repNum(nt.recentCount)}건 기준</span></div>
@@ -12026,7 +12037,7 @@ function reportBodyHtml() {
       <div class="rep-mini">
         <div class="rep-mini-i"><b>${repNum(h.total)}</b><span>기간 내 인수인계</span></div>
         <div class="rep-mini-i is-ok"><b>${repNum(h.acked)}</b><span>인계 확인 (${repNum(h.ackRate)}%)</span></div>
-        <div class="rep-mini-i is-brand"><b>${repNum(nt.avgReadRate)}%</b><span>최근 공지 평균 열람률</span></div>
+        <div class="rep-mini-i is-brand"><b>${(nt.recent || []).length ? `${repNum(nt.avgReadRate)}%` : "-"}</b><span>최근 공지 평균 열람률</span></div>
       </div>
       <div class="rep-sub-h">${icon("eye", "sm")}최근 공지 열람률 <small>활성 계정 ${repNum(nt.activeUsers)}명 기준</small></div>
       ${noticeHtml}
@@ -12054,7 +12065,7 @@ function reportBodyHtml() {
 
   return `<div class="rep-print-only">
       <div class="rep-print-title">휴먼TSS 시설·안전 포털 — 보고서·통계</div>
-      <div class="rep-print-meta">조회 기간: ${esc(repRangeNote())} · 생성: ${esc(d.generatedLabel || "")}</div>
+      <div class="rep-print-meta">조회 기간: ${esc(repRangeNote())} · 생성: ${esc(fpDateLabel(d.generatedLabel))}</div>
     </div>
     <div class="rep-kpis">${kpis}</div>
     <section class="card rep-card" id="riskMapCard"><div class="rep-card-h"><h3>위험성 지도</h3></div><div class="rep-card-b">${riskMapHtml(d.riskMatrix)}</div></section>
@@ -12064,7 +12075,7 @@ function reportBodyHtml() {
     ${keeperCard}
     ${hoNoticeCard}
     ${teamCard}
-    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(d.generatedLabel || "")}</span></p>`;
+    <p class="rep-foot">${icon("info", "sm")}<span>집계 기준: 순회점검·이슈·인수인계는 기간 내 등록 시각(KST), TBM은 실시일 기준입니다. 이상·조치 필요는 점검 전/후 사진이 첨부된 순회점검 건이며, 공지 열람률은 최근 발행 공지 5건을 활성 계정 기준으로 계산한 평균입니다. 생성 ${esc(fpDateLabel(d.generatedLabel))}</span></p>`;
 }
 function pageReports() {
   const chips = REP_RANGES.map(r => {
@@ -12359,7 +12370,7 @@ function pageTbm() {
     <div class="pagehead compact">
       <div class="grow">
         <h2 class="ptitle">모바일 TBM</h2>
-        <p class="desc">${isAdmin() ? "TBM 일지를 개설하고 초대한 근무자의 자필 서명을 한곳에서 취합합니다." : "초대된 TBM 내용을 확인하고 손가락으로 자필 서명해 주세요."}</p>
+        <p class="desc">${isAdmin() ? "TBM을 개설하고 초대한 근무자의 자필 서명을 한곳에서 모읍니다." : "초대된 TBM 내용을 확인하고 손가락으로 자필 서명해 주세요."}</p>
       </div>
       ${isAdmin() ? `<div class="tools"><a class="btn solid sm" id="tbmNewLink" href="#/tbm/new" data-act="go" data-to="#/tbm/new">${icon("plus", "sm")}새 TBM 개설</a></div>` : ""}
     </div>
@@ -12457,7 +12468,7 @@ function tbmRecordCardHtml(d) {
     <div class="fp-kv tbm-rec-kv">
       ${kv("실시일자", tbmDateLabel(t.tbmDate))}${kv("활동시간", time)}
       ${kv("대상 Post", t.targetPost || t.zone || "-")}${kv("주기 구분", t.cycle || "-")}
-      ${kv("활동주관", [t.hostOrg, t.hostPosition, t.hostName || t.createdByName].filter(Boolean).join(" · "))}${kv("촬영일자", t.tbmDate || "-")}
+      ${kv("활동주관", [t.hostOrg, t.hostPosition, t.hostName || t.createdByName].filter(Boolean).join(" · "))}${kv("촬영일자", fpDateLabel(t.tbmDate) || "-")}
     </div>
     ${hostSig ? `<div class="fp-sec" style="margin-top:8px"><div class="fp-sec-h">${icon("paperclip", "sm")}활동주관 서명</div><div class="fp-sign-box">${hostSig}</div></div>` : ""}
     <div class="fp-sec" style="margin-top:10px"><div class="fp-sec-h">${icon("alert", "sm")}잠재위험요인과 대책</div>
@@ -12470,7 +12481,7 @@ function tbmRecordCardHtml(d) {
       <div class="fp-kv"><div><span>작업 전 안전점검</span><b style="white-space:pre-wrap">${esc(t.preCheckNote || "-")}</b></div>
       <div><span>작업 후 결과</span><b style="white-space:pre-wrap">${esc(t.postResultNote || "-")}</b></div>
       <div><span>미참자 전달 · 숙지</span><b style="white-space:pre-wrap">${esc(t.absenteeNote || "-")}</b></div></div></div>
-    ${photos.length ? `<div class="fp-sec" style="margin-top:10px"><div class="fp-sec-h">${icon("camera", "sm")}활동 사진 <span class="v34-sub">촬영일자 자동 표기 · ${esc(t.tbmDate || "")}</span></div><div class="tbm-rec-photos" style="margin-top:6px">${photos.join("")}</div></div>` : ""}
+    ${photos.length ? `<div class="fp-sec" style="margin-top:10px"><div class="fp-sec-h">${icon("camera", "sm")}활동 사진 <span class="v34-sub">촬영일자 자동 표기 · ${esc(fpDateLabel(t.tbmDate))}</span></div><div class="tbm-rec-photos" style="margin-top:6px">${photos.join("")}</div></div>` : ""}
   </div>`;
 }
 function tbmEditFormHtml(d) {
@@ -13483,14 +13494,14 @@ async function tbmFillFromRisk(id) {
     if (t && !t.value.trim()) t.value = `${Number(d.mo)}/${Number(d.d)} ${o.zone || "현장"} 위험요인 공유 TBM`;
     const a = appendLine("#tbmHazards", o.hazard), b = appendLine("#tbmMeasures", o.actionResult || o.opinion);
     draftTouch("tbm");
-    toast(a || b ? "위험 의견을 TBM 내용에 넣었습니다" : "이미 들어 있는 내용입니다", "check");
+    toast(a || b ? "위험요인 의견을 TBM 내용에 넣었습니다" : "이미 들어 있는 내용입니다", "check");
   } catch (e) { toast(e.message, "alert"); }
 }
 async function loadTbmRiskPicks() {
   try {
     const list = ((await api("/api/risk-opinions")).opinions || []).slice(0, 5), box = $("#tbmPicks");
     if (!box || !list.length) return;
-    box.innerHTML = `<details class="fold is-card"><summary>최근 위험 의견에서 넣기 <span>${list.length}</span>${icon("chev", "sm")}</summary>
+    box.innerHTML = `<details class="fold is-card"><summary>최근 위험요인 의견에서 넣기 <span>${list.length}</span>${icon("chev", "sm")}</summary>
       <div class="ib-list">${list.map(o => `<div class="ib-row is-static"><span class="ib-b"><b>${esc(o.hazard)}</b><span>${esc([o.zone, `위험 ${o.levelLabel || ""}`, o.statusLabel].filter(Boolean).join(", "))}</span></span><button class="btn ghost sm" type="button" data-act="tbmFromRisk" data-id="${o.id}">넣기</button></div>`).join("")}</div></details>`;
   } catch (e) { /* 없어도 TBM 개설에는 지장이 없다 */ }
 }
@@ -14577,7 +14588,7 @@ function committeeReviewsHtml() {
       <div class="cm-rv-top">
         <span class="cm-rv-name">${esc(rv.reviewerName || "심사위원")}</span>
         ${excl ? `<span class="cm-tag is-warn">심사 제외</span>` : `<span class="pp-grade ${ppGradeClass(rv.grade)}">${esc(rv.grade || "–")}</span><b class="cm-rv-total">${esc(round1c(rv.total))}<i>/120</i></b>`}
-        <span class="cm-rv-date">${esc(rv.reviewDate || "")}</span>
+        <span class="cm-rv-date">${esc(fpDateLabel(rv.reviewDate))}</span>
       </div>
       ${excl ? (rv.excludedReason ? `<div class="cm-rv-sub">사유 · ${esc(rv.excludedReason)}</div>` : `<div class="cm-rv-sub">제척 사유 미기재</div>`)
         : `<div class="cm-rv-sc">${crits.map(cr => `<span><i>${esc(cr.label)}</i><b>${rv.scores && rv.scores[cr.key] != null ? esc(rv.scores[cr.key]) : "-"}<em>/${cr.max}</em></b></span>`).join("")}</div>`}
@@ -14624,7 +14635,7 @@ function committeeSummaryHtml() {
     </div>
     ${committeeBarsHtml(agg)}
     <div class="cm-bands">${bands.map(b => `<span class="cm-band${finalGrade === b.key ? " on" : ""}"><b>${esc(b.key)}</b><i>${esc(b.range)}</i></span>`).join("")}</div>
-    ${p.hasFinal ? `<div class="cm-final-info"><div><span>최종 확정</span><b>${esc(p.finalDate || "-")}${p.chairName ? " · 심사위원장 " + esc(p.chairName) : ""}</b></div>${p.reviewOpinion ? `<p class="cm-final-op">${icon("chat", "sm")}${esc(p.reviewOpinion)}</p>` : ""}</div>` : ""}
+    ${p.hasFinal ? `<div class="cm-final-info"><div><span>최종 확정</span><b>${esc(fpDateLabel(p.finalDate) || "-")}${p.chairName ? " · 심사위원장 " + esc(p.chairName) : ""}</b></div>${p.reviewOpinion ? `<p class="cm-final-op">${icon("chat", "sm")}${esc(p.reviewOpinion)}</p>` : ""}</div>` : ""}
   </div>`;
 }
 function finalFormHtml() {
@@ -14675,7 +14686,7 @@ function committeeSheetPrintHtml(p, rv) {
   }).join("");
   return `<section class="pd-sheet pd-sheet-committee">
     <h1 class="pd-print-title">안전보건 개선제안 심사표(위원회 심사)</h1>
-    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(rv.reviewDate || "")}</td><th>심사위원</th><td>${esc(rv.reviewerName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
+    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(fpDateLabel(rv.reviewDate))}</td><th>심사위원</th><td>${esc(rv.reviewerName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
     <table class="pd-print-table pd-sheet-table"><colgroup><col style="width:14%"><col style="width:30%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:8.4%"><col style="width:14%"></colgroup>
       <thead><tr><th rowspan="2">항목(배점)</th><th rowspan="2">착안사항</th><th colspan="5">평가점수</th><th rowspan="2">득점</th></tr><tr>${crits[0].levels.map(lv => `<th class="lv">${esc(lv)}</th>`).join("")}</tr></thead>
       <tbody>${rows}</tbody>
@@ -14703,7 +14714,7 @@ function finalSheetPrintHtml(p, agg) {
   const scope = p.appliedScope || "";
   return `<section class="pd-sheet pd-sheet-final">
     <h1 class="pd-print-title">안전보건 개선제안 심사표(최종 심사)</h1>
-    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(p.finalDate || "")}</td><th>심사위원장</th><td>${esc(p.chairName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
+    <table class="pd-print-meta"><tr><th>심사일</th><td>${esc(fpDateLabel(p.finalDate))}</td><th>심사위원장</th><td>${esc(p.chairName || "")} (인)</td></tr><tr><th>제 목</th><td colspan="3">${esc(p.title || "")}</td></tr></table>
     <table class="pd-print-table pd-sheet-table pd-final-table"><colgroup><col style="width:5%"><col style="width:11%"><col style="width:29%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:9.4%"><col style="width:8%"></colgroup>
       <thead><tr><th rowspan="2">구분</th><th rowspan="2">항목(배점)</th><th rowspan="2">착안사항</th><th colspan="5">평가점수</th><th rowspan="2">득점</th></tr><tr>${crits[0].levels.map(lv => `<th class="lv">${esc(lv)}</th>`).join("")}</tr></thead>
       <tbody>${bodyRows}<tr class="grade-row"><th colspan="2">적용 등급</th><td class="g" colspan="4">${esc(finalGrade ? finalGrade + " 등급" : "-")}</td><td class="sc" colspan="3">${esc(total)} / ${proposalTotalMax()}</td></tr></tbody>
@@ -14888,7 +14899,7 @@ function proposalListHtml() {
   if (!PROPOSALS.loaded) return `<div class="card empty">${icon("clock")}<b>개선제안을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
   if (!PROPOSALS.items.length) {
     const filtered = PROPOSALS.statusFilter !== "all" || PROPOSALS.q;
-    return `<div class="card"><div class="empty">${icon("file")}<b>${filtered ? "조건에 맞는 개선제안이 없습니다" : "아직 등록된 개선제안이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "위에서 첫 개선제안을 작성해 보세요."}</span></div></div>`;
+    return `<div class="card"><div class="empty">${icon("file")}<b>${filtered ? "조건에 맞는 개선제안이 없습니다" : "아직 등록된 개선제안이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "쓰기 탭에서 첫 개선제안을 써 보세요."}</span></div></div>`;
   }
   return `<div class="fp-list">${PROPOSALS.items.map(ppCardHtml).join("")}</div>`;
 }
@@ -15184,13 +15195,13 @@ function rvCardHtml(o) {
       ${badge(o.statusLabel || RISK_STATUS_LABEL[o.status] || o.status, RISK_STATUS_TONE[o.status] || "neutral")}
       <span class="rv-lv l-${esc(o.level)}">위험 ${esc(o.levelLabel || RISK_LEVEL_LABEL[o.level] || "")}</span>
       ${o.checklistSummary ? `<span class="rv-ck-chip${o.checklistSummary.bad ? " has-bad" : ""}">${icon("clip", "sm")}21문항 · 불량 ${o.checklistSummary.bad}</span>` : ""}
-      <span class="fp-meta-i">${icon("pin", "sm")}${esc(o.zone || "구역 미지정")}</span>
       ${o.patrolId ? `<span class="rv-link-chip">${icon("walk", "sm")}점검 #${o.patrolId}</span>` : ""}
     </div>
     <div class="fp-card-title">${esc(o.hazard)}</div>
     <div class="fp-card-desc">${esc(o.opinion || "")}</div>
     <div class="fp-card-foot">
       <span class="fp-meta-i">${icon("user", "sm")}${esc(o.userName || "운영")}</span>
+      <span class="fp-meta-i">${icon("pin", "sm")}${esc(o.zone || "구역 미지정")}</span>
       <span class="fp-meta-i">${icon("clock", "sm")}${esc(o.createdLabel || "")}</span>
       ${o.actionResult ? `<span class="rv-sign-ok">${icon("checkc", "sm")}조치결과</span>` : ""}
       <span class="fp-arrow">${icon("chev", "sm")}</span>
@@ -15202,7 +15213,7 @@ function riskListHtml() {
   if (!RISK.loaded) return `<div class="card empty">${icon("clock")}<b>의견청취 기록을 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
   if (!RISK.items.length) {
     const filtered = RISK.statusFilter !== "all" || RISK.q;
-    return `<div class="card"><div class="empty">${icon("chat")}<b>${filtered ? "조건에 맞는 의견이 없습니다" : "아직 등록된 의견이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "위에서 첫 의견을 남겨 주세요."}</span></div></div>`;
+    return `<div class="card"><div class="empty">${icon("chat")}<b>${filtered ? "조건에 맞는 의견이 없습니다" : "아직 등록된 의견이 없습니다"}</b><span>${filtered ? "다른 상태·검색어로 찾아보세요." : "쓰기 탭에서 첫 의견을 써 보세요."}</span></div></div>`;
   }
   return `<div class="fp-list">${RISK.items.map(rvCardHtml).join("")}</div>`;
 }
@@ -15824,7 +15835,7 @@ function keeperFormItemsHtml() {
 }
 function keeperStatHtml() {
   const s = KEEPER.summary || { total: 0, pending: 0, confirmed: 0, today: 0 };
-  return `<div class="fp-stat-i t-brand"><span>전체 일지</span><b>${Number(s.total) || 0}</b></div>
+  return `<div class="fp-stat-i t-brand"><span>전체 보고서</span><b>${Number(s.total) || 0}</b></div>
     <div class="fp-stat-i t-warn"><span>확인 대기</span><b>${Number(s.pending) || 0}</b></div>
     <div class="fp-stat-i t-ok"><span>확인 완료</span><b>${Number(s.confirmed) || 0}</b></div>
     <div class="fp-stat-i"><span>오늘</span><b>${Number(s.today) || 0}</b></div>`;
@@ -15839,6 +15850,9 @@ function keeperFilterChipsHtml() {
   return list.map(f => `<button type="button" class="chip${KEEPER.statusFilter === f.k ? " on" : ""}" data-act="keepFilter" data-f="${f.k}">${f.l} <span class="n">${f.n}</span></button>`).join("");
 }
 function kpCardHtml(l) {
+  const meta = `<span class="fp-meta-i">${icon("user", "sm")}${esc(l.userName || "지킴이")}</span>
+      <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
+      <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>`;
   if (keeperHasV34(l)) {
     const score = l.riskScore != null ? Number(l.riskScore) : (Number(l.likelihood) > 0 && Number(l.severity) > 0 ? Number(l.likelihood) * Number(l.severity) : null);
     const lv = KEEPER_RISK_LEVELS.find(x => x.label === l.riskLevel || x.key === l.riskLevel) || keeperRiskLevelOf(score);
@@ -15848,16 +15862,14 @@ function kpCardHtml(l) {
         ${badge(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status, KEEPER_STATUS_TONE[l.status] || "neutral")}
         ${lv ? `<span class="krz-lv" data-k="${lv.key}">위험성 ${score != null ? esc(score) : "-"} · ${esc(lv.label)}</span>` : ""}
         <span class="pp-cat">${esc(l.shift || "근무조")}</span>
-        <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
-        <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>
-        <span class="fp-arrow">${icon("chev", "sm")}</span>
       </div>
-      <div class="fp-card-title">${esc(l.userName || "지킴이")} · ${esc(l.hazardFactor || l.hazardType || "활동보고서")}</div>
+      <div class="fp-card-title">${esc(l.hazardFactor || l.hazardType || "활동보고서")}</div>
       <div class="fp-card-desc">${esc((l.actionContent || l.surveyResult || "").slice(0, 80))}</div>
       <div class="fp-card-foot">
-        ${l.activityPeriod ? `<span class="fp-meta-i">${icon("cal", "sm")}${esc(l.activityPeriod)}</span>` : ""}
+        ${meta}
         ${l.proposalLinked ? `<span class="rv-sign-ok">${icon("file", "sm")}개선제안 #${esc(l.proposalId || "")}</span>` : ""}
         ${l.signatureData ? `<span class="rv-sign-ok">${icon("checkc", "sm")}서명</span>` : ""}
+        <span class="fp-arrow">${icon("chev", "sm")}</span>
       </div>
     </a>`;
   }
@@ -15867,24 +15879,23 @@ function kpCardHtml(l) {
     <div class="fp-card-top">
       ${badge(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status, KEEPER_STATUS_TONE[l.status] || "neutral")}
       <span class="pp-cat">${esc(l.shift || "근무조")}</span>
-      <span class="fp-meta-i">${icon("pin", "sm")}${esc(l.zone || "구역 미지정")}</span>
-      <span class="fp-meta-i">${icon("cal", "sm")}${esc(fpDateLabel(l.logDate))}</span>
-      <span class="fp-arrow">${icon("chev", "sm")}</span>
     </div>
-    <div class="fp-card-title">${esc(l.userName || "지킴이")} · ${issues ? `주의·불량 ${issues}건` : "6대 항목 모두 양호"}</div>
+    <div class="fp-card-title">${issues ? `주의·불량 ${issues}건` : "6대 항목 모두 양호"}</div>
     <div class="kp-dots" aria-label="6대 점검항목 상태">${KEEPER_ITEMS.map(k => `<span class="kp-dot s-${it[k.key] || "ok"}" title="${esc(k.label)}"></span>`).join("")}</div>
+    <div class="fp-card-desc">${esc((l.guidance || "계도·시정 없음").slice(0, 80))}</div>
     <div class="fp-card-foot">
-      <span class="fp-meta-i">${icon("paperclip", "sm")}${esc((l.guidance || "계도·시정 없음").slice(0, 40))}</span>
+      ${meta}
       ${l.signatureData ? `<span class="rv-sign-ok">${icon("checkc", "sm")}서명</span>` : ""}
+      <span class="fp-arrow">${icon("chev", "sm")}</span>
     </div>
   </a>`;
 }
 function keeperListHtml() {
-  if (KEEPER.err) return `<div class="card rep-state is-err">${icon("alert")}<b>안전지킴이 일지를 불러오지 못했습니다</b><span>${esc(KEEPER.err)}</span><button class="btn ghost sm" type="button" data-act="keepRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
-  if (!KEEPER.loaded) return `<div class="card empty">${icon("clock")}<b>안전지킴이 일지를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+  if (KEEPER.err) return `<div class="card rep-state is-err">${icon("alert")}<b>활동보고서를 불러오지 못했습니다</b><span>${esc(KEEPER.err)}</span><button class="btn ghost sm" type="button" data-act="keepRetry">${icon("refresh", "sm")}다시 불러오기</button></div>`;
+  if (!KEEPER.loaded) return `<div class="card empty">${icon("clock")}<b>활동보고서를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
   if (!KEEPER.items.length) {
     const filtered = KEEPER.statusFilter !== "all" || KEEPER.dateFilter;
-    return `<div class="card"><div class="empty">${icon("shieldc")}<b>${filtered ? "조건에 맞는 활동일지가 없습니다" : "아직 제출된 활동일지가 없습니다"}</b><span>${filtered ? "다른 날짜·상태로 찾아보세요." : "위에서 첫 활동일지를 작성해 보세요."}</span></div></div>`;
+    return `<div class="card"><div class="empty">${icon("shieldc")}<b>${filtered ? "조건에 맞는 활동보고서가 없습니다" : "아직 제출된 활동보고서가 없습니다"}</b><span>${filtered ? "다른 날짜·상태로 찾아보세요." : "쓰기 탭에서 첫 활동보고서를 써 보세요."}</span></div></div>`;
   }
   return `<div class="fp-list">${KEEPER.items.map(kpCardHtml).join("")}</div>`;
 }
@@ -16058,7 +16069,7 @@ function pageKeeper() {
       </div>
     </div>
     <div class="fp-list" id="keepList">${keeperListHtml()}</div>
-    ${xpToolbarHtml("keeper", `<a class="btn ghost sm" id="keepCsvLink" href="/api/keeper-logs/export.csv" download>${icon("download", "sm")}기존 일지 CSV</a>`)}`)}
+    ${xpToolbarHtml("keeper", `<a class="btn ghost sm" id="keepCsvLink" href="/api/keeper-logs/export.csv" download>${icon("download", "sm")}점검 항목 CSV</a>`)}`)}
   </div>`;
 }
 /* 작성 순서 막대 — 어디까지 썼는지 보여 주고, 누르면 그 칸으로 간다. */
@@ -16180,7 +16191,7 @@ async function loadKeeper() {
     if (Array.isArray(res.statuses)) KEEPER.statuses = res.statuses;
     KEEPER.loaded = true;
   } catch (err) {
-    KEEPER.err = err.message || "안전지킴이 일지를 불러오지 못했습니다.";
+    KEEPER.err = err.message || "활동보고서를 불러오지 못했습니다.";
     KEEPER.items = []; KEEPER.loaded = true;
   } finally {
     KEEPER.loading = false;
@@ -16206,7 +16217,7 @@ function keeperPrintHtml(l) {
     <h1 class="pd-print-title">안전지킴이 활동일지</h1>
     <p class="pd-print-sub">휴먼TSS 시설·안전 포털 — HS2사업팀</p>
     <table class="pd-print-meta">
-      <tr><th>활동일</th><td>${esc(l.logDate || "")}</td><th>근무조</th><td>${esc(l.shift || "-")}</td></tr>
+      <tr><th>활동일</th><td>${esc(fpDateLabel(l.logDate))}</td><th>근무조</th><td>${esc(l.shift || "-")}</td></tr>
       <tr><th>구역</th><td>${esc(l.zone || "-")}</td><th>지킴이</th><td>${esc(l.userName || "")}</td></tr>
       <tr><th>부서</th><td>${esc(l.deptPath || "-")}</td><th>제출일시</th><td>${esc(l.createdLabel || "")}</td></tr>
     </table>
@@ -16255,9 +16266,9 @@ function keeperV34DetailHtml(l) {
     <div class="card pad kp-rec-v34">
       <div class="fp-sec-h">${icon("file", "sm")}Ⅰ. 기본 정보</div>
       <div class="fp-kv">
-        <div><span>입사 일자</span><b>${esc(l.hireDate || "-")}</b></div>
+        <div><span>입사 일자</span><b>${esc(fpDateLabel(l.hireDate) || "-")}</b></div>
         <div><span>활동 기간</span><b>${esc(l.activityPeriod || "-")}</b></div>
-        <div><span>활동일 · 근무조</span><b>${esc(l.logDate || "-")} · ${esc(l.shift || "-")}</b></div>
+        <div><span>활동일 · 근무조</span><b>${esc(fpDateLabel(l.logDate) || "-")} · ${esc(l.shift || "-")}</b></div>
         <div><span>구역</span><b>${esc(l.zone || "-")}</b></div>
       </div>
     </div>
@@ -16313,7 +16324,7 @@ function keeperV34DetailHtml(l) {
       </div>
     </div>
     ${admin && l.status !== "confirmed" ? `<form class="card form-card kp-confirm-card" id="keepConfirmForm" autocomplete="off" novalidate>
-      <div class="fc-title">${icon("checkc", "sm")}일지 확인 처리</div>
+      <div class="fc-title">${icon("checkc", "sm")}활동보고서 확인</div>
       <div class="fld"><label for="keepConfirmComment">확인 코멘트 (선택)</label><textarea class="input" id="keepConfirmComment" rows="2" maxlength="1000" placeholder="현장 점검 확인 의견을 남겨 주세요"></textarea></div>
       <div class="form-msg" id="keepConfirmMsg"></div>
       <div class="form-actions">
@@ -16325,15 +16336,15 @@ function keeperV34DetailHtml(l) {
 function keeperDetailBodyHtml() {
   const l = KEEPER.detail;
   if (!l) {
-    if (KEEPER.detailErr) return `<div class="card rep-state is-err">${icon("alert")}<b>안전지킴이 일지를 불러오지 못했습니다</b><span>${esc(KEEPER.detailErr)}</span><button class="btn ghost sm" type="button" data-act="go" data-to="#/keeper">목록으로</button></div>`;
-    return `<div class="card empty">${icon("clock")}<b>안전지킴이 일지를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
+    if (KEEPER.detailErr) return `<div class="card rep-state is-err">${icon("alert")}<b>활동보고서를 불러오지 못했습니다</b><span>${esc(KEEPER.detailErr)}</span><button class="btn ghost sm" type="button" data-act="go" data-to="#/keeper">목록으로</button></div>`;
+    return `<div class="card empty">${icon("clock")}<b>활동보고서를 불러오는 중입니다</b><span>잠시만 기다려 주세요.</span></div>`;
   }
   if (keeperHasV34(l)) return keeperV34DetailHtml(l);
   const admin = isAdmin();
   const it = l.items || {};
   return `<div class="fp-detail-head">
       <div class="chips">${badge(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status, KEEPER_STATUS_TONE[l.status] || "neutral")}<span class="pp-cat">${esc(l.shift || "근무조")}</span><span class="pp-cat">${esc(fpDateLabel(l.logDate))}</span></div>
-      <h2 class="fp-dtitle">${esc(l.userName || "지킴이")} · 안전지킴이 활동일지</h2>
+      <h2 class="fp-dtitle">${esc(l.userName || "지킴이")} · 안전지킴이 활동보고서</h2>
       <div class="fp-dmeta">
         <span class="fp-meta-i">${icon("user", "sm")}${esc(l.userName || "")}</span>
         <span class="fp-meta-i">${icon("building", "sm")}${esc(l.deptPath || "-")}</span>
@@ -16361,7 +16372,7 @@ function keeperDetailBodyHtml() {
       </div>
     </div>
     ${admin && l.status !== "confirmed" ? `<form class="card form-card kp-confirm-card" id="keepConfirmForm" autocomplete="off" novalidate>
-      <div class="fc-title">${icon("checkc", "sm")}일지 확인 처리</div>
+      <div class="fc-title">${icon("checkc", "sm")}활동보고서 확인</div>
       <div class="fld"><label for="keepConfirmComment">확인 코멘트 (선택)</label><textarea class="input" id="keepConfirmComment" rows="2" maxlength="1000" placeholder="현장 점검 확인 의견을 남겨 주세요"></textarea></div>
       <div class="form-msg" id="keepConfirmMsg"></div>
       <div class="form-actions">
@@ -16374,7 +16385,7 @@ function pageKeeperDetail(id) {
   const sid = String(id);
   if (String(KEEPER.detailId) !== sid) { KEEPER.detailId = sid; KEEPER.detail = null; KEEPER.detailErr = ""; KEEPER.detailLoading = false; }
   return `<div class="page fp-detail-page kp-detail-page" id="keepDetailPage">
-    <button class="backbtn" type="button" data-act="go" data-to="#/keeper">${icon("chev-l", "sm")}안전지킴이</button>
+    <button class="backbtn" type="button" data-act="go" data-to="#/keeper">${icon("chev-l", "sm")}안전지킴이 활동보고서</button>
     <div id="keepDetailBody">${keeperDetailBodyHtml()}</div>
     <div class="pd-print-wrap" id="keepPrintWrap">${KEEPER.detail ? keeperPrintHtml(KEEPER.detail) : ""}</div>
   </div>`;
@@ -16393,7 +16404,7 @@ async function loadKeeperDetail(id) {
     KEEPER.detail = res.log || null;
   } catch (err) {
     if (KEEPER.detailId !== String(id)) return;
-    KEEPER.detail = null; KEEPER.detailErr = err.message || "안전지킴이 일지를 불러오지 못했습니다."; KEEPER.detailStatus = err.status || 0;
+    KEEPER.detail = null; KEEPER.detailErr = err.message || "활동보고서를 불러오지 못했습니다."; KEEPER.detailStatus = err.status || 0;
   } finally {
     if (KEEPER.detailId === String(id)) { KEEPER.detailLoading = false; paintKeeperDetail(); }
   }
@@ -16469,12 +16480,12 @@ async function onKeeperConfirm() {
   if (btn) { btn.disabled = true; btn.textContent = "처리 중…"; }
   try {
     await api(`/api/keeper-logs/${encodeURIComponent(l.id)}/confirm`, { method: "PATCH", body: { comment } });
-    toast("일지를 확인 완료 처리했습니다", "check");
+    toast("활동보고서를 확인했습니다", "check");
     await loadKeeperDetail(l.id);
     refreshBootstrap().catch(() => {});
     loadWorkSummary();
   } catch (err) {
-    showErr(err.message || "일지를 확인 처리하지 못했습니다.");
+    showErr(err.message || "활동보고서를 확인 처리하지 못했습니다.");
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = `${icon("check", "sm")}확인 완료 처리`; }
   }
@@ -16731,7 +16742,7 @@ function tbmRecordPrintHtml(rec) {
       <thead><tr><th>번호</th><th>구분</th><th>성명</th><th>사번</th><th>소속</th><th>자필 서명</th><th>서명시각</th></tr></thead>
       <tbody>${rows.length ? rows.join("") : `<tr><td colspan="7" class="pd-col-c">초대된 대상자가 없습니다.</td></tr>`}</tbody>
     </table>
-    ${photos.length ? `<h2 class="pd-print-h2">활동 사진 <span class="pd-note">(촬영일자 ${esc(t.tbmDate || "-")})</span></h2><div style="display:flex;gap:8px;justify-content:center;align-items:flex-start">${photos.join("")}</div>` : ""}
+    ${photos.length ? `<h2 class="pd-print-h2">활동 사진 <span class="pd-note">(촬영일자 ${esc(fpDateLabel(t.tbmDate) || "-")})</span></h2><div style="display:flex;gap:8px;justify-content:center;align-items:flex-start">${photos.join("")}</div>` : ""}
     <p class="pd-print-foot">휴먼TSS · HS2사업팀 — 사업장 TBM(Tool Box Meeting) 회의록</p>
   </div>`;
 }
@@ -16754,8 +16765,8 @@ function keeperV34PrintHtml(l) {
     <table class="pd-print-meta">
       <tr><th>성명</th><td><b>${esc(l.userName || "-")}</b></td><th>사번</th><td>${esc(l.sabun || "-")}</td></tr>
       <tr><th>팀/파트명</th><td>${esc(l.deptPath || "-")}</td><th>직책</th><td>${esc(l.position || "-")}</td></tr>
-      <tr><th>입사 일자</th><td>${esc(l.hireDate || "-")}</td><th>활동 기간</th><td>${esc(l.activityPeriod || "-")}</td></tr>
-      <tr><th>활동일 · 근무조</th><td>${esc(l.logDate || "-")} · ${esc(l.shift || "-")}</td><th>구역</th><td>${esc(l.zone || "-")}</td></tr>
+      <tr><th>입사 일자</th><td>${esc(fpDateLabel(l.hireDate) || "-")}</td><th>활동 기간</th><td>${esc(l.activityPeriod || "-")}</td></tr>
+      <tr><th>활동일 · 근무조</th><td>${esc(fpDateLabel(l.logDate) || "-")} · ${esc(l.shift || "-")}</td><th>구역</th><td>${esc(l.zone || "-")}</td></tr>
     </table>
     <h2 class="pd-print-h2">Ⅱ. 주요 활동 내용</h2>
     <table class="pd-print-table">

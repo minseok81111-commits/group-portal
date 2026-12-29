@@ -889,6 +889,7 @@ function monthlyReportBlocks(d) {
   const cnt = (n, extra) => (n ? `${n}건${extra ? ` (${extra})` : ''}` : '없음');
   const tbmText = t => (t.sessions ? `${t.sessions}회 (서명률 ${t.signRate}%)` : '없음');
   const lvl = Object.fromEntries((now.riskOpinions.byLevel || []).map(x => [x.key, x.count]));
+  const graded = ((now.proposals.official && now.proposals.official.grades) || []).filter(g => g.count);
   const out = [
     dp(`${d.label} 안전보건 월간 보고서`, { size: RP.title, bold: true, align: 'center', color: '0A2F5C', line: 320, before: 60, after: 100 }),
     dp(`${d.dateLabel}, ${d.orgLabel} ${d.author}`, { size: RP.sub, align: 'center', color: '4B5B73', after: 200, line: 300 }),
@@ -898,9 +899,10 @@ function monthlyReportBlocks(d) {
     mTable(['항목', m, pm], [
       [mCell('위험요인 의견', { bold: true }), c(cnt(now.riskOpinions.total, `조치 ${now.riskOpinions.resolved}건`)), c(cnt(before.riskOpinions.total, `조치 ${before.riskOpinions.resolved}건`))],
       [mCell('TBM', { bold: true }), c(tbmText(now.tbm)), c(tbmText(before.tbm))],
-      [mCell('안전지킴이 일지', { bold: true }), c(cnt(now.keeperLogs.total, `확인 ${now.keeperLogs.confirmed}건`)), c(cnt(before.keeperLogs.total, `확인 ${before.keeperLogs.confirmed}건`))],
+      [mCell('안전지킴이 활동보고서', { bold: true }), c(cnt(now.keeperLogs.total, `확인 ${now.keeperLogs.confirmed}건`)), c(cnt(before.keeperLogs.total, `확인 ${before.keeperLogs.confirmed}건`))],
       [mCell('개선제안', { bold: true }), c(cnt(now.proposals.total, `채택 ${now.proposals.adopted}건`)), c(cnt(before.proposals.total, `채택 ${before.proposals.adopted}건`))]
     ], [32, 34, 34]),
+    ...(graded.length ? [mNote(`심사표로 심사를 마친 개선제안의 등급은 ${graded.map(g => `${g.key} ${g.count}건`).join(', ')}입니다.`)] : []),
     mH('2. 왜 하는 일인가요?'),
     mP('새 위험성평가 지침이 2026년 11월 4일부터 시행되었습니다. 최초평가 뒤 매월 근로자가 참여하는 평가를 하면 정기평가를 한 것으로 봅니다.'),
     mP('상시근로자 50명 이상 사업장은 2027년 1월 1일부터 위험성평가를 하지 않거나 근로자 참여, 결과 공유, 기록 보존을 지키지 않으면 과태료 대상입니다.'),
@@ -922,7 +924,7 @@ function monthlyReportBlocks(d) {
   const left = [];
   if (d.pending.risk.count) left.push(['위험요인 의견 조치', c(`${d.pending.risk.count}건`)]);
   if (d.pending.proposals.count) left.push(['개선제안 심사', c(`${d.pending.proposals.count}건`)]);
-  if (d.pending.keeper.count) left.push(['안전지킴이 일지 확인', c(`${d.pending.keeper.count}건`)]);
+  if (d.pending.keeper.count) left.push(['안전지킴이 활동보고서 확인', c(`${d.pending.keeper.count}건`)]);
   for (const x of d.late.slice(0, 6)) left.push([x.title, mCell(x.ddayLabel, { align: 'center', bold: true, color: 'B3261E' })]);
   if (left.length) out.push(mTable(['남은 일', '건수 또는 기한'], left, [66, 34]));
   else out.push(mP('오늘 기준으로 남은 조치가 없습니다.'));
