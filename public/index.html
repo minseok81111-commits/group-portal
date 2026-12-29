@@ -8607,7 +8607,7 @@ function pageInbox() {
   INBOX.tab = ["todo", "alerts", "mine"].includes(t) ? t : "todo";
   const cur = INBOX.tab;
   return `<div class="page">
-    <div class="pagehead compact"><div class="grow"><h2 class="ptitle">할 일과 알림</h2><p class="desc">처리하면 목록에서 바로 사라집니다.</p></div></div>
+    <div class="pagehead compact"><div class="grow"><h2 class="ptitle">할 일과 알림</h2><p class="desc">처리할 일과 알림, 내가 올린 기록을 한곳에서 봅니다.</p></div></div>
     ${viewTabsHtml("ibTabs", "할 일과 알림", [{ k: "todo", t: "할 일", n: INBOX.brief.todoCount }, { k: "alerts", t: "알림", n: INBOX.brief.unread }, { k: "mine", t: "내 기록", n: 0 }], cur)}
     ${viewPanelHtml("ibTabs", "todo", cur, `<div id="ibWork">${workEnvHtml()}</div><div id="ibTodo">${todoListHtml()}</div>`)}
     ${viewPanelHtml("ibTabs", "alerts", cur, `<div id="ibAlerts">${alertListHtml()}</div>`)}
