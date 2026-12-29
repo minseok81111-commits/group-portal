@@ -355,7 +355,7 @@ check("accordion resets to closed after route change", !view.innerHTML.includes(
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && !view.innerHTML.includes('href="#/duties"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 const clHtml = vm.runInContext('pageChangelog()', sandbox);
-check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 14 && (clHtml.match(/cl-old-item/g) || []).length === 4);
+check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 15 && (clHtml.match(/cl-old-item/g) || []).length === 4);
 // v39 — UI·디자인 고도화: 한글 커스텀 사진·파일 첨부(.fup) + 인라인 썸네일 · 카드/타입/탭바 정돈 · 사용자 친화적 업데이트 이력
 check("v39 changelog has v39 items in plain Korean (no internal terms)", ["사진·파일 첨부, 한글 버튼으로", "화면 전체를 한 단계 더 정돈", "하단 메뉴 표시선과 정렬 개선"].every(t => clHtml.includes(t)) && !/v39|v38|fup|SW/i.test(clHtml));
 check("v39 photo fields use div.kp-photo-f + kp-photo-lb (no label wrapper that triggers native picker)", !html.includes('<label class="kp-photo-f"') && (html.match(/class="kp-photo-lb"/g) || []).length === 10);
@@ -1335,6 +1335,9 @@ const deep = [...routes, ...run('POSTS.filter(postOpen).map(p => "#/" + KIND[p.k
 const soonLinks = [...new Set(["superadmin", "user"].flatMap(r => deep.flatMap(h => [...page(h, r).matchAll(/(?:href|data-to)="#\/?([^"?]*)/g)].map(m => m[1]))))].filter(x => run(`!!soonInfo(${JSON.stringify(x.split("/").filter(Boolean))})`));
 check("v40 준비 중인 화면으로 가는 링크가 없음", deep.length > 90 && !soonLinks.length && run('!searchAll("교대").posts.some(p => !postOpen(p))'), soonLinks.slice(0, 6).join(", "));
 check("v40 글 인쇄: 옆 상자와 단추 없이 본문만", /@media print \{(?:(?!\n\})[\s\S])*\.detail-grid > aside, [^{]*\.pager \{ display: none !important; \}/.test(html) && /<\/div>\s*<aside>/.test(page("#/notice/p/n01")));
+// 칸 크기와 자리 — 어느 목록이든 찾기 칸이 먼저, 입력칸 글자는 16px(작으면 아이폰이 화면을 확대한다)
+const order = [["#/notice", 'id="listSearch"', 'id="catChips"'], ["#/safety", 'id="safetyQ"', 'data-act="safetyCat"'], ["#/proposals", 'id="propQ"', 'data-act="propFilter"'], ["#/risk-voice", 'id="riskQ"', 'data-act="riskFilter"'], ["#/keeper", 'id="keepDateFilter"', 'data-act="keepFilter"']].filter(([h, a, b]) => { const t = page(h), i = t.indexOf(a), j = t.indexOf(b); return i < 0 || j < 0 || i > j; }).map(x => x[0]);
+check("v40 칸 크기와 자리: 찾기 칸 먼저, 입력칸 44px·16px, 고르기 단추 40px", !order.length && /\.finput input, \.fp-search input \{ height: var\(--tap\)[^}]*font-size: var\(--fs-base\)/.test(html) && /\n\.chip, [^{]*\{ min-height: 40px; padding: 0 14px; font-size: var\(--fs-sm\)/.test(html), order.join(", "));
 // 상세 화면의 서명 그림 — 칸 높이를 넘지 않게 묶는다
 check("v40 서명 상자: 그림이 상자 밖으로 잘리지 않음", /\.fp-sign-box \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/.test(html));
 

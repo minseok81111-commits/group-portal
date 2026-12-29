@@ -2238,6 +2238,7 @@ function pageChangelog() {
     { ic: "file", t: "글쓰기 단추와 미리보기", d: "공지와 자료를 쓸 때 소제목, 목록, 강조 상자, 굵게를 단추로 넣고, 올리기 전에 모양을 확인합니다. 관리자가 쓰는 화면입니다." },
     { ic: "megaphone", t: "공지와 인수인계를 한 화면에서", d: "최근 공지와 최근 인수인계를 나란히 보여 줍니다. 목록과 상세 화면에서 되풀이되던 정보를 줄이고, 눌러도 열리지 않던 링크를 없앴습니다." },
     { ic: "home", t: "홈과 로그인 화면 정돈", d: "사진을 가리던 음영을 없애고, 인사말과 할 일을 사진 아래 띠 하나에 모았습니다." },
+    { ic: "grid", t: "칸과 단추 크기 통일", d: "입력칸과 단추의 크기, 목록 위 찾기 칸의 자리를 모든 화면에서 똑같이 맞췄습니다. 아이폰에서 찾기 칸이나 날짜 칸을 누를 때 화면이 커지던 것도 없앴습니다." },
     { ic: "download", t: "문서 모양 정돈", d: "워드와 엑셀, 인쇄 문서의 날짜를 연도까지 적고, 서명과 표 칸을 가지런히 맞췄습니다." }
   ];
   const rel = [
@@ -2889,7 +2890,7 @@ function safetyCountText() {
   const cond = [];
   if (SAFETY.cat) cond.push(esc(SAFETY.cat));
   if (SAFETY.q) cond.push(`'${esc(SAFETY.q)}' 검색`);
-  if (!cond.length) return `전체 <b>${all}</b>건`;
+  if (!cond.length) return "";   // 전체 건수는 바로 위 '전체' 단추에 적혀 있다
   return `${cond.join(" · ")} · 총 <b>${rows.length}</b>건 / 전체 ${all}건`;
 }
 function safetyCardHtml(p) {
@@ -2934,12 +2935,10 @@ function pageSafety() {
         ${isAdmin() ? `<a class="btn solid" id="safetyNewBtn" href="#/write?kind=safety">${icon("plus", "sm")}새 자료 등록</a>` : ""}
       </div>
     </div>
-    <div class="card sf-toolbar">
-      <div class="sf-searchrow">
-        <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
-        <span class="sf-count" id="safetyCount">${safetyCountText()}</span>
-      </div>
+    <div class="card fp-toolbar">
+      <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
       <div class="chips sf-chips" role="group" aria-label="안전자료 분류">${chips}</div>
+      <p class="sf-count" id="safetyCount" role="status">${safetyCountText()}</p>
     </div>
     <div class="sf-list" id="safetyList">${safetyListHtml()}</div>
     <p class="sf-note">${icon("info", "sm")}<span>로그인한 전 직원이 열람·검색·첨부 다운로드를 할 수 있고, 새 자료 등록·수정·삭제는 관리자만 할 수 있습니다. · 총 ${cnt.total}건 · 필독 ${cnt.pinned}건</span></p>
@@ -3044,7 +3043,7 @@ function tbmCardHtml(t) {
   const qrBtn = (t.inviteCount !== undefined && t.shareCode)
     ? `<button type="button" class="tbm-qr-btn" data-act="tbmQrOpen" data-id="${t.id}" data-code="${esc(t.shareCode)}" data-title="${esc(t.title)}" aria-label="QR코드·공유 링크 보기" title="공유 QR코드">${icon("qr", "sm")}<span>QR</span></button>` : "";
   return `<a class="card tbm-item${t.pending ? " is-pending" : ""}" href="#/tbm/p/${t.id}" data-act="go" data-to="#/tbm/p/${t.id}">
-    <div class="tbm-item-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}${mine}${qrBtn}</div>
+    <div class="tbm-item-top">${st}${mine}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${qrBtn}</div>
     <b class="tbm-item-title">${esc(t.title)}</b>
     <div class="tbm-item-meta">${meta}</div>
     ${foot}
@@ -3144,7 +3143,7 @@ function tbmHeadCardHtml(d) {
   const t = d.tbm;
   const st = t.closed ? badge("마감", "neutral") : badge("진행 중", "ok");
   return `<div class="card tbm-head">
-    <div class="tbm-head-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}</div>
+    <div class="tbm-head-top">${st}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span></div>
     <h2 class="tbm-title">${esc(t.title)}</h2>
     <div class="tbm-head-meta">
       <span>${icon("cal", "sm")}${esc(tbmDateLabel(t.tbmDate))}</span>
@@ -3735,7 +3734,7 @@ function pageGuestSignHtml() {
   const closed = !!t.closed || t.status === "closed";
   const st = closed ? badge("마감", "neutral") : badge("진행 중", "ok");
   const headCard = `<div class="card tbm-head gsign-headcard">
-    <div class="tbm-head-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}<span class="gsign-count">${icon("users", "sm")}현장 서명 <b>${Number(g.guestCount) || 0}</b>명</span></div>
+    <div class="tbm-head-top">${st}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span><span class="gsign-count">${icon("users", "sm")}현장 서명 <b>${Number(g.guestCount) || 0}</b>명</span></div>
     <h1 class="tbm-title">${esc(t.title || "")}</h1>
     <div class="tbm-head-meta"><span>${icon("cal", "sm")}${esc(tbmDateLabel(t.tbmDate))}</span></div>
   </div>`;
@@ -3850,7 +3849,7 @@ function onGuestNext() {
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
 }
 /* ---------- TBM 개설 (관리자) ---------- */
-// 휴먼TSS 현장 맞춤 프리셋 칩 — 탭 한 번으로 작업내용·위험요인·안전대책 입력
+// 자주 쓰는 문구 단추 — 한 번 누르면 작업내용·위험요인·안전대책 칸에 들어간다
 const TBM_PRESETS = {
   tbmWork: ["검색대 입출입 통제", "정문 차량 출입 통제", "방문자 안내 · 에스코트", "2인 1조 순찰", "야간 순찰 · 계단실 점검"],
   tbmHazards: ["방문자 차량·보행자 동선 겹침", "계단실 미끄럼 · 결빙", "야간 시야 불량", "비상구 · 방화셔터 장애물", "출입 대기 혼잡"],
@@ -3858,8 +3857,8 @@ const TBM_PRESETS = {
 };
 function tbmPresetChipsHtml(target) {
   const list = TBM_PRESETS[target] || [];
-  return `<div class="tbm-presets" role="group" aria-label="자주 쓰는 프리셋">
-    <span class="tbm-presets-lb">${icon("star", "sm")}프리셋</span>
+  return `<div class="tbm-presets" role="group" aria-label="자주 쓰는 문구">
+    <span class="tbm-presets-lb">자주 쓰는 문구</span>
     ${list.map(p => `<button type="button" class="tbm-chip" data-act="tbmPreset" data-target="${target}" data-text="${esc(p)}" aria-pressed="false">+ ${esc(p)}</button>`).join("")}
   </div>`;
 }

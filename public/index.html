@@ -501,7 +501,7 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .pagehead .grow { flex: 1 1 320px; min-width: 0; max-width: 100%; }
 .eyebrow { display: flex; align-items: center; gap: 8px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--ink-3); margin-bottom: 7px; letter-spacing: -.01em; min-width: 0; }
 .eyebrow .ic { color: var(--ink-4); }
-h2.ptitle { font-size: clamp(20px, 2.4vw, 26px); font-weight: var(--fw-heavy); letter-spacing: -.035em; line-height: 1.2; overflow-wrap: anywhere; }
+h2.ptitle { overflow-wrap: anywhere; }
 .pagehead .desc { margin-top: 6px; color: var(--ink-3); font-size: var(--fs-sm); max-width: 62ch; word-break: keep-all; overflow-wrap: anywhere; }
 .pagehead .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .pagehead .tools > * { max-width: 100%; }
@@ -3198,10 +3198,10 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .tbm-invite-box legend { display: flex; align-items: center; gap: 8px; padding: 0 10px; margin-left: 4px; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--ink-2); }
 .tbm-inv-count { font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--brand-ink); background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: var(--r-full); padding: 1px 8px; }
 .tbm-inv-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 10px 6px; }
-.tbm-inv-sel { height: 38px !important; min-height: 38px !important; font-size: var(--fs-xs); padding-left: 8px !important; padding-right: 22px; min-width: 0; }
-.tbm-inv-q { grid-column: 1 / -1; min-height: 38px !important; font-size: var(--fs-sm); padding-left: 10px !important; min-width: 0; }
+.tbm-inv-sel { min-width: 0; }
+.tbm-inv-q { grid-column: 1 / -1; padding-left: 12px; min-width: 0; }
 .tbm-inv-actions { display: flex; gap: 6px; padding: 0 10px 8px; }
-.tbm-inv-actions .btn { flex: 1 1 auto; min-height: 36px; }
+.tbm-inv-actions .btn { flex: 1 1 auto; }
 .tbm-inv-list { max-height: 300px; overflow-y: auto; border-top: 1px solid var(--line); background: var(--surface); border-radius: 0 0 var(--r-md) var(--r-md); }
 .tbm-inv-state { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; padding: var(--sp-4) var(--sp-3); font-size: var(--fs-xs); color: var(--ink-3); text-align: center; }
 .tbm-inv-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; min-width: 0; }
@@ -3787,9 +3787,7 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
    ============================================================ */
 .sf-page { min-width: 0; gap: var(--sp-3); overflow: hidden; }
 .sf-tools { gap: var(--sp-2); }
-.sf-toolbar { display: flex; flex-direction: column; gap: var(--sp-2); padding: 12px; border-radius: var(--r); }
-.sf-searchrow { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
-.sf-search { position: relative; flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
+.sf-search { position: relative; min-width: 0; display: flex; align-items: center; }
 .sf-search > .ic { color: var(--ink-4); }
 .sf-search input { width: 100%; height: 40px; padding: 0 36px 0 34px; font-size: var(--fs-md); }
 .sf-search input::-webkit-search-cancel-button { display: none; }
@@ -3828,7 +3826,6 @@ input[type="file"]::file-selector-button { min-height: 36px; margin-right: 8px; 
 .sf-note .ic { width: 14px; height: 14px; margin-top: 1px; flex: none; color: var(--ink-4); }
 @media (min-width: 700px) {
   .sf-page { gap: var(--sp-4); }
-  .sf-toolbar { padding: 14px 16px; }
   .sf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
   .sf-card { padding: 16px 17px 15px; gap: 7px; }
   .sf-title { font-size: var(--fs-lg); }
@@ -5075,10 +5072,12 @@ code, kbd, pre { font-family: var(--code); }
 .badge { border-color: transparent; padding: 2px 8px; min-height: 22px; font-weight: var(--fw-semibold); }
 
 /* ---------- 2. 글자 · 화면 머리 ---------- */
+.page:not(.home) { gap: var(--sp-3); }   /* 제목 묶음, 탭, 카드 사이 간격은 모든 화면에서 같다(PC는 16px) */
 .ptitle { font-size: var(--fs-2xl); font-weight: var(--fw-heavy); letter-spacing: -.03em; line-height: 1.25; margin-top: 0; }
+.article h1 { font-size: var(--fs-2xl); letter-spacing: -.03em; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }   /* 상세 화면의 제목은 어디서나 24px */
 .pagehead.compact .ptitle { font-size: var(--fs-2xl); }
 .pagehead .desc, .pagehead.compact .desc { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-3); }
-.pagehead, .pagehead.compact { margin-top: 6px; }
+.pagehead, .pagehead.compact { margin: 6px 0 0; }
 .pagehead .tools > .badge, .pagehead .tools > .chip, .fp-detail-head .chips > * { align-self: center; flex: none; }
 .backbtn { align-self: flex-start; min-height: 40px; margin: 0 0 -4px -6px; padding: 0 8px 0 2px; gap: 2px; border: 0; background: none; border-radius: var(--r-s); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink-3); }
 .backbtn:hover { background: var(--surface-3); color: var(--ink); }
@@ -5108,7 +5107,43 @@ code, kbd, pre { font-family: var(--code); }
 .input:hover, .select:hover, textarea.input:hover { border-color: var(--ink-3); }
 .input:focus, .select:focus, textarea.input:focus, .lc-input:focus { border-color: var(--brand-ink); background: var(--surface); box-shadow: 0 0 0 1px var(--brand-ink); }
 .input[readonly] { background: var(--surface-2); }
-.input::placeholder, .lc-input::placeholder { color: var(--ink-4); font-size: var(--fs-md); }
+.input::placeholder, .lc-input::placeholder, .finput input::placeholder { color: var(--ink-4); font-size: var(--fs-md); }
+/* 입력칸과 고르기 단추는 어느 화면에서나 같은 크기다.
+   · 입력칸과 고르는 칸: 높이 44px, 글자 16px. 아이폰은 글자가 16px보다 작은 칸을 누르면 화면을 저절로 확대한다.
+   · 고르기 단추: 높이 40px, 글자 14px. PC에서 찾기 칸이 이 단추와 한 줄에 놓이면 찾기 칸도 40px로 맞춘다.
+   · 누르는 단추: 높이 44px, 작은 단추의 글자는 14px. */
+.finput input, .cm-score-in { font-size: var(--fs-base); background: var(--surface); border: 1px solid var(--line-3); border-radius: var(--r-md); color: var(--ink); }
+.finput input:hover, .cm-score-in:hover { border-color: var(--ink-3); }
+.finput input:focus, .cm-score-in:focus { outline: none; border-color: var(--brand-ink); box-shadow: 0 0 0 1px var(--brand-ink); }
+.finput input, .fp-search input { height: var(--tap); min-height: var(--tap); padding: 0 12px 0 38px; font-size: var(--fs-base); }
+.finput .ic, .fp-search > .ic { left: 13px; }
+.sf-search input { height: var(--tap); padding-right: 40px; font-size: var(--fs-base); }
+.kp-datebar .input, .xp-date .input, .xp-zone, .tbm-inv-sel, .tbm-inv-q, .ov-date-row .input { height: var(--tap); min-height: var(--tap); font-size: var(--fs-base); }
+.ov-date-row .input { font-weight: var(--fw-regular); }
+.xp-zone { height: 40px; min-height: 40px; }   /* 언제나 고르기 단추 옆에 놓인다 */
+.chip, .ov-chips .chip, .sf-chips .chip, .xp-quick .chip, .tbm-chip, .tbm-qchip { min-height: 40px; padding: 0 14px; font-size: var(--fs-sm); }
+.tbm-chip, .tbm-qchip { background: var(--surface); border-color: var(--line-3); color: var(--ink-2); font-weight: var(--fw-semibold); letter-spacing: 0; }
+.tbm-qr-btn { min-height: 40px; padding: 0 14px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: 0; }
+.tbm-share-btns { gap: 8px; }
+.tbm-share-btns .btn, .cm-rv-acts .btn { min-height: var(--tap); padding: 0 14px; font-size: var(--fs-sm); }
+.ver-badge { position: relative; }
+.ver-badge::after { content: ""; position: absolute; inset: -9px -4px; }   /* 모양은 작아도 누르는 자리는 44px */
+.pagehead .tools .btn, .fup.is-compact .fup-pick, .fup.is-compact .fup-pick-t { font-size: var(--fs-sm); }
+.tbm-dept-row, .tbm-dept-lab { min-height: var(--tap); }
+.tbm-dept-tog, .tbm-dept-leaf-ic { width: 40px; height: 40px; border-radius: var(--r-s); }
+.tbm-helper, .tbm-daily-row span { word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 699px) {
+  /* 날짜와 시각 칸은 둘씩 나란히 놓인다. 너비 360px 휴대폰의 큰 글씨에서도 끝자리가 잘리지 않게 안쪽 여백과 글자 크기의 위쪽 한계를 둔다. */
+  .input[type="date"], .input[type="time"], .input[type="month"], .xp-date .input, .ov-date-row .input { padding: 0 9px; font-size: clamp(16px, var(--fs-base), 4.45vw); }
+  .input::-webkit-calendar-picker-indicator { margin-inline-start: 2px; padding: 0; }
+  .tbm-inv-sel { padding: 0 30px 0 10px; background-position: right 9px center; font-size: clamp(16px, var(--fs-base), 4.6vw); }
+  .xp-date { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px 8px; width: 100%; }
+  .xp-date label { grid-column: 1 / -1; }
+  .xp-date .input { width: 100%; }
+}
+@media (min-width: 700px) {
+  .fp-search input, .kp-datebar .input, .list-find input, .list-find .select, .sf-search input, .xp-date .input { height: 40px; min-height: 40px; }
+}
 /* 고르는 칸은 어디서나 같은 화살표를 단다 */
 select.select, select.input {
   -webkit-appearance: none; appearance: none; padding-right: 38px; text-overflow: ellipsis;
@@ -5128,7 +5163,7 @@ select.select, select.input {
 
 /* ---------- 4. 상단바 ---------- */
 .appbar { background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.appbar .ab-brand { border: 0; background: #FFFFFF; padding: 2px; width: 40px; height: 40px; }
+.appbar .ab-brand { border: 0; background: #FFFFFF; box-shadow: none; padding: 2px; width: 40px; height: 40px; }
 .appbar .ab-brand-name { font-size: var(--fs-base); }
 .appbar .ab-brand-name .ab-hs { color: var(--brand-ink); }
 .appbar #abDate { font-size: var(--fs-2xs); color: var(--ink-3); }
@@ -5282,10 +5317,10 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .ib-steps { display: flex; gap: 4px; margin-top: 6px; }
 .ib-steps i { flex: 1 1 0; min-width: 0; padding-top: 6px; border-top: 3px solid var(--surface-4); font-style: normal; font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: var(--ink-4); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-steps i.on { border-top-color: var(--brand); color: var(--ink-2); font-weight: var(--fw-semibold); }
-.we { display: flex; gap: 12px; padding: 14px; border-left: 4px solid var(--brand-2); border-radius: var(--r-s) var(--r) var(--r) var(--r-s); }
-.we.is-late { border-left-color: var(--bad); }
-.we.is-now { border-left-color: var(--warn); }
-.we-ic { flex: none; color: var(--ink-2); padding-top: 1px; }
+.we { display: flex; gap: 12px; padding: 14px; }
+.we-ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-s); background: var(--brand-soft); color: var(--brand-ink); }
+.we.is-now .we-ic { background: var(--warn-soft); color: var(--warn); }
+.we.is-late .we-ic { background: var(--bad-soft); color: var(--bad); }
 .we-b { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .we-b > b { font-size: var(--fs-md); font-weight: var(--fw-bold); }
 .we-b p { font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
@@ -5352,9 +5387,6 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .tpl-l { font-size: var(--fs-xs); }
 .src-note { font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-3); word-break: keep-all; }
 .src-list { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
-.dt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.dt-head .ib-k { flex: 1 1 100%; }
-.dt-head .fp-dtitle { font-size: var(--fs-2xl); margin: 0; }
 .kv { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
 .kv > div { min-width: 0; }
 .kv dt { font-size: var(--fs-xs); color: var(--ink-3); }
@@ -5376,7 +5408,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .wk { display: flex; flex-direction: column; }
 .wk li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
 .wk li:first-child { border-top: 0; }
-.wk-l { flex: none; min-width: 8.5em; display: flex; flex-direction: column; }
+.wk-l { flex: none; min-width: 9.4em; display: flex; flex-direction: column; }
 .wk-l b { font-size: var(--fs-md); }
 .wk-l span { font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .wk-m { flex: 1; min-width: 0; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -5431,8 +5463,9 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .fp-stat-i span { font-size: var(--fs-xs); font-weight: var(--fw-medium); white-space: normal; word-break: keep-all; line-height: 1.35; }
 .fp-stat-i b { margin-top: auto; font-size: var(--fs-xl); letter-spacing: -.02em; }   /* 이름이 두 줄이 되어도 숫자는 한 줄에 맞는다 */
 .fp-toolbar { padding: 0; border: 0; background: none; border-radius: 0; }
-.fp-search input { height: 48px; padding-left: 38px; }
-.fp-chips .chip { flex: none; min-height: 40px; font-size: var(--fs-sm); }
+.sf-count { flex: 1 0 100%; font-size: var(--fs-xs); white-space: normal; }
+.sf-count:empty { position: absolute; }
+.fp-chips .chip { flex: none; min-height: 40px; padding: 0 14px; font-size: var(--fs-sm); }
 .fp-card { padding: 14px 40px 14px 14px; gap: 6px; }
 .fp-arrow { position: absolute; top: 50%; right: 14px; margin: 0; transform: translateY(-50%); }   /* 화살표는 모든 목록에서 오른쪽 가운데 */
 .fp-card-title { font-size: var(--fs-base); }
@@ -5529,6 +5562,11 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 .tbm-sum-grid { gap: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
 .tbm-sum { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; padding: 12px 10px; }
 .tbm-sum:first-child { border-left: 0; }
+.tbm-presets { gap: 8px; margin-top: 8px; }
+.tbm-presets-lb { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--ink-3); letter-spacing: 0; }
+.tbm-invite-box > .tbm-helper { padding: 0 12px; margin: 4px 0 0; }
+.tbm-inv-tools { gap: 8px; padding: 12px 12px 8px; }
+.tbm-inv-actions { gap: 8px; padding: 0 12px 12px; }
 .tbm-sum-ic { display: none; }
 .tbm-sum-n { order: 2; font-size: var(--fs-xl); letter-spacing: -.02em; }
 .tbm-sum-l { order: 1; font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.35; white-space: normal; word-break: keep-all; }
@@ -5626,7 +5664,7 @@ a.ib-row:focus-visible { outline-offset: -3px; }
 
 /* ---------- 16. 업데이트 이력 ---------- */
 .cl-hero { background: none; color: var(--ink); padding: 4px 2px 0; border-radius: 0; box-shadow: none; overflow: visible; }
-.cl-hero h2 { color: var(--ink); font-size: clamp(22px, 6vw, 28px); }
+.cl-hero h2 { color: var(--ink); font-size: var(--fs-2xl); }
 .cl-hero p { color: var(--ink-2); font-size: var(--fs-md); }
 .cl-date { color: var(--ink-3); }
 .cl-ver { background: var(--brand); border: 0; min-height: 26px; font-size: var(--fs-sm); }
@@ -5709,9 +5747,11 @@ em, cite, address { font-style: normal; }   /* 한글은 기울이지 않는다 
   .auser[data-auser-id] > .auser-sub { padding-left: 44px; }
   .auser[data-auser-id] > .auser-edit { grid-column: 1 / -1; }
 }
-/* 목록: 찾기와 정렬은 한 줄에, 관리자 줄의 읽음 현황은 휴대폰에서 아래 한 줄로 */
+/* 목록: 어느 목록이든 찾기 칸이 먼저, 고르기 단추가 다음이다. 찾기와 정렬은 한 줄에, 관리자 줄의 읽음 현황은 휴대폰에서 아래 한 줄로 */
 .filterbar { gap: 10px 12px; padding: 12px var(--card-pad); }
-.list-find { display: flex; gap: 8px; margin-left: auto; }
+.list-find { display: flex; flex: 1 1 320px; gap: 8px; min-width: 0; }
+.list-find .finput { flex: 1 1 auto; min-width: 0; }
+.list-find .finput input { width: 100%; }
 .list-find .select { flex: none; width: auto; min-width: 104px; }
 .list-cnt { padding: 10px var(--card-pad); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink-3); }
 .list-cnt b { color: var(--ink-2); }
@@ -5748,6 +5788,9 @@ textarea.input { word-break: keep-all; overflow-wrap: anywhere; }
 .tbm-head:not(.gsign-headcard) { padding: 0; border: 0; background: none; }
 .tbm-head:not(.gsign-headcard) .tbm-title { font-size: var(--fs-2xl); line-height: 1.35; }
 .tbm-head-meta { font-size: var(--fs-sm); }
+.tbm-head-meta .ic { display: none; }   /* 다른 세부 화면과 같이 글자만 */
+.fp-detail-head .chips, .tbm-head-top { min-height: 26px; align-items: center; }   /* 상태 배지 줄의 높이가 같아야 제목이 같은 자리에서 시작한다 */
+.fp-detail-head .chips { gap: 6px; }
 .tbm-rec-card > .fp-sec-h { margin-bottom: 10px; }
 .tbm-rec-card .fp-sec { margin-top: 14px !important; }
 .tbm-rec-card .fp-sec-h + * { margin-top: 8px !important; }
@@ -5811,11 +5854,13 @@ textarea.input { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- 18. 넓은 화면 (PC) — 메뉴를 상단바 안으로, 본문은 넓게 ---------- */
 @media (min-width: 700px) {
+  .page:not(.home) { gap: var(--sp-4); }
   .ptitle, .pagehead.compact .ptitle { font-size: var(--fs-3xl); }
   .appbar .ab-user { width: auto; padding: 0 10px; }
   .appbar .ab-user .ab-name { display: block; max-width: 7em; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
   .appbar .ab-user .badge { display: inline-flex; font-size: var(--fs-2xs); padding: 1px 8px; }
   .fp-toolbar { flex-direction: row; }
+  .sf-search { flex: 1 1 240px; }
   .kp-steps { margin: 0; padding: 6px 0; }
   .kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .rm-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -7039,6 +7084,7 @@ function render() {
     if (isAdmin() && segs[1] === "overview") view.innerHTML = pageAdminOverview();
     else if (isAdmin() && segs[1] === "users") view.innerHTML = pageAdminUsers();
     else if (segs[1] === "overview") view.innerHTML = pageAdminDenied();
+    else if (isAdmin()) view.innerHTML = page404();
     else view.innerHTML = page404("관리자만 볼 수 있는 화면입니다", "필요한 내용은 그룹장이나 관리자에게 문의해 주세요.");
   }
   else if (first === "search") view.innerHTML = pageSearch();
@@ -7562,11 +7608,6 @@ function pageList(kind) {
 
     <div class="card">
       <div class="filterbar">
-        <div class="chips" id="catChips">
-          <button class="chip on" data-act="cat" data-cat="">전체 <span class="n">${counts(kind)}</span></button>
-          ${cats.map(c => `<button class="chip" data-act="cat" data-cat="${esc(c.cat)}">${esc(c.cat)} <span class="n">${c.n}</span></button>`).join("")}
-          <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
-        </div>
         <div class="list-find">
           <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록에서 찾기" aria-label="목록에서 찾기" autocomplete="off"></div>
           <select class="select" id="listSort" aria-label="정렬">
@@ -7574,6 +7615,11 @@ function pageList(kind) {
             <option value="views">조회순</option>
             <option value="title">제목순</option>
           </select>
+        </div>
+        <div class="chips" id="catChips">
+          <button class="chip on" data-act="cat" data-cat="">전체 <span class="n">${counts(kind)}</span></button>
+          ${cats.map(c => `<button class="chip" data-act="cat" data-cat="${esc(c.cat)}">${esc(c.cat)} <span class="n">${c.n}</span></button>`).join("")}
+          <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
         </div>
       </div>
       <div class="list-cnt" id="listCount"></div>
@@ -8627,7 +8673,7 @@ function workEnvHtml(withInsert) {
   if (!d || !g) return "";
   const city = weatherCityInfo(WEATHER.city);
   return `<div class="card we is-${g.tone}">
-      <span class="we-ic" aria-hidden="true">${icon(weatherInfo(d.code).ic, "lg")}</span>
+      <span class="we-ic" aria-hidden="true">${icon(weatherInfo(d.code).ic)}</span>
       <div class="we-b"><b>${esc(g.title)}</b><p>${esc(g.text)}</p>
         <p class="we-src">${esc(city.name)} ${esc(d.fetchedLabel || "")} 기온 ${Math.round(Number(d.temp) || 0)}도, 체감 ${Math.round(Number(d.feels) || 0)}도${g.src ? ` <a href="${g.src.url}" target="_blank" rel="noopener noreferrer">${esc(g.src.label)}</a>` : ""}</p>
         ${withInsert ? `<button class="btn ghost sm" type="button" data-act="weInsert">${icon("plus", "sm")}TBM 내용에 넣기</button>` : ""}</div></div>`;
@@ -9066,7 +9112,7 @@ function dutyDetailHtml() {
   const { duty: d, logs, today } = DUTY.detail;
   const kv = [["예정일", d.nextDue ? `${dateFull(d.nextDue)} (${weekday(d.nextDue)})` : "없음"], ["주기", d.cycleLabel], ["담당자", d.ownerName || "정하지 않음"], ["최근 완료", d.lastDone ? dateFull(d.lastDone) : "기록 없음"]];
   const open = d.active && d.nextDue;
-  return `<div class="dt-head"><span class="ib-k">${esc(d.category)}</span><h2 class="fp-dtitle">${esc(d.title)}</h2>${dutyStateHtml(d)}</div>
+  return `<div class="fp-detail-head"><div class="chips">${dutyStateHtml(d)}<span class="pp-cat">${esc(d.category)}</span></div><h2 class="fp-dtitle">${esc(d.title)}</h2></div>
     <div class="card pad">
       <dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       ${d.note ? `<p class="dt-note">${esc(d.note)}</p>` : ""}
@@ -11510,6 +11556,7 @@ function pageChangelog() {
     { ic: "file", t: "글쓰기 단추와 미리보기", d: "공지와 자료를 쓸 때 소제목, 목록, 강조 상자, 굵게를 단추로 넣고, 올리기 전에 모양을 확인합니다. 관리자가 쓰는 화면입니다." },
     { ic: "megaphone", t: "공지와 인수인계를 한 화면에서", d: "최근 공지와 최근 인수인계를 나란히 보여 줍니다. 목록과 상세 화면에서 되풀이되던 정보를 줄이고, 눌러도 열리지 않던 링크를 없앴습니다." },
     { ic: "home", t: "홈과 로그인 화면 정돈", d: "사진을 가리던 음영을 없애고, 인사말과 할 일을 사진 아래 띠 하나에 모았습니다." },
+    { ic: "grid", t: "칸과 단추 크기 통일", d: "입력칸과 단추의 크기, 목록 위 찾기 칸의 자리를 모든 화면에서 똑같이 맞췄습니다. 아이폰에서 찾기 칸이나 날짜 칸을 누를 때 화면이 커지던 것도 없앴습니다." },
     { ic: "download", t: "문서 모양 정돈", d: "워드와 엑셀, 인쇄 문서의 날짜를 연도까지 적고, 서명과 표 칸을 가지런히 맞췄습니다." }
   ];
   const rel = [
@@ -12161,7 +12208,7 @@ function safetyCountText() {
   const cond = [];
   if (SAFETY.cat) cond.push(esc(SAFETY.cat));
   if (SAFETY.q) cond.push(`'${esc(SAFETY.q)}' 검색`);
-  if (!cond.length) return `전체 <b>${all}</b>건`;
+  if (!cond.length) return "";   // 전체 건수는 바로 위 '전체' 단추에 적혀 있다
   return `${cond.join(" · ")} · 총 <b>${rows.length}</b>건 / 전체 ${all}건`;
 }
 function safetyCardHtml(p) {
@@ -12206,12 +12253,10 @@ function pageSafety() {
         ${isAdmin() ? `<a class="btn solid" id="safetyNewBtn" href="#/write?kind=safety">${icon("plus", "sm")}새 자료 등록</a>` : ""}
       </div>
     </div>
-    <div class="card sf-toolbar">
-      <div class="sf-searchrow">
-        <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
-        <span class="sf-count" id="safetyCount">${safetyCountText()}</span>
-      </div>
+    <div class="card fp-toolbar">
+      <div class="finput sf-search">${icon("search", "sm")}<input id="safetyQ" type="search" placeholder="제목 · 요약 · 본문 · 태그 검색" aria-label="안전자료 검색" autocomplete="off" value="${esc(SAFETY.q)}"><button type="button" class="sf-qclear" data-act="safetyQClear" aria-label="검색어 지우기"${SAFETY.q ? "" : " hidden"}>${icon("x", "sm")}</button></div>
       <div class="chips sf-chips" role="group" aria-label="안전자료 분류">${chips}</div>
+      <p class="sf-count" id="safetyCount" role="status">${safetyCountText()}</p>
     </div>
     <div class="sf-list" id="safetyList">${safetyListHtml()}</div>
     <p class="sf-note">${icon("info", "sm")}<span>로그인한 전 직원이 열람·검색·첨부 다운로드를 할 수 있고, 새 자료 등록·수정·삭제는 관리자만 할 수 있습니다. · 총 ${cnt.total}건 · 필독 ${cnt.pinned}건</span></p>
@@ -12316,7 +12361,7 @@ function tbmCardHtml(t) {
   const qrBtn = (t.inviteCount !== undefined && t.shareCode)
     ? `<button type="button" class="tbm-qr-btn" data-act="tbmQrOpen" data-id="${t.id}" data-code="${esc(t.shareCode)}" data-title="${esc(t.title)}" aria-label="QR코드·공유 링크 보기" title="공유 QR코드">${icon("qr", "sm")}<span>QR</span></button>` : "";
   return `<a class="card tbm-item${t.pending ? " is-pending" : ""}" href="#/tbm/p/${t.id}" data-act="go" data-to="#/tbm/p/${t.id}">
-    <div class="tbm-item-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}${mine}${qrBtn}</div>
+    <div class="tbm-item-top">${st}${mine}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${qrBtn}</div>
     <b class="tbm-item-title">${esc(t.title)}</b>
     <div class="tbm-item-meta">${meta}</div>
     ${foot}
@@ -12416,7 +12461,7 @@ function tbmHeadCardHtml(d) {
   const t = d.tbm;
   const st = t.closed ? badge("마감", "neutral") : badge("진행 중", "ok");
   return `<div class="card tbm-head">
-    <div class="tbm-head-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}</div>
+    <div class="tbm-head-top">${st}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span></div>
     <h2 class="tbm-title">${esc(t.title)}</h2>
     <div class="tbm-head-meta">
       <span>${icon("cal", "sm")}${esc(tbmDateLabel(t.tbmDate))}</span>
@@ -13007,7 +13052,7 @@ function pageGuestSignHtml() {
   const closed = !!t.closed || t.status === "closed";
   const st = closed ? badge("마감", "neutral") : badge("진행 중", "ok");
   const headCard = `<div class="card tbm-head gsign-headcard">
-    <div class="tbm-head-top"><span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span>${st}<span class="gsign-count">${icon("users", "sm")}현장 서명 <b>${Number(g.guestCount) || 0}</b>명</span></div>
+    <div class="tbm-head-top">${st}<span class="tbm-zone">${icon("pin", "sm")}${esc(t.zone || "구역 미지정")}</span><span class="gsign-count">${icon("users", "sm")}현장 서명 <b>${Number(g.guestCount) || 0}</b>명</span></div>
     <h1 class="tbm-title">${esc(t.title || "")}</h1>
     <div class="tbm-head-meta"><span>${icon("cal", "sm")}${esc(tbmDateLabel(t.tbmDate))}</span></div>
   </div>`;
@@ -13122,7 +13167,7 @@ function onGuestNext() {
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
 }
 /* ---------- TBM 개설 (관리자) ---------- */
-// 휴먼TSS 현장 맞춤 프리셋 칩 — 탭 한 번으로 작업내용·위험요인·안전대책 입력
+// 자주 쓰는 문구 단추 — 한 번 누르면 작업내용·위험요인·안전대책 칸에 들어간다
 const TBM_PRESETS = {
   tbmWork: ["검색대 입출입 통제", "정문 차량 출입 통제", "방문자 안내 · 에스코트", "2인 1조 순찰", "야간 순찰 · 계단실 점검"],
   tbmHazards: ["방문자 차량·보행자 동선 겹침", "계단실 미끄럼 · 결빙", "야간 시야 불량", "비상구 · 방화셔터 장애물", "출입 대기 혼잡"],
@@ -13130,8 +13175,8 @@ const TBM_PRESETS = {
 };
 function tbmPresetChipsHtml(target) {
   const list = TBM_PRESETS[target] || [];
-  return `<div class="tbm-presets" role="group" aria-label="자주 쓰는 프리셋">
-    <span class="tbm-presets-lb">${icon("star", "sm")}프리셋</span>
+  return `<div class="tbm-presets" role="group" aria-label="자주 쓰는 문구">
+    <span class="tbm-presets-lb">자주 쓰는 문구</span>
     ${list.map(p => `<button type="button" class="tbm-chip" data-act="tbmPreset" data-target="${target}" data-text="${esc(p)}" aria-pressed="false">+ ${esc(p)}</button>`).join("")}
   </div>`;
 }

@@ -35,11 +35,6 @@ function pageList(kind) {
 
     <div class="card">
       <div class="filterbar">
-        <div class="chips" id="catChips">
-          <button class="chip on" data-act="cat" data-cat="">전체 <span class="n">${counts(kind)}</span></button>
-          ${cats.map(c => `<button class="chip" data-act="cat" data-cat="${esc(c.cat)}">${esc(c.cat)} <span class="n">${c.n}</span></button>`).join("")}
-          <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
-        </div>
         <div class="list-find">
           <div class="finput">${icon("search", "sm")}<input id="listSearch" type="search" placeholder="목록에서 찾기" aria-label="목록에서 찾기" autocomplete="off"></div>
           <select class="select" id="listSort" aria-label="정렬">
@@ -47,6 +42,11 @@ function pageList(kind) {
             <option value="views">조회순</option>
             <option value="title">제목순</option>
           </select>
+        </div>
+        <div class="chips" id="catChips">
+          <button class="chip on" data-act="cat" data-cat="">전체 <span class="n">${counts(kind)}</span></button>
+          ${cats.map(c => `<button class="chip" data-act="cat" data-cat="${esc(c.cat)}">${esc(c.cat)} <span class="n">${c.n}</span></button>`).join("")}
+          <button class="chip" data-act="cat" data-cat="__pin">중요 <span class="n">${POSTS.filter(p => p.kind === kind && p.pinned).length}</span></button>
         </div>
       </div>
       <div class="list-cnt" id="listCount"></div>

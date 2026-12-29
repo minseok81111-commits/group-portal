@@ -158,7 +158,7 @@ function dutyDetailHtml() {
   const { duty: d, logs, today } = DUTY.detail;
   const kv = [["예정일", d.nextDue ? `${dateFull(d.nextDue)} (${weekday(d.nextDue)})` : "없음"], ["주기", d.cycleLabel], ["담당자", d.ownerName || "정하지 않음"], ["최근 완료", d.lastDone ? dateFull(d.lastDone) : "기록 없음"]];
   const open = d.active && d.nextDue;
-  return `<div class="dt-head"><span class="ib-k">${esc(d.category)}</span><h2 class="fp-dtitle">${esc(d.title)}</h2>${dutyStateHtml(d)}</div>
+  return `<div class="fp-detail-head"><div class="chips">${dutyStateHtml(d)}<span class="pp-cat">${esc(d.category)}</span></div><h2 class="fp-dtitle">${esc(d.title)}</h2></div>
     <div class="card pad">
       <dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
       ${d.note ? `<p class="dt-note">${esc(d.note)}</p>` : ""}

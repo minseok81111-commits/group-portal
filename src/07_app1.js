@@ -690,6 +690,7 @@ function render() {
     if (isAdmin() && segs[1] === "overview") view.innerHTML = pageAdminOverview();
     else if (isAdmin() && segs[1] === "users") view.innerHTML = pageAdminUsers();
     else if (segs[1] === "overview") view.innerHTML = pageAdminDenied();
+    else if (isAdmin()) view.innerHTML = page404();
     else view.innerHTML = page404("관리자만 볼 수 있는 화면입니다", "필요한 내용은 그룹장이나 관리자에게 문의해 주세요.");
   }
   else if (first === "search") view.innerHTML = pageSearch();

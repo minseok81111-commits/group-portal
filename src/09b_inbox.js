@@ -240,7 +240,7 @@ function workEnvHtml(withInsert) {
   if (!d || !g) return "";
   const city = weatherCityInfo(WEATHER.city);
   return `<div class="card we is-${g.tone}">
-      <span class="we-ic" aria-hidden="true">${icon(weatherInfo(d.code).ic, "lg")}</span>
+      <span class="we-ic" aria-hidden="true">${icon(weatherInfo(d.code).ic)}</span>
       <div class="we-b"><b>${esc(g.title)}</b><p>${esc(g.text)}</p>
         <p class="we-src">${esc(city.name)} ${esc(d.fetchedLabel || "")} 기온 ${Math.round(Number(d.temp) || 0)}도, 체감 ${Math.round(Number(d.feels) || 0)}도${g.src ? ` <a href="${g.src.url}" target="_blank" rel="noopener noreferrer">${esc(g.src.label)}</a>` : ""}</p>
         ${withInsert ? `<button class="btn ghost sm" type="button" data-act="weInsert">${icon("plus", "sm")}TBM 내용에 넣기</button>` : ""}</div></div>`;
