@@ -141,12 +141,14 @@ const routes = [
   "#/write?kind=notice", "#/write?edit=n01",
   "#/live", "#/live?x=1", "#/patrol", "#/issues", "#/handover", "#/menu", "#/board", "#/gates", "#/me", "#/tbm", "#/admin/users", "#/admin/overview",
   "#/proposals", "#/proposals/p/1", "#/risk-voice", "#/risk-voice?patrol=1", "#/risk-voice/p/1", "#/keeper", "#/keeper/p/1",
+  "#/proposals?tab=write", "#/risk-voice?tab=write", "#/keeper?tab=write", "#/proposals?tab=list", "#/risk-voice?tab=list", "#/keeper?tab=list",
+  "#/inbox", "#/inbox?tab=alerts", "#/inbox?tab=mine", "#/duties", "#/duties?tab=month", "#/duties/new", "#/duties/p/1",
   "#/search?q=검색대", "#/search?q=없는말", "#/search", "#/nope"
 ];
 
 let fail = 0;
 let routeOk = 0;
-// 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '🚧 준비 중입니다' 화면을 보여 줘야 한다.
+// 시안·데모 메뉴(준비중으로 전환한 라우트) — 가짜 샘플 목록 대신 '준비 중입니다' 화면을 보여 줘야 한다.
 // 안전자료실(#/safety)·조직도(#/about/org)·회사 소개(#/about)·보고서·통계(#/reports)는 실제 동작 화면이 되었다(준비중 8곳→7곳→6곳→5곳→4곳).
 // 미구현 하위 경로(#/about/member/... 등)는 기존처럼 안전하게 준비중 화면으로 받는다.
 const SOON_ROUTE = /^#\/(shift|gates|access)(\/|$|\?)|^#\/about(\/|\?)/;
@@ -171,7 +173,7 @@ for (const h of routes) {
   const t = (out.match(/<table/g) || []).length - (out.match(/<\/table>/g) || []).length;
   if (t) bad.push(`table imbalance ${t}`);
   if (isSoonRoute(h)) {
-    if (!out.includes("🚧") || !out.includes("준비 중입니다") || !out.includes("홈으로") || !out.includes("전체메뉴")) bad.push("soon screen missing");
+    if (!out.includes('class="soon-ico"') || !out.includes("준비 중입니다") || !out.includes("홈으로") || !out.includes("전체메뉴")) bad.push("soon screen missing");
     if (out.includes('id="listBody"') || out.includes('class="tb"') || out.includes('class="gate-list"')) bad.push("soon route still shows sample data");
   } else if (h !== "#/nope" && out.includes("soon-card")) {
     bad.push("normal route shows soon screen");
@@ -179,7 +181,8 @@ for (const h of routes) {
   console.log(`${bad.length ? "WARN" : " ok "} ${h.padEnd(34)} ${String(out.length).padStart(7)} bytes  ${bad.join(", ")}`);
   if (bad.length) fail++; else routeOk++;
   if (!nav.innerHTML.includes("tab-item")) { console.log("   ! tabbar not rendered"); fail++; }
-  if (!crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
+  // 홈에서는 '홈 > 홈'이 되므로 경로를 비워 두고, 그 밖의 화면에는 항상 홈으로 가는 경로가 있어야 한다.
+  if (h === "#/" ? crumb.innerHTML !== "" : !crumb.innerHTML.includes("홈")) { console.log("   ! crumb not rendered"); fail++; }
   if ((h.endsWith("/list") || h.includes("/list?")) && !isSoonRoute(h)) {
     const rows = (listBody.innerHTML.match(/class="li[ "]/g) || []).length + (listBody.innerHTML.match(/class="card hoverable res/g) || []).length;
     if (listBody.innerHTML.length < 600 || rows === 0) { console.log(`   ! list body empty (${listBody.innerHTML.length}b, ${rows} rows)`); fail++; }
@@ -274,7 +277,7 @@ check("home view flagged is-home (full-height hero)", view.classList.contains("i
 const bootBlock = (html.match(/<div class="boot" id="bootSplash"[\s\S]*?<\/div>/) || [""])[0];
 check("boot splash fades out once app is shown (v37: no logo inside #bootSplash)", html.includes('id="bootSplash"') && (sandbox.document.querySelector("#bootSplash").hidden === true || sandbox.document.querySelector("#bootSplash").classList.contains("is-out")) && !!bootBlock && bootBlock.includes("boot-bar") && bootBlock.includes("ver.1") && !bootBlock.includes("<img") && !bootBlock.includes("boot-mark") && !bootBlock.includes("HS2사업팀") && !bootBlock.includes("휴먼TSS"), bootBlock.slice(0, 120));
 check("document.title follows the screen", sandbox.document.title === "홈 · 휴먼TSS 시설·안전 포털", sandbox.document.title);
-check("login chrome (liquid rAF + clock interval) stopped in app", vm.runInContext('state.loginTimer = 777; state.authed = true; state.booting = false; location.hash = "#/"; render(); state.loginTimer === null', sandbox));
+check("login clock interval stopped in app · no background animation left", !html.includes("__liquid") && !html.includes('id="liquid"') &&  vm.runInContext('state.loginTimer = 777; state.authed = true; state.booting = false; location.hash = "#/"; render(); state.loginTimer === null', sandbox));
 check("home hero image (full bleed)", homeHtml.includes('class="home-hero bleed"') && homeHtml.includes("hero-3d-team.webp"));
 check("home hero slideshow 7 slides in order (team → couple → scanner → lobby → lobby2 → lobby3 → lobby4)", (homeHtml.match(/class="home-hero-img hero-slide/g) || []).length === 7 && homeHtml.indexOf("hero-3d-team.webp") < homeHtml.indexOf("hero-3d-couple.webp") && homeHtml.indexOf("hero-3d-couple.webp") < homeHtml.indexOf("hero-3d-scanner.webp") && homeHtml.indexOf("hero-3d-scanner.webp") < homeHtml.indexOf("hero-3d-lobby-portrait.webp") && homeHtml.indexOf("hero-3d-lobby-portrait.webp") < homeHtml.indexOf("hero-3d-lobby2.webp") && homeHtml.indexOf("hero-3d-lobby2.webp") < homeHtml.indexOf("hero-3d-lobby3.webp") && homeHtml.indexOf("hero-3d-lobby3.webp") < homeHtml.indexOf("hero-3d-lobby4.webp"));
 // 모바일(390px)은 세로형(9:16) 사진을 <picture><source> 로 내려 줘 위아래 빈 공간 없이 채운다
@@ -291,7 +294,8 @@ check("login hero bg pick is random from pool, never repeats previous", lbgPicks
 vm.runInContext('applyLoginBg()', sandbox);
 const lbgPhoto = sandbox.document.querySelector("#loginPhoto");
 if (lbgPhoto && typeof lbgPhoto.onload === "function") lbgPhoto.onload();
-check("login hero bg applied to photo img + ready fade", lbgPool.includes(lbgPhoto.src) && sandbox.document.querySelector("#loginBg").classList.contains("is-ready"));
+const lbgPortraits = vm.runInContext('LOGIN_BG_POOL.map(src => heroSrcFor(HOME_HERO_SLIDES.find(s => s.src === src), true))', sandbox);
+check("login hero bg applied to photo img (세로 사진) + ready fade", lbgPortraits.length === 7 && lbgPortraits.every(p => /-portrait\.webp$/.test(p)) && lbgPortraits[lbgPool.indexOf(vm.runInContext('loginBgShown', sandbox))] === lbgPhoto.src && sandbox.document.querySelector("#loginBg").classList.contains("is-ready"));
 // 홈 히어로 시작 슬라이드도 매번 무작위(직전 시작 슬라이드는 피한다)
 const heroStarts = vm.runInContext('(function(){ const a = []; let p = -1; for (let i = 0; i < 80; i++) { p = pickRandomStart(7, p); a.push(p); } return a; })()', sandbox);
 check("home hero random start covers all 7 and never repeats previous", new Set(heroStarts).size === 7 && heroStarts.every((v, i) => v >= 0 && v < 7 && (i === 0 || v !== heroStarts[i - 1])));
@@ -304,7 +308,7 @@ const homeShortAt = homeAfterHero.indexOf('class="home-shortcuts"');
 check("v38 home = hero → 4 shortcut cards only (no live chat preview), nothing else", (homeHtml.match(/<section/g) || []).length === 1 && homeAfterHero.startsWith('<div class="home-shortcuts" id="homeShortcuts"') && homeShortAt >= 0 && /^<div class="home-shortcuts"[^>]*>\s*<div class="hsc-grid">[\s\S]*<\/div>\s*<\/div>$/.test(homeAfterHero) && !homeHtml.includes("homeLive") && !homeHtml.includes("home-live") && !homeHtml.includes("liveList") && !homeHtml.includes("liveForm") && !homeHtml.includes('aria-label="실시간 현장 톡"') && !homeAfterHero.includes("home-body") && !homeAfterHero.includes("home-menu") && !homeAfterHero.includes("wxCard") && !homeAfterHero.includes("install-cta") && !homeAfterHero.includes('href="#/patrol"') && !homeAfterHero.includes('href="#/issues"') && !homeAfterHero.includes("<p") && !homeAfterHero.includes("<ul"), JSON.stringify({ sec: (homeHtml.match(/<section/g) || []).length, homeShortAt, head: homeAfterHero.slice(0, 100), tail: homeAfterHero.slice(-60), live: homeHtml.includes("homeLive") || homeHtml.includes("liveList") || homeHtml.includes('aria-label="실시간 현장 톡"'), p: homeAfterHero.includes("<p"), ul: homeAfterHero.includes("<ul") }));
 check("v38 home #app flagged is-home-fit (100dvh one-screen fit)", sandbox.document.querySelector("#app").classList.contains("is-home-fit"));
 check("v38 home has no 실시간 톡 preview text in #view", !view.innerHTML.includes("실시간 톡") && !view.innerHTML.includes("실시간 현장 톡"));
-check("home 4 shortcut cards (route · icon · count) in order", (homeHtml.match(/class="hsc-card /g) || []).length === 4 && ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"].every((r, i) => homeHtml.indexOf('href="' + r + '"') > 0 && homeHtml.indexOf('href="' + r + '"') < (i < 3 ? homeHtml.indexOf('href="' + ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"][i + 1] + '"') : 1e9)) && ["산안위 개선제안", "위험성평가 의견청취", "모바일 TBM", "안전지킴이"].every(t => homeHtml.includes('>' + t + '</span>')) && ["#i-file", "#i-chat", "#i-hardhat", "#i-shieldc"].every(i => homeHtml.includes(i)) && (homeHtml.match(/class="hsc-n"><b>(–|0)<\/b>/g) || []).length === 4);
+check("home 4 shortcut cards (route · icon · count) in order", (homeAfterHero.match(/class="hsc-card /g) || []).length === 4 && ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"].every((r, i) => homeAfterHero.indexOf('href="' + r + '"') > 0 && homeAfterHero.indexOf('href="' + r + '"') < (i < 3 ? homeAfterHero.indexOf('href="' + ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"][i + 1] + '"') : 1e9)) && ["산안위 개선제안", "위험성평가 의견청취", "모바일 TBM", "안전지킴이"].every(t => homeAfterHero.includes('>' + t + '</span>')) && ["#i-file", "#i-chat", "#i-hardhat", "#i-shieldc"].every(i => homeAfterHero.includes(i)) && (homeAfterHero.match(/class="hsc-n"><b>(–|0)<\/b>/g) || []).length === 4);
 vm.runInContext('WORK = { proposals: { total: 5, pending: 2, submitted: 2, reviewing: 0, adopted: 3 }, risk: { total: 4, pending: 1, open: 1, linked: 0, resolved: 3 }, keeper: { total: 7, today: 2, pending: 3, confirmed: 4 }, tbm: { total: 6, open: 2, pending: 1 } }; location.hash = "#/"; render();', sandbox);
 const homeWorkHtml = view.innerHTML;
 check("home shortcut cards live counts + wait badges", homeWorkHtml.includes('<b>5</b>건') && homeWorkHtml.includes('심사 대기 2') && homeWorkHtml.includes('<b>4</b>건') && homeWorkHtml.includes('검토 1') && homeWorkHtml.includes('<b>2</b>회 진행') && homeWorkHtml.includes('미서명 1') && homeWorkHtml.includes('<b>2</b>건 · 오늘') && homeWorkHtml.includes('확인 대기 3') && (homeWorkHtml.match(/class="hsc-badge"/g) || []).length === 4);
@@ -324,16 +328,16 @@ const accBtns = menuHtml.match(/class="acc-btn"/g) || [];
 check("v31 menu accordion 4 categories closed by default", accItems.length === 4 && accBtns.length === 4 && (menuHtml.match(/aria-expanded="false"/g) || []).length === 4 && !menuHtml.includes("acc-item open") && !menuHtml.includes('aria-hidden="false"'));
 const accTitles = ["현장 페이퍼리스 4대 실무", "현장 소통 · 점검", "안전 · 교육 자료", "사업팀 · 계정 관리"];
 check("v31 menu accordion category titles (4, 근무 · 출입 관리 없음)", accTitles.every(t => menuHtml.includes(">" + t + "</span>")) && !menuHtml.includes("근무 · 출입 관리") && !menuHtml.includes('data-acc="duty"'), accTitles.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "4/4");
-const accRoutes = ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper", "#/live", "#/handover", "#/board", "#/safety", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
-check("v31 menu accordion links every route (14) without patrol/issues/준비중 그룹", accRoutes.every(r => menuHtml.includes('href="' + r + '"')) && !menuHtml.includes('href="#/shift/table"') && !menuHtml.includes('href="#/shift"') && !menuHtml.includes('href="#/gates"') && !menuHtml.includes('href="#/access"'), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "14/14");
+const accRoutes = ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper", "#/inbox", "#/live", "#/handover", "#/board", "#/duties", "#/safety", "#/reports", "#/about", "#/about/org", "#/me", "#/admin/overview", "#/admin/users"];
+check("v31 menu accordion links every route (16) without patrol/issues/준비중 그룹", accRoutes.every(r => menuHtml.includes('href="' + r + '"')) && !menuHtml.includes('href="#/shift/table"') && !menuHtml.includes('href="#/shift"') && !menuHtml.includes('href="#/gates"') && !menuHtml.includes('href="#/access"'), accRoutes.filter(r => !menuHtml.includes('href="' + r + '"')).join(",") || "16/16");
 check("v30 menu has no 순회점검/이슈 links", !menuHtml.includes('href="#/patrol"') && !menuHtml.includes('href="#/issues"') && !menuHtml.includes(">순회점검 · 사진<") && !menuHtml.includes(">이슈 · 조치<") && !menuHtml.includes('data-acc="patrol"'));
-const accLabels = ["산안위 개선제안 등급 심사", "위험성평가 의견청취", "모바일 TBM", "안전지킴이", "실시간 현장 톡", "구역별 교대 인수인계", "공지 · 인수인계", "안전자료실", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
-check("v31 menu accordion link labels (14)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")) && !menuHtml.includes(">주간 근무표<") && !menuHtml.includes(">근무 현황<") && !menuHtml.includes(">게이트 상태<") && !menuHtml.includes(">출입 · 보안<"), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "14/14");
+const accLabels = ["산안위 개선제안 등급 심사", "위험성평가 의견청취", "모바일 TBM", "안전지킴이", "할 일과 알림", "안전보건 일정", "실시간 현장 톡", "구역별 교대 인수인계", "공지 · 인수인계", "안전자료실", "보고서 · 통계", "HS2 사업팀 소개", "조직도", "내 계정 · 설정", "운영 현황 · 활동 이력", "계정 · 직원 관리"];
+check("v31 menu accordion link labels (16)", accLabels.every(t => menuHtml.includes(">" + t + "</span>")) && !menuHtml.includes(">주간 근무표<") && !menuHtml.includes(">근무 현황<") && !menuHtml.includes(">게이트 상태<") && !menuHtml.includes(">출입 · 보안<"), accLabels.filter(t => !menuHtml.includes(">" + t + "</span>")).join(",") || "16/16");
 check("menu accordion 4대 실무 group first (paperless)", menuHtml.indexOf('data-acc="paperless"') > 0 && menuHtml.indexOf('data-acc="paperless"') < menuHtml.indexOf('data-acc="field"') && ["#/proposals", "#/risk-voice", "#/tbm", "#/keeper"].every(r => menuHtml.indexOf('data-acc="field"') > menuHtml.indexOf('href="' + r + '"')));
 check("v31 menu accordion has no 준비중 badges (hidden soon group) · real menus no badge", (menuHtml.match(/class="acc-soon"/g) || []).length === 0 && menuHtml.includes('href="#/safety"><span class="acc-link-t">안전자료실</span></a>') && menuHtml.includes('href="#/reports"><span class="acc-link-t">보고서 · 통계</span></a>') && menuHtml.includes('href="#/about/org"><span class="acc-link-t">조직도</span></a>') && menuHtml.includes('href="#/about"><span class="acc-link-t">HS2 사업팀 소개</span></a>'));
 check("menu uses same accordion (no card grid)", accItems.length === 4 && accBtns.length === 4 && !menuHtml.includes("class=\"menu-grid\"") && !menuHtml.includes("class=\"menu-item\""));
 check("menu top search box", menuHtml.includes('id="menuSearchForm"') && menuHtml.includes('id="menuSearchInput"') && menuHtml.includes('role="search"') && menuHtml.includes('id="acc-field"'));
-check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && (menuHtml.match(/class="acc-link"/g) || []).length === 15);
+check("menu accordion shows admin links for admin", menuHtml.includes('href="#/admin/users"') && menuHtml.includes('href="#/admin/overview"') && menuHtml.includes('href="#/duties"') && (menuHtml.match(/class="acc-link"/g) || []).length === 17);
 check("menu accordion has 업데이트 이력 (ver.1) link", menuHtml.includes('href="#/changelog"') && menuHtml.includes('업데이트 이력 (ver.1)'));
 // 아코디언 동작: 한 번에 하나만 열림 · 다시 누르면 닫힘 · 화면 이동 시 초기화
 vm.runInContext('state.openAcc = null', sandbox);
@@ -346,7 +350,7 @@ check("menu accordion open state renders exactly one panel", (openHtml.match(/cl
 vm.runInContext('location.hash = "#/live"; render(); state.openAcc = "field"; location.hash = "#/menu"; render();', sandbox);
 check("accordion resets to closed after route change", !view.innerHTML.includes("acc-item open") && (view.innerHTML.match(/aria-expanded="false"/g) || []).length === 4);
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
-check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 13);
+check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && !view.innerHTML.includes('href="#/duties"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 const clHtml = vm.runInContext('pageChangelog()', sandbox);
 check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 10 && (clHtml.match(/cl-old-item/g) || []).length === 4);
 // v39 — UI·디자인 고도화: 한글 커스텀 사진·파일 첨부(.fup) + 인라인 썸네일 · 카드/타입/탭바 정돈 · 사용자 친화적 업데이트 이력
@@ -402,7 +406,7 @@ check("risk print view (위험성평가 근로자 의견청취 결과서)", rvPr
 check("risk admin form hidden for staff", !vm.runInContext('AUTH.user.role = "user"; const rvd = riskDetailBodyHtml(); AUTH.user.role = "superadmin"; rvd', sandbox).includes("riskAdminForm"));
 vm.runInContext('AUTH.user.role = "superadmin"; location.hash = "#/keeper"; render();', sandbox);
 const keepShell = view.innerHTML;
-check("keeper page shell (v34 활동보고서 Ⅰ~Ⅴ · 위험성평가 자동계산 · pad · stats · filters · admin 문서 출력)", crumb.innerHTML.includes("안전지킴이") && keepShell.includes('id="keeperForm"') && keepShell.includes('id="keepDate"') && keepShell.includes('id="keepShift"') && keepShell.includes('id="keepZone"') && ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"].every(t => keepShell.includes('<span class="v34-num">' + t + '</span>')) && ["기본 정보", "주요 활동 내용", "위험성평가", "활동 사진", "개선 제안 연계"].every(t => keepShell.includes(t)) && keepShell.includes('id="keepHireDate"') && keepShell.includes('id="keepActivityPeriod"') && keepShell.includes('id="keepSurvey"') && keepShell.includes('id="keepAction"') && keepShell.includes('id="keepRequest"') && keepShell.includes('id="keepNear"') && keepShell.includes('id="keepLikChips"') && keepShell.includes('id="keepSevChips"') && keepShell.includes('id="keepRiskPanel"') && keepShell.includes('id="keepAfterLikChips"') && keepShell.includes('id="keepMeasures"') && keepShell.includes('id="keepProposalLinked"') && keepShell.includes('id="keepPhotoBefore1"') && keepShell.includes('id="keepPhotoNear2"') && keepShell.includes('id="keepPad"') && keepShell.includes('data-act="keepPadClear"') && keepShell.includes('id="keepStat"') && keepShell.includes('id="keepDateFilter"') && keepShell.includes('data-act="keepFilter"') && keepShell.includes('id="keepCsvLink"') && keepShell.includes('href="/api/keeper-logs/export.csv"') && keepShell.includes('/api/keeper-logs/export.xlsx') && keepShell.includes('/api/keeper-logs/export.docx') && keepShell.includes('data-act="xpPdf"') && !keepShell.includes("soon-card"));
+check("keeper page shell (v34 활동보고서 1~6 순서 · 위험성평가 자동계산 · pad · stats · filters · admin 문서 출력)", crumb.innerHTML.includes("안전지킴이") && keepShell.includes('id="keeperForm"') && keepShell.includes('id="keepDate"') && keepShell.includes('id="keepShift"') && keepShell.includes('id="keepZone"') && ["1", "2", "3", "4", "5", "6"].every(t => keepShell.includes('<span class="v34-num">' + t + '</span>') && keepShell.includes('data-act="kpStep" data-s="' + t + '"')) && ["기본 정보", "주요 활동 내용", "위험성평가", "활동 사진", "개선 제안 연계"].every(t => keepShell.includes(t)) && keepShell.includes('id="keepHireDate"') && keepShell.includes('id="keepActivityPeriod"') && keepShell.includes('id="keepSurvey"') && keepShell.includes('id="keepAction"') && keepShell.includes('id="keepRequest"') && keepShell.includes('id="keepNear"') && keepShell.includes('id="keepLikChips"') && keepShell.includes('id="keepSevChips"') && keepShell.includes('id="keepRiskPanel"') && keepShell.includes('id="keepAfterLikChips"') && keepShell.includes('id="keepMeasures"') && keepShell.includes('id="keepProposalLinked"') && keepShell.includes('id="keepPhotoBefore1"') && keepShell.includes('id="keepPhotoNear2"') && keepShell.includes('id="keepPad"') && keepShell.includes('data-act="keepPadClear"') && keepShell.includes('id="keepStat"') && keepShell.includes('id="keepDateFilter"') && keepShell.includes('data-act="keepFilter"') && keepShell.includes('id="keepCsvLink"') && keepShell.includes('href="/api/keeper-logs/export.csv"') && keepShell.includes('/api/keeper-logs/export.xlsx') && keepShell.includes('/api/keeper-logs/export.docx') && keepShell.includes('data-act="xpPdf"') && !keepShell.includes("soon-card"));
 check("keeper item tap state renders on", vm.runInContext('KEEPER.form.items.equip = "warn"; const kh = keeperFormItemsHtml(); KEEPER.form.items.equip = "ok"; kh', sandbox).includes('class="seg-btn is-warn on" data-act="keepItem" data-k="equip" data-v="warn"'));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/keeper"; render();', sandbox);
 check("keeper CSV button hidden for staff", !view.innerHTML.includes("keepCsvLink") && !view.innerHTML.includes("/api/keeper-logs/export.csv"));
@@ -579,7 +583,7 @@ const csvU = vm.runInContext('activityCsvUrl()', sandbox);
 check("activity CSV url carries filters", csvU.startsWith("/api/admin/activity.csv?") && csvU.includes("category=auth") && csvU.includes("from=2026-12-01") && csvU.includes("to=2026-12-19") && csvU.includes("q="));
 vm.runInContext('OV_ACT.q=""; OV_ACT.cat="all"; OV_ACT.from=""; OV_ACT.to="";', sandbox);
 const chips = vm.runInContext('ovCatChipsHtml()', sandbox);
-check("activity category chips (10) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 10 && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"') && chips.includes('data-cat="handover"') && chips.includes('data-cat="feedback"') && chips.includes('data-cat="tbm"'));
+check("activity category chips (11) with all selected", (chips.match(/data-act="ovCat"/g) || []).length === 11 && chips.includes('data-cat="duty"') && chips.includes('class="chip on" data-act="ovCat" data-cat="all"') && chips.includes('data-cat="admin"') && chips.includes('data-cat="handover"') && chips.includes('data-cat="feedback"') && chips.includes('data-cat="tbm"'));
 location.hash = "#/admin/overview"; sandbox.render();
 check("admin overview renders data when loaded", view.innerHTML.includes("750") && view.innerHTML.includes("Cloudflare R2") && view.innerHTML.includes("팀별 참여 현황"));
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/admin/overview"; render();', sandbox);
@@ -655,9 +659,9 @@ check("handover/feedback/read functions exist", vm.runInContext('typeof markNoti
 
 // 3) 포털 오류·건의함 + 바탕화면(홈 화면) 앱 추가 10초 안내 (#/menu · #/me)
 location.hash = "#/menu"; sandbox.render();
-check("menu has install guide card (10초)", view.innerHTML.includes('id="installGuideCard"') && view.innerHTML.includes("📱") && view.innerHTML.includes("바탕화면에 앱으로 추가하기") && view.innerHTML.includes("10초") && view.innerHTML.includes("안드로이드 · 크롬") && view.innerHTML.includes("삼성 인터넷") && view.innerHTML.includes("아이폰 · 사파리"));
+check("menu has install guide card (10초)", view.innerHTML.includes('id="installGuideCard"') && view.innerHTML.includes('<details class="fold is-card ig-card"') && view.innerHTML.includes("바탕화면에 앱으로 추가하기") && view.innerHTML.includes("10초") && view.innerHTML.includes("안드로이드 · 크롬") && view.innerHTML.includes("삼성 인터넷") && view.innerHTML.includes("아이폰 · 사파리"));
 check("install guide has position/order detail", view.innerHTML.includes("오른쪽 위") && view.innerHTML.includes("오른쪽 아래") && view.innerHTML.includes("아래 가운데") && view.innerHTML.includes("홈 화면에 추가") && view.innerHTML.includes("공유 버튼") && view.innerHTML.includes("위로 올려"));
-check("menu has feedback form", view.innerHTML.includes('id="feedbackForm"') && view.innerHTML.includes("💬") && view.innerHTML.includes("포털 오류·건의 보내기") && view.innerHTML.includes('id="fbCategory"') && view.innerHTML.includes("오류") && view.innerHTML.includes("건의") && view.innerHTML.includes('id="fbSubmit"'));
+check("menu has feedback form", view.innerHTML.includes('id="feedbackForm"') && /<details[^>]*id="feedbackCard"/.test(view.innerHTML) && view.innerHTML.includes("포털 오류·건의 보내기") && view.innerHTML.includes('id="fbCategory"') && view.innerHTML.includes("오류") && view.innerHTML.includes("건의") && view.innerHTML.includes('id="fbSubmit"'));
 location.hash = "#/me"; sandbox.render();
 check("me has install guide card + feedback form", view.innerHTML.includes('id="installGuideCard"') && view.innerHTML.includes('id="feedbackForm"') && view.innerHTML.includes("바탕화면에 앱으로 추가하기"));
 const fbDoneHtml = vm.runInContext('fbItemHtml({id:3, category:"오류", content:"사진이 두 번 올라가요", userName:"이지현", timeLabel:"12/19 10:00", status:"open", statusLabel:"접수"})', sandbox);
@@ -668,14 +672,14 @@ vm.runInContext('ADMIN_FEEDBACKS.items = [{id:3, category:"오류", content:"사
 const fbCardHtml = vm.runInContext('ovFeedbacksHtml()', sandbox);
 check("admin overview feedback panel", fbCardHtml.includes("포털 오류·건의 접수") && fbCardHtml.includes("접수 1 · 처리완료 0") && fbCardHtml.includes('data-act="fbDone"'));
 location.hash = "#/admin/overview"; sandbox.render();
-check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("💾 전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
+check("admin overview has backup button + feedbacks section", view.innerHTML.includes('id="ovBackupLink"') && view.innerHTML.includes('href="/api/admin/backup.json"') && view.innerHTML.includes("전체 데이터 백업 받기") && view.innerHTML.includes('id="ovFeedbacks"') && view.innerHTML.includes("포털 오류·건의 접수"));
 vm.runInContext('ADMIN_FEEDBACKS.items = []; ADMIN_FEEDBACKS.summary = { total:0, open:0, done:0 }; ADMIN_FEEDBACKS.loaded = false;', sandbox);
 
 // ===== 시안·데모 메뉴 → 준비중 전환 (안전자료실·조직도·회사소개·보고서 제외 4개) =====
 for (const h of ["#/shift/table", "#/shift", "#/gates", "#/access"]) {
   location.hash = h; sandbox.render();
   const out = view.innerHTML;
-  check("soon screen " + h, out.includes("🚧") && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
+  check("soon screen " + h, out.includes('class="soon-ico"') && out.includes("준비 중입니다") && out.includes("soon-card") && out.includes('href="#/"') && out.includes('data-to="#/"') && out.includes("홈으로") && out.includes('data-to="#/menu"') && out.includes("전체메뉴"));
 }
 location.hash = "#/shift/table"; sandbox.render();
 check("soon screen names the menu + title/crumb", view.innerHTML.includes("주간 근무표") && sandbox.document.title.includes("준비 중") && crumb.innerHTML.includes("준비 중") && vm.runInContext('titleFor(["shift","table"])', sandbox).includes("주간 근무표"));
@@ -905,13 +909,13 @@ check("tbm list + pending banner (서명 대기 1건)", sandbox.document.querySe
 const tbmDetailFixture = { isAdmin: true, canSign: false, tbm: { id: 3, title: "검색대 TBM", tbmDate: "2026-12-19", zone: "검색대", workContent: "출입통제", hazards: "동선 겹침", safetyMeasures: "유도선 보행", createdByName: "김도현", createdLabel: "12/19 09:00", status: "open", statusLabel: "진행 중", closed: false }, progress: { total: 2, signed: 1, unsigned: 1, pct: 50 }, invites: [ { userId: 2, loginId: "ms.song", sabun: "TSS-2019-0417", name: "송민석", team: "주간조", shift: "", signed: true, signedLabel: "12/19 10:05", signatureData: "data:image/png;base64,iVBORw0KGgo=" }, { userId: 5, loginId: "test.phone", sabun: "TEST-0001", name: "테스트-휴대폰", team: "테스트", shift: "", signed: false, signedLabel: null, signatureData: null } ], myInvite: null };
 vm.runInContext('TBM.detail = ' + JSON.stringify(tbmDetailFixture) + '; TBM.detailErr = ""; TBM.detailStatus = 0;', sandbox);
 const tbmDetailHtml = vm.runInContext('tbmDetailHtml()', sandbox);
-check("tbm detail (admin): progress + signature grid + unsigned + print/CSV/docx/status + v34 회의록", ["서명 1 / 2명", "자필 서명부", 'id="tbmSignGrid"', 'class="tbm-sign-img"', "송민석", "12/19 10:05 서명", 'id="tbmUnsigned"', "테스트-휴대폰", "미서명", "🖨️ 회의록 · 서명부 인쇄 / PDF 저장", 'data-act="print"', 'id="tbmCsvLink"', "/api/tbm/3/export.csv", 'id="tbmDocxLink"', "/api/tbm/3/export.docx", 'data-act="tbmStatus"', "마감하기", "작업·근무 내용", "위험요인", "안전대책", 'id="tbmRecordCard"', 'id="tbmRecordForm"', "Daily 점검사항", "중점위험요인"].every(t => tbmDetailHtml.includes(t)));
+check("tbm detail (admin): progress + signature grid + unsigned + print/CSV/docx/status + v34 회의록", ["서명 1 / 2명", "자필 서명부", 'id="tbmSignGrid"', 'class="tbm-sign-img"', "송민석", "12/19 10:05 서명", 'id="tbmUnsigned"', "테스트-휴대폰", "미서명", "회의록 · 서명부 인쇄 / PDF 저장", 'data-act="print"', 'id="tbmCsvLink"', "/api/tbm/3/export.csv", 'id="tbmDocxLink"', "/api/tbm/3/export.docx", 'data-act="tbmStatus"', "마감하기", "작업·근무 내용", "위험요인", "안전대책", 'id="tbmRecordCard"', 'id="tbmRecordForm"', "Daily 점검사항", "중점위험요인"].every(t => tbmDetailHtml.includes(t)));
 check("tbm detail (admin): no sign pad for non-invited admin", !tbmDetailHtml.includes('id="tbmPad"'));
 const tbmPrint = vm.runInContext('tbmPrintHtml(TBM.detail)', sandbox);
 check("tbm print layout: table + signature image + 미서명", tbmPrint.includes("모바일 TBM 서명부") && tbmPrint.includes("tbm-print-table") && tbmPrint.includes("tbm-print-sign") && tbmPrint.includes("tbm-print-nosign") && tbmPrint.includes("미서명") && tbmPrint.includes("출입통제") && tbmPrint.includes("12/19 10:05"));
 check("shell has print-only wrap in tbm detail page", vm.runInContext('pageTbmDetail(3)', sandbox).includes('id="tbmPrintWrap"'));
 const tbmPadHtml = vm.runInContext('tbmSignPadHtml(3)', sandbox);
-check("tbm sign pad: canvas + 지우기 + ✍️ 자필 서명 완료", tbmPadHtml.includes('id="tbmPad"') && tbmPadHtml.includes("<canvas") && tbmPadHtml.includes('data-act="tbmPadClear"') && tbmPadHtml.includes("지우기") && tbmPadHtml.includes("✍️ 자필 서명 완료") && tbmPadHtml.includes('id="tbmSignForm"') && tbmPadHtml.includes("tbm-pad-ph"));
+check("tbm sign pad: canvas + 지우기 + 자필 서명 완료", tbmPadHtml.includes('id="tbmPad"') && tbmPadHtml.includes("<canvas") && tbmPadHtml.includes('data-act="tbmPadClear"') && tbmPadHtml.includes("지우기") && tbmPadHtml.includes("자필 서명 완료</button>") && tbmPadHtml.includes('id="tbmSignForm"') && tbmPadHtml.includes("tbm-pad-ph"));
 const tbmStaffFixture = { isAdmin: false, canSign: true, tbm: tbmDetailFixture.tbm, invite: { userId: 2, name: "송민석", sabun: "TSS-2019-0417", team: "주간조", signed: false, signedLabel: null, signatureData: null } };
 vm.runInContext('TBM.detail = ' + JSON.stringify(tbmStaffFixture) + ';', sandbox);
 const tbmStaffHtml = vm.runInContext('tbmDetailHtml()', sandbox);
@@ -1082,7 +1086,7 @@ const usedVars = new Set();
 const hrefs = new Set();
 let dupIds = 0;
 
-const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "handover", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin", "proposals", "risk-voice", "keeper", "changelog"]);
+const knownRoutes = new Set(["", "login", "search", "about", "write", "live", "patrol", "issues", "handover", "menu", "board", "gates", "me", "tbm", "notice", "shift", "access", "safety", "reports", "admin", "proposals", "risk-voice", "keeper", "changelog", "inbox", "duties"]);
 
 for (const h of routes) {
   location.hash = h;
@@ -1168,6 +1172,86 @@ check("v34 4대 실무 문서 일괄 출력 툴바 (엑셀·워드·PDF 버튼 +
   xpTbm.includes("/api/tbm/export.xlsx") && xpTbm.includes("/api/tbm/export.docx") && xpTbm.includes("PDF 일괄 인쇄"));
 check("v34 제안 선택 PDF (목록 선택 상자·선택 바)", vm.runInContext('PROPOSALS.items = [{ id: 5, title: "샘플 제안", status: "submitted", statusLabel: "접수대기", category: "시설·설비", userName: "송민석", createdLabel: "12/22 10:00", problem: "문제" }]; PROPOSALS.loaded = true; PROPOSALS.err = ""; PROPOSALS.sel = {"5": true}; const _bar = propSelBarHtml(); const _list = proposalListHtml(); PROPOSALS.sel = {}; _bar.includes("1건") && _bar.includes("propSelPdf") && _list.includes("data-act=\\"propSel\\"")', sandbox));
 check("v34 bulk print root & helpers", vm.runInContext('typeof runBulkPrint === "function" && typeof runXpPdf === "function" && typeof xpHydrate === "function" && typeof onTbmRecordSave === "function" && typeof keeperV34PrintHtml === "function"', sandbox));
+
+// ===== v40 — 할 일·알림·내 기록 · 안전보건 일정 · 위험성 지도 · 월간 보고서 · 빠른 검색 · 임시저장 · 글씨 크기 =====
+const v40From = ix.length;
+const run = code => vm.runInContext(code, sandbox);
+const page = (hash, role) => { run(`state.authed = true; state.booting = false; AUTH.user = { id: 1, loginId: "kim.dh", role: "${role || "superadmin"}", name: "김도현", team: "HS2 사업팀", part: "", position: "그룹장", sabun: "TSS-1", privacyAgreed: true };`); location.hash = hash; sandbox.render(); return view.innerHTML; };
+const count = (h, re) => (h.match(re) || []).length;
+const TODO = (key, tone, title, link) => ({ key, type: "tbm", title, body: "검색대", status: tone === "late" ? "2일 지남" : "오늘", tone, link });
+
+// 할 일과 알림
+run('resetInbox(); INBOX.todos = null; INBOX.alerts = null;');
+const ibPage = page("#/inbox");
+check("v40 inbox: 탭 3개(할 일·알림·내 기록) + 첫 탭만 보임", count(ibPage, /role="tab"/g) === 3 && count(ibPage, /role="tabpanel"/g) === 3 && count(ibPage, /aria-selected="true"/g) === 1 && ibPage.includes('id="ibTabs-p-todo" aria-labelledby="ibTabs-t-todo">') && count(ibPage, /role="tabpanel"[^>]* hidden>/g) === 2);
+check("v40 inbox: 주소의 tab 값으로 해당 칸이 열림", page("#/inbox?tab=mine").includes('id="ibTabs-p-mine" aria-labelledby="ibTabs-t-mine">') && page("#/inbox?tab=wrong").includes('id="ibTabs-p-todo" aria-labelledby="ibTabs-t-todo">'));
+run(`INBOX.todos = ${JSON.stringify([TODO("a", "late", "늦은 서명", "#/tbm/p/1"), TODO("b", "now", "오늘 서명", "#/tbm/p/2"), TODO("c", "now", "<img src=x onerror=1>", "#/tbm/p/3")])};`);
+const todoHtml = run("todoListHtml()");
+check("v40 할 일: 늦은 일이 먼저, 빈 묶음은 숨김, 글자는 안전하게", todoHtml.indexOf("늦은 일") > 0 && todoHtml.indexOf("늦은 일") < todoHtml.indexOf("지금 할 일") && !todoHtml.includes("곧 할 일") && count(todoHtml, /class="ib-row"/g) === 3 && !todoHtml.includes("<img src=x"));
+check("v40 할 일이 없으면 다음 행동을 권함", (run("INBOX.todos = []; todoListHtml()")).includes("지금 처리할 일이 없습니다") && run("todoListHtml()").includes('href="#/risk-voice?tab=write"'));
+run('INBOX.alerts = [{id:1,kind:"notice",title:"새 공지",body:"1월 근무표",link:"#/notice/p/1",timeLabel:"방금",read:false},{id:2,kind:"risk",title:"의견 조치 완료",body:"매트 교체",link:"#/risk-voice/p/1",timeLabel:"어제",read:true}];');
+const alHtml = run("alertListHtml()");
+check("v40 알림: 안 읽은 것만 표시 + 모두 읽음 단추", count(alHtml, /is-unread/g) === 1 && count(alHtml, /class="ib-new"/g) === 1 && /data-act="alertAll">/.test(alHtml) && /data-act="alertAll" disabled/.test(run("INBOX.alerts.forEach(n => { n.read = true; }); alertListHtml()")));
+run('INBOX.records = [{key:"p1",type:"proposal",typeLabel:"개선제안",id:1,title:"매트 교체",meta:"검색대",link:"#/proposals/p/1",timeLabel:"12월 3일",steps:["접수","심사","결정"],step:2,done:false,statusLabel:"심사 중",tone:"now"},{key:"r1",type:"risk",typeLabel:"의견청취",id:1,title:"바닥 물기",meta:"정문",link:"#/risk-voice/p/1",timeLabel:"12월 1일",steps:["접수","조치"],step:2,done:true,statusLabel:"조치 완료",tone:"ok"}]; INBOX.recFilter = "";');
+const recHtml = run("myRecordsHtml()");
+check("v40 내 기록: 진행 중만 먼저, 단계 표시", recHtml.includes("매트 교체") && !recHtml.includes("바닥 물기") && count(recHtml, /<i class="on">/g) === 2 && run('INBOX.recFilter = "all"; myRecordsHtml()').includes("바닥 물기"));
+run('applyInboxBrief({ todoCount: 3, unread: 2, first: { key: "a", type: "tbm", title: "늦은 서명", body: "", status: "2일 지남", tone: "late", link: "#/tbm/p/1" } });');
+check("v40 종 표시: 할 일 + 새 알림 합계, 없으면 숨김", run('$("#inboxCount").textContent') === "5" && run('$("#inboxCount").hidden') === false && run('applyInboxBrief({}); $("#inboxCount").hidden') === true);
+check("v40 홈 할 일 띠: 하나면 바로 그 화면, 여럿이면 목록", run('applyInboxBrief({ todoCount: 1, unread: 0, first: { title: "서명", status: "오늘", tone: "now", link: "#/tbm/p/1" } }); homeTodoHtml()').includes('href="#/tbm/p/1"') && run('applyInboxBrief({ todoCount: 3, unread: 0, first: { title: "서명", status: "오늘", tone: "now", link: "#/tbm/p/1" } }); homeTodoHtml()').includes("그 밖에 2건") && run("homeTodoHtml()").includes('href="#/inbox"') && run("applyInboxBrief({}); homeTodoHtml()") === "");
+const we = (feels, code) => run(`(workEnvGuide({ feels: ${feels}, code: ${code}, temp: ${feels} }) || { title: "" }).title`);
+check("v40 작업 환경 안내: 체감 31·33·38도, 영하, 비 기준", we(38, 0).includes("멈춰") && we(33, 0).includes("2시간마다 20분") && we(31, 0).includes("더위") && we(20, 0) === "" && we(-3, 0).includes("추위") && we(-3, 71).includes("결빙") && we(15, 61).includes("비"));
+
+// 안전보건 일정(관리자)
+const dutyFx = (id, state, title) => ({ id, tplKey: "", title, category: "위험성평가", cycle: "monthly", cycleLabel: "매월", nextDue: "2026-12-31", nextDueLabel: "12월 31일", ownerName: "박세윤", basis: "고시 제16조", basisUrl: "https://www.law.go.kr/", note: "", checkNeeded: false, active: state !== "off", lastDone: "", lastDoneLabel: "", state, daysLeft: 2, ddayLabel: state === "late" ? "3일 지남" : "2일 남음" });
+const dutyShell = page("#/duties");
+check("v40 일정 화면: 탭 2개 + 추가·불러오기·엑셀", count(dutyShell, /role="tab"/g) === 2 && dutyShell.includes('href="#/duties/new"') && dutyShell.includes('data-act="dutyTpl"') && dutyShell.includes('href="/api/duties/export.xlsx"'));
+check("v40 일정은 관리자만", page("#/duties", "user").includes("관리자만 볼 수 있는 화면입니다") && page("#/duties/new", "user").includes("관리자만 볼 수 있는 화면입니다") && page("#/duties/p/1", "user").includes("관리자만 볼 수 있는 화면입니다"));
+page("#/duties");
+run(`DUTY.data = ${JSON.stringify({ items: [dutyFx(1, "late", "정기평가"), dutyFx(2, "soon", "주간 회의"), dutyFx(3, "off", "안 쓰는 일정")], summary: { late: 1, soon: 1 }, templates: [{ key: "risk_monthly", title: "상시평가", cycleLabel: "매월", firstDue: "2026-12-31", note: "안내", basis: "고시", basisUrl: "https://www.law.go.kr/", checkNeeded: false, imported: false }, { key: "contract_joint", title: "합동점검", cycleLabel: "분기마다", firstDue: "2027-03-31", note: "안내", basis: "규칙", basisUrl: "https://www.law.go.kr/", checkNeeded: true, imported: false }], basisCheckedAt: "2026-12-29" })}; DUTY.err = ""; DUTY.tplOpen = true;`);
+const dutyHtml = run("dutyListHtml()"), tplHtml = run("dutyTplHtml()");
+check("v40 일정 목록: 결론 한 줄 → 지난 것 → 곧 할 것, 쓰지 않는 일정은 접음", dutyHtml.includes("예정일이 지난 일정이 1건, 곧 할 일정이 1건 있습니다.") && dutyHtml.indexOf("정기평가") < dutyHtml.indexOf("주간 회의") && /<details class="fold"><summary>쓰지 않는 일정/.test(dutyHtml));
+check("v40 기본 일정: 확인이 필요한 항목은 미리 고르지 않음, 근거 링크 표시", /value="risk_monthly" checked/.test(tplHtml) && /value="contract_joint">/.test(tplHtml) && count(tplHtml, /원문 보기/g) === 2);
+run(`DUTY.detail = ${JSON.stringify({ duty: dutyFx(1, "late", "정기평가"), logs: [{ id: 9, doneLabel: "11월 30일", dueLabel: "11월 30일", memo: "완료", byName: "박세윤" }], today: "2026-12-29", cycles: [{ key: "monthly", label: "매월" }], categories: ["위험성평가"], basisCheckedAt: "2026-12-29" })}; DUTY.detailErr = "";`);
+const dutyDt = run("dutyDetailHtml()");
+check("v40 일정 상세: 근거 링크 · 완료 기록 양식 · 미래 날짜 막음 · 기록이 있으면 삭제 단추 없음", dutyDt.includes('id="dutyDoneForm"') && dutyDt.includes('max="2026-12-29"') && dutyDt.includes("원문 보기") && dutyDt.includes('data-act="dutyUndo"') && !dutyDt.includes('data-act="dutyDel"'));
+const contFx = { ok: true, month: "2026-12", label: "2026년 12월", isCurrent: true, isFuture: false, monthly: { count: 2, participants: 2, resolved: 1, logs: [], state: "partial", duty: { id: 1, active: true } }, weekly: { weeks: [{ no: 1, label: "11월 30일~12월 6일", state: "none", logs: [] }], done: 0, past: 1, duty: null }, daily: { days: [{ date: "2026-12-01", dow: 2, state: "done", sessions: 1, invited: 5, signed: 4 }, { date: "2026-12-02", dow: 3, state: "none", sessions: 0, invited: 0, signed: 0 }, { date: "2026-12-03", dow: 4, state: "future" }], done: 1, past: 2 }, basis: { rule: "「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호)", penaltyFrom: "2027-01-01", checkedAt: "2026-12-29", sources: [{ label: "지침 원문", url: "https://www.law.go.kr/" }] } };
+run(`DUTY.cont = ${JSON.stringify(contFx)}; DUTY.contErr = "";`);
+const contHtml = run("continuousHtml()");
+check("v40 상시평가 현황: 비어 있는 것 요약 + 달력 + 근거", contHtml.includes("기록이 비어 있는 것은 월 1회 근로자 참여 평가, 주간 회의 1주, TBM 1일입니다.") && count(contHtml, /class="cal-d is-/g) === 3 && contHtml.includes("grid-column:span 1") && contHtml.includes("제2026-73호"));
+
+// 위험성 지도 · 월간 보고서
+const cells = f => [5, 4, 3, 2, 1].map(l => [1, 2, 3, 4].map(v => ({ likelihood: l, severity: v, score: l * v, count: f(l, v) })));
+const rmHtml = run(`riskMapHtml(${JSON.stringify({ rated: 2, compared: 1, lowered: 1, avgBefore: 12, avgAfter: 4, before: cells((l, v) => (l === 4 && v === 3 ? 2 : 0)), after: cells((l, v) => (l === 2 && v === 2 ? 1 : 0)) })})`);
+check("v40 위험성 지도: 5×4칸 두 장 + 문장 + 표", count(rmHtml, /class="rm-c is-/g) === 40 && count(rmHtml, /rm-c is-mid has/g) === 1 && count(rmHtml, /rm-c is-lo has/g) === 1 && rmHtml.includes("1건의 위험성이 낮아졌습니다") && count(rmHtml, /<tr><th scope="row">/g) === 3 && run("riskMapHtml(null)").includes("활동보고서가 없습니다"));
+const mrep = page("#/reports");
+check("v40 월간 보고서 양식: 12개월 선택 · 결론 · 요청 · 워드 받기", mrep.includes('id="mrepForm"') && count((mrep.match(/<select class="select" id="mrepMonth">[\s\S]*?<\/select>/) || [""])[0], /<option/g) === 12 && mrep.includes('id="mrepText"') && mrep.includes('id="mrepReq"') && mrep.includes("워드 파일 받기") && !page("#/reports", "user").includes('id="mrepForm"'));
+
+// 빠른 검색 · 임시저장 · 글씨 크기
+page("#/");
+check("v40 찾기: 띄어쓰기 무시 · 초성 · 관련 낱말", run('textMatch("위험성평가 의견청취", "위험성 평가") && textMatch("위험성평가 의견청취", "ㅇㅎㅅ") && !textMatch("위험성평가 의견청취", "ㅋㅋ")') && run('paletteListHtml("건강진단")').includes('href="#/duties"') && run('paletteListHtml("없는낱말zz")').includes("결과가 없습니다"));
+page("#/", "user");
+check("v40 찾기: 일반 계정에는 관리자 메뉴가 나오지 않음", !run('paletteListHtml("일정")').includes('href="#/duties"') && !run('paletteListHtml("")').includes('href="#/tbm/new"') && run('paletteListHtml("")').includes('href="#/risk-voice?tab=write"'));
+page("#/proposals?tab=write");
+run('$("#propTitle").value = "쓰던 제목"; draftSave("proposal");');
+check("v40 임시저장: 계정별 보관 · 2주 뒤 만료 · 비우면 삭제", run('draftRead("proposal").v.f.propTitle') === "쓰던 제목" && run('AUTH.user.id = 2; draftRead("proposal")') === null && run('AUTH.user.id = 1; const _d = JSON.parse(lsGet(draftKey("proposal"), "null")); _d.at -= 15 * 86400000; lsSet(draftKey("proposal"), JSON.stringify(_d)); draftRead("proposal")') === null && run('$("#propTitle").value = ""; draftSave("proposal"); lsGet(draftKey("proposal"), "없음")') === "없음");
+check("v40 글씨 크기: 3단계, 이상한 값이면 보통", count(run("fontCardHtml()"), /name="fontSize"/g) === 3 && run('setFontScale("1.25"); fontScale()') === "1.25" && run('lsSet("gs.fs", "9"); fontScale()') === "1" && run('setFontScale("1"); fontScale()') === "1");
+
+// 화면 통일: 창 제목 · 작성/기록 탭 · 지난 TBM · 메일 설정 범위
+const titled = routes.map(h => { location.hash = h; sandbox.render(); return [h, sandbox.document.title]; }).filter(([, t]) => !t.endsWith("휴먼TSS 시설·안전 포털"));
+check("v40 창 제목이 모든 화면에서 같은 이름으로 끝남", !titled.length, titled.map(x => x.join(" ")).join(", ").slice(0, 200));
+check("v40 관리자는 기록 칸, 현장 근무자는 쓰기 칸이 먼저", ["proposals", "risk-voice", "keeper"].every(r => /aria-selected="true"[^>]*data-k="list"/.test(page("#/" + r)) && /aria-selected="true"[^>]*data-k="write"/.test(page("#/" + r, "user"))));
+run('TBM.isAdmin = true; TBM.items = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, title: "TBM " + (i + 1), tbmDate: "2026-12-0" + (1 + i % 9), zone: "정문", status: i ? "closed" : "open", statusLabel: i ? "마감" : "진행 중", createdByName: "김도현", inviteCount: 5, signedCount: 5, unsignedCount: 0, pct: 100 })); TBM.loaded = true; TBM.err = ""; paintTbmList();');
+const tbmSplit = run('$("#tbmList").innerHTML');
+check("v40 TBM 목록: 진행 중은 카드, 마감된 것은 10건씩 간단히", tbmSplit.includes("진행 중") && tbmSplit.includes("지난 TBM") && count(tbmSplit, /class="ib-row/g) === 10 && tbmSplit.includes('data-act="tbmMore"'));
+run('MAIL.loaded = true; MAIL.configured = true; MAIL.from = "portal@example.test"; MAIL.providerLabel = "메일 서비스"; TBM.items = [];');
+page("#/me", "user");
+check("v40 메일 설정: 보내는 주소와 방식은 관리자에게만", !run("mailCardHtml()").includes("portal@example.test") && !run("mailCardHtml()").includes("메일 서비스") && (page("#/me"), run("mailCardHtml()").includes("portal@example.test")));
+// 글꼴에 없는 기호(①·Ⅰ·★ 등)와 그림문자를 화면 문구에 쓰지 않는다(공식 양식 표기 Ⅰ~Ⅴ 는 상세·인쇄에만).
+const odd = routes.map(h => { const t = page(h).replace(/<[^>]+>/g, " "); return [h, [...new Set(t.match(/[①-⑳Ⅰ-Ⅻ㎡÷★☆●○■□▲▼◆‰\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu) || [])].join("")]; }).filter(x => x[1]);
+check("v40 화면에 글꼴 밖 기호·그림문자가 없음", !odd.length, odd.map(x => x.join(" ")).join(", ").slice(0, 200));
+
+console.log("\n--- v40 ---");
+for (const [n, okk, ex] of ix.slice(v40From)) console.log(`${okk ? " ok " : "FAIL"} ${n}${ex && !okk ? "  (" + ex + ")" : ""}`);
 
 for (const [n, okk, ex] of ix) if (!okk) console.log("   FAIL detail:", n, ex ? "→ " + ex : "");
 console.log(`\nroutes rendered cleanly: ${routeOk}/${routes.length}`);

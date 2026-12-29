@@ -2538,6 +2538,88 @@ PY
 check "27-6" "403|403|400|BAD_DATE|200|200|200|200|ok|ok|ok|ok|ok" "$c_rv34_xlsx_b|$c_rv34_docx_b|$c_rv34_baddate|$(jget "$WORK/rv34_baddate.json" "d.get('code','')")|$c_rv34_xlsx|$c_rv34_bulk|$c_rv34_one|$c_rv34_data|$(echo "$rv34_chk" | cut -d'|' -f1)|$(echo "$rv34_chk" | cut -d'|' -f2)|$(echo "$rv34_chk" | cut -d'|' -f3)|$(echo "$rv34_chk" | cut -d'|' -f4)|$(echo "$rv34_chk" | cut -d'|' -f5)" "위험요인 조사 문서 출력: 일반 403 · 잘못된 기간 400 BAD_DATE · .xlsx(요약 + 건별 21문항 시트 · 공식 5열 헤더) · .docx(일괄·건별 · 페이지 나눔) · 인쇄 데이터(21문항·불량 2건)"
 
 
+echo "=== [28] 할 일·알림·내 기록 · 안전보건 일정 · 상시평가 현황 · 위험성 지도 · 월간 보고서 (v40) ==="
+J='Content-Type: application/json'
+post()  { curl -s -o "$WORK/$1.json" -w "%{http_code}" -b "$2" -H "$J" -d "$4" "$BASE$3"; }        # 이름 쿠키 경로 본문 → 상태코드
+patch() { curl -s -o "$WORK/$1.json" -w "%{http_code}" -b "$2" -X PATCH -H "$J" -d "$4" "$BASE$3"; }
+get()   { curl -s -o "$WORK/$1.json" -w "%{http_code}" -b "$2" "$BASE$3"; }
+del()   { curl -s -o "$WORK/$1.json" -w "%{http_code}" -b "$2" -X DELETE "$BASE$3"; }
+kday()  { python3 -c "import datetime,sys; print((datetime.date.fromisoformat('$TODAY_KST')+datetime.timedelta(days=int(sys.argv[1]))).isoformat())" "$1"; }
+MONTH_KST=${TODAY_KST:0:7}
+
+# 28-1 할 일 — 로그인 필요 · 일반 계정에는 관리자 할 일이 없다 · 요약 숫자와 목록이 같다
+get ib_a "$A" /api/inbox >/dev/null; get ib_b "$B" /api/inbox >/dev/null; get ibc_b "$B" /api/inbox/count >/dev/null
+check "28-1" "401|401|no|ok|same|same" "$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/inbox")|$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/my-records")|$(jget "$WORK/ib_b.json" "'yes' if any(t['key'].startswith('admin-') or t['type']=='duty' for t in d['todos']) else 'no'")|$(jget "$WORK/ib_a.json" "'ok' if any(t['key'].startswith('admin-') for t in d['todos']) else 'bad'")|$(jget "$WORK/ib_b.json" "'same' if d['inbox']['todoCount']==len(d['todos']) and d['inbox']['first']==(d['todos'][0] if d['todos'] else None) else 'diff'")|$( [ "$(jget "$WORK/ib_b.json" "d['inbox']")" = "$(jget "$WORK/ibc_b.json" "d['inbox']")" ] && echo same || echo diff )" "할 일: 비로그인 401 · 일반 계정에 관리자 할 일 없음 · 관리자에게 처리할 건수 · 숫자와 목록 일치"
+
+# 28-2 새 공지 → 다른 직원에게 알림(작성자 제외) · 읽음 처리 · 남의 알림 번호는 무시 / 고정 공지 → 알림 대신 할 일
+u0=$(jget "$WORK/ib_b.json" "d['inbox']['unread']"); ua0=$(jget "$WORK/ib_a.json" "d['inbox']['unread']")
+c28n=$(post nt "$A" /api/posts '{"kind":"notice","cat":"운영","title":"[검증] 새 공지 알림 확인","summary":"알림 확인","body":"알림 확인용 본문입니다."}'); NID28=$(jget "$WORK/nt.json" "d['post']['id']")
+get ib_b2 "$B" /api/inbox >/dev/null; get ib_a2 "$A" /api/inbox >/dev/null
+AL28=$(jget "$WORK/ib_b2.json" "next((n['id'] for n in d['notifications'] if n['link']=='#/notice/p/$NID28'), 0)")
+c28other=$(post nr_a "$A" /api/notifications/read "{\"ids\":[$AL28]}"); c28bad=$(post nr_bad "$B" /api/notifications/read '{}'); c28r=$(post nr_b "$B" /api/notifications/read "{\"ids\":[$AL28]}")
+c28p=$(post np "$A" /api/posts '{"kind":"notice","cat":"운영","title":"[검증] 필독 공지 할 일 확인","summary":"할 일 확인","body":"필독 확인용 본문입니다.","pinned":true}'); PID28=$(jget "$WORK/np.json" "d['post']['id']")
+get ib_b3 "$B" /api/inbox >/dev/null; post rd28 "$B" "/api/posts/$PID28/read" '{}' >/dev/null; get ib_b4 "$B" /api/inbox >/dev/null
+has28() { jget "$WORK/$1.json" "'yes' if any(t['key']=='notice-$PID28' for t in d['todos']) else 'no'"; }
+check "28-2" "201|$((u0+1))|$ua0|0|400|1|$u0|201|yes|$u0|no" "$c28n|$(jget "$WORK/ib_b2.json" "d['inbox']['unread']")|$(jget "$WORK/ib_a2.json" "d['inbox']['unread']")|$(jget "$WORK/nr_a.json" "d['changed']")|$c28bad|$(jget "$WORK/nr_b.json" "d['changed']")|$(jget "$WORK/nr_b.json" "d['unread']")|$c28p|$(has28 ib_b3)|$(jget "$WORK/ib_b3.json" "d['inbox']['unread']")|$(has28 ib_b4)" "공지: 작성자 외 알림 +1 · 남의 알림은 못 바꿈 · 읽으면 줄어듦 · 고정 공지는 할 일로 뜨고 확인하면 사라짐"
+del nd1 "$A" "/api/posts/$NID28" >/dev/null; del nd2 "$A" "/api/posts/$PID28" >/dev/null
+
+# 28-3 내 제안이 심사되면 알림 + 내 기록의 단계가 바뀐다(본인이 처리한 일은 알리지 않는다)
+c28pp=$(post pp28 "$B" /api/proposals '{"title":"[검증] 알림 확인용 제안","category":"시설·설비","zone":"검색대","problem":"문제","plan":"방안","effect":"효과"}'); PP28=$(jget "$WORK/pp28.json" "d['proposal']['id']")
+get mr1 "$B" /api/my-records >/dev/null; c28rv=$(patch rv28 "$A" "/api/proposals/$PP28/review" '{"status":"reviewing"}'); get mr2 "$B" /api/my-records >/dev/null; get ib_b5 "$B" /api/inbox >/dev/null; get ib_a5 "$A" /api/inbox >/dev/null
+step28() { jget "$WORK/$1.json" "next((str(i['step'])+'/'+i['statusLabel'] for i in d['items'] if i['key']=='proposal-$PP28'), 'none')"; }
+n28() { jget "$WORK/$1.json" "len([n for n in d['notifications'] if n['link']=='#/proposals/p/$PP28'])"; }
+check "28-3" "201|1/심사 대기|200|2/심사 중|1|0" "$c28pp|$(step28 mr1)|$c28rv|$(step28 mr2)|$(n28 ib_b5)|$(n28 ib_a5)" "제안 심사 시작 → 제안자에게 알림 1건 · 내 기록 단계 1→2 · 심사한 관리자에게는 알림 없음"
+
+# 28-4 안전보건 일정 — 관리자만 · 기본 일정 불러오기(중복 없음) · 입력값 검사
+c28d403=$(get du403 "$B" /api/duties); c28d403c=$(post du403c "$B" /api/duties '{"title":"x","cycle":"monthly","nextDue":"2026-12-31"}')
+get du0 "$A" /api/duties >/dev/null
+c28im=$(post duim "$A" /api/duties/import-template '{"keys":["risk_monthly","risk_weekly","oshc"]}'); c28im2=$(post duim2 "$A" /api/duties/import-template '{"keys":["risk_monthly","oshc"]}')
+c28e1=$(post due1 "$A" /api/duties '{"title":"","cycle":"monthly","nextDue":"2026-12-31"}'); c28e2=$(post due2 "$A" /api/duties '{"title":"t","cycle":"daily","nextDue":"2026-12-31"}'); c28e3=$(post due3 "$A" /api/duties '{"title":"t","cycle":"monthly","nextDue":"2026-02-30"}'); c28e4=$(post due4 "$A" /api/duties '{"title":"t","cycle":"monthly","nextDue":"2026-12-31","basisUrl":"javascript:alert(1)"}')
+check "28-4" "403|403|16|3|0|2|400|EMPTY_TITLE|400|BAD_CYCLE|400|BAD_DATE|400|BAD_URL" "$c28d403|$c28d403c|$(jget "$WORK/du0.json" "len(d['templates'])")|$(jget "$WORK/duim.json" "d['added']")|$(jget "$WORK/duim2.json" "d['added']")|$(jget "$WORK/duim2.json" "d['skipped']")|$c28e1|$(jget "$WORK/due1.json" "d['code']")|$c28e2|$(jget "$WORK/due2.json" "d['code']")|$c28e3|$(jget "$WORK/due3.json" "d['code']")|$c28e4|$(jget "$WORK/due4.json" "d['code']")" "일정: 일반 403 · 기본 항목 16종 · 다시 불러와도 중복 없음 · 이름·주기·날짜·주소 검사"
+
+# 28-5 완료 기록 — 지난 예정일은 할 일에 뜨고, 완료하면 다음 주기로 넘어가며, 지우면 되돌아온다
+DUE28=$(kday -3)
+c28c=$(post duc "$A" /api/duties "{\"title\":\"[검증] 소화기 주간 점검\",\"cycle\":\"weekly\",\"nextDue\":\"$DUE28\",\"category\":\"기타\"}"); DID28=$(jget "$WORK/duc.json" "d['duty']['id']")
+get ib_a6 "$A" /api/inbox >/dev/null
+c28fu=$(post dufu "$A" "/api/duties/$DID28/logs" "{\"doneDate\":\"$(kday 1)\",\"due\":\"$DUE28\"}"); c28st=$(post dust "$A" "/api/duties/$DID28/logs" "{\"doneDate\":\"$TODAY_KST\",\"due\":\"2020-01-01\"}")
+c28lg=$(post dulg "$A" "/api/duties/$DID28/logs" "{\"doneDate\":\"$TODAY_KST\",\"memo\":\"12대 정상\",\"due\":\"$DUE28\"}"); LID28=$(jget "$WORK/dulg.json" "d['log']['id']")
+get ib_a7 "$A" /api/inbox >/dev/null; c28hl=$(del duhl "$A" "/api/duties/$DID28")
+c28un=$(del duun "$A" "/api/duties/$DID28/logs/$LID28"); c28of=$(patch duof "$A" "/api/duties/$DID28" '{"active":false}'); get ib_a8 "$A" /api/inbox >/dev/null; c28dl=$(del dudl "$A" "/api/duties/$DID28")
+du28() { jget "$WORK/$1.json" "next((t['tone'] for t in d['todos'] if t['key']=='duty-$DID28'), 'none')"; }
+check "28-5" "201|late|400|FUTURE_DATE|409|STALE|201|$(kday 4)|none|409|HAS_LOGS|200|$DUE28|200|none|200" "$c28c|$(du28 ib_a6)|$c28fu|$(jget "$WORK/dufu.json" "d['code']")|$c28st|$(jget "$WORK/dust.json" "d['code']")|$c28lg|$(jget "$WORK/dulg.json" "d['duty']['nextDue']")|$(du28 ib_a7)|$c28hl|$(jget "$WORK/duhl.json" "d['code']")|$c28un|$(jget "$WORK/duun.json" "d['duty']['nextDue']")|$c28of|$(du28 ib_a8)|$c28dl" "완료 기록: 늦은 일 표시 · 미래 날짜 400 · 겹친 처리 409 · 완료하면 할 일에서 빠지고 다음 주기로 이동 · 기록이 있으면 삭제 409 · 지우면 되돌림 · 쓰지 않으면 할 일에서 빠짐"
+
+# 28-6 상시평가 현황 — 월 형식 검사 · 완료 기록이 곧바로 반영
+get du1 "$A" /api/duties >/dev/null; RM28=$(jget "$WORK/du1.json" "next(i['id'] for i in d['items'] if i['tplKey']=='risk_monthly')")
+c28b=$(get coB "$B" /api/continuous-assessment); c28m=$(get coM "$A" "/api/continuous-assessment?month=2026-13"); get co1 "$A" "/api/continuous-assessment?month=$MONTH_KST" >/dev/null
+post colg "$A" "/api/duties/$RM28/logs" "{\"doneDate\":\"$TODAY_KST\",\"memo\":\"의견 모아 결정\"}" >/dev/null; get co2 "$A" "/api/continuous-assessment?month=$MONTH_KST" >/dev/null
+check "28-6" "403|400|ok|done|yes" "$c28b|$c28m|$(jget "$WORK/co1.json" "'ok' if d['monthly']['state'] in ('partial','none') and len(d['daily']['days'])>=28 and d['weekly']['weeks'] else 'bad'")|$(jget "$WORK/co2.json" "d['monthly']['state']")|$(jget "$WORK/co2.json" "'yes' if '제2026-73호' in d['basis']['rule'] and all(s['url'].startswith('https://') for s in d['basis']['sources']) else 'no'")" "상시평가 현황: 일반 403 · 잘못된 달 400 · 월 1회 평가 기록을 남기면 '기록 있음' · 근거와 원문 주소"
+
+# 28-7 월간 보고서(워드) · 일정 엑셀 — 권한·달 검사 · 맑은고딕과 글자 크기(제목 24 · 날짜 16 · 대제목 18 · 내용 16)
+c28mb=$(post mrB "$B" /api/reports/monthly.docx "{\"month\":\"$MONTH_KST\"}"); c28mx=$(post mrX "$A" /api/reports/monthly.docx '{"month":"2026-13"}'); c28mf=$(post mrF "$A" /api/reports/monthly.docx '{"month":"2099-01"}')
+get mrC "$A" "/api/reports/monthly?month=$MONTH_KST" >/dev/null
+c28md=$(curl -s -o "$WORK/monthly.docx" -w "%{http_code}" -b "$A" -H "$J" -d "{\"month\":\"$MONTH_KST\",\"conclusion\":\"[검증] 직접 고친 결론입니다.\",\"request\":\"[검증] 제설 자재 예산을 결정해 주세요.\"}" "$BASE/api/reports/monthly.docx")
+c28xl=$(curl -s -o "$WORK/duties.xlsx" -w "%{http_code}" -b "$A" "$BASE/api/duties/export.xlsx"); c28xb=$(curl -s -o /dev/null -w "%{http_code}" -b "$B" "$BASE/api/duties/export.xlsx")
+doc28=$(python3 - "$WORK/monthly.docx" "$WORK/duties.xlsx" <<'PY'
+import sys,zipfile,re,openpyxl
+x=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode('utf-8'); t=re.sub(r'<[^>]+>','',x)
+sizes=set(re.findall(r'<w:sz w:val="(\d+)"',x)); fonts=set(re.findall(r'w:(?:ascii|eastAsia)="([^"]+)"',x))
+ok1='[검증] 직접 고친 결론입니다.' in t and '[검증] 제설 자재 예산을 결정해 주세요.' in t and '안전보건 월간 보고서' in t.replace('\xa0',' ')
+ok2=fonts=={'Malgun Gothic'} and {'48','36','32','24'} <= sizes and sizes-{'48','36','32','24'} <= {'4'}   # Malgun Gothic = 맑은 고딕(워드 내부 이름), 4 = 표 사이 빈 줄
+wb=openpyxl.load_workbook(sys.argv[2]); used={c.font.name for ws in wb for r in ws.iter_rows() for c in r if c.value is not None}
+ok3=len(wb.sheetnames)>=2 and '이행 기록' in wb.sheetnames and used=={'맑은 고딕'}
+print('|'.join('ok' if v else 'bad' for v in (ok1,ok2,ok3)), ','.join(sorted(fonts)), ','.join(sorted(sizes)), ','.join(sorted(map(str,used))))
+PY
+)
+check "28-7" "403|400|400|yes|200|200|403|ok|ok|ok" "$c28mb|$c28mx|$c28mf|$(jget "$WORK/mrC.json" "'yes' if len(d['conclusion'])>10 else 'no'")|$c28md|$c28xl|$c28xb|${doc28%% *}" "월간 보고서: 일반 403 · 잘못된 달·미래 달 400 · 결론 초안 · 고친 결론과 요청이 문서에 들어감 · 맑은고딕 24/18/16/12 · 일정 엑셀 2시트 (${doc28#* })"
+
+# 28-8 위험성 지도 · 백업 · 활동 이력 · 압축 전송
+get rs28 "$A" "/api/reports/summary?preset=month" >/dev/null; get bk28 "$A" /api/admin/backup.json >/dev/null; get ac28 "$A" "/api/admin/activity?category=duty&limit=50" >/dev/null
+et28=$(curl -s -D - -o /dev/null "$BASE/" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r')
+c28et=$(curl -s -o /dev/null -w "%{http_code}" -H "If-None-Match: $et28" "$BASE/")
+gz28=$(curl -s -D - -o "$WORK/boot.gz" -b "$A" -H 'Accept-Encoding: gzip' "$BASE/api/bootstrap" | grep -ic '^content-encoding: gzip'); gzok28=$(python3 -c "import gzip,json,sys; print('ok' if json.loads(gzip.open(sys.argv[1]).read())['ok'] else 'bad')" "$WORK/boot.gz" 2>/dev/null)
+check "28-8" "ok|ok|ok|304|1|ok" "$(jget "$WORK/rs28.json" "(lambda m: 'ok' if len(m['before'])==5 and all(len(r)==4 for r in m['before']) and sum(c['count'] for r in m['before'] for c in r)==m['rated'] else 'bad')(d['riskMatrix'])")|$(python3 -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); s=json.dumps(d,ensure_ascii=False); print('ok' if 'safetyDuties' in s and 'dutyLogs' in s and 'password_hash' not in s else 'bad')" "$WORK/bk28.json")|$(jget "$WORK/ac28.json" "'ok' if d['logs'] and set(i['category'] for i in d['logs'])=={'duty'} else 'bad'")|$c28et|$gz28|$gzok28" "위험성 지도 5×4칸 합계 일치 · 백업에 일정과 완료 기록 포함(비밀번호 제외) · 활동 이력 분류 · 바뀌지 않은 화면 304 · 큰 응답 압축"
+
+
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

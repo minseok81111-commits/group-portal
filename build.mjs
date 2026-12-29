@@ -10,10 +10,11 @@ const OUT = path.join(here, "public", "index.html");
 const rd = f => fs.readFileSync(path.join(SRC, f), "utf8");
 
 const head = rd("01_head.html");
-const css = rd("02_appcss.html");
+// 화면 스타일: 기존 층(02_appcss) 맨 뒤에 v40 층(02b_v40.css)을 얹는다 — 같은 선택자면 뒤에 온 규칙이 이긴다.
+const css = rd("02_appcss.html").replace(/<\/style>\s*<\/head>\s*$/, m => rd("02b_v40.css") + m);
 const shell = rd("03_shell.html");
 const data = rd("04_data.js");
-let app = ["07_app1.js", "08_app2.js", "09_app3.js", "10_app4.js"].map(rd).join("\n");
+let app = ["07_app1.js", "08_app2.js", "09_app3.js", "09b_inbox.js", "09c_duties.js", "10_app4.js"].map(rd).join("\n");
 app = app.replaceAll("<script>\n", "").replaceAll("<script>", "").replace("</script>\n</body>\n</html>", "");
 
 const html = head + css + shell +

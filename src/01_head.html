@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F3F8FE">
+<meta name="theme-color" content="#FFFFFF">
 <title>휴먼TSS 시설·안전 포털</title>
 <meta name="description" content="휴먼TSS 시설보안그룹 통합 포털 — 실시간 톡·순회점검 사진·이슈 조치·근무·안전자료">
 <!-- 홈 화면(바탕화면) 앱 설치: 정식 PWA manifest · 아이콘 · Service Worker (public/sw.js) -->
@@ -41,16 +41,20 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 
   /* 타이포 */
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --fs-2xs: 10.5px;   /* 라벨·배지 */
-  --fs-xs: 11.5px;    /* 보조 설명 */
-  --fs-sm: 12.5px;    /* 메타·캡션 */
-  --fs-md: 14px;      /* 작은 본문 */
-  --fs-base: 15px;    /* 본문 */
-  --fs-lg: 17px;      /* 카드 제목 */
-  --fs-xl: 20px;      /* 페이지 제목 */
-  --fs-2xl: 24px;     /* 핵심 숫자 */
-  --fs-3xl: 30px;     /* 대형 숫자 */
+  --mono: var(--font);  /* 숫자도 본문과 같은 글꼴을 쓴다(자릿수 맞춤은 tabular-nums) */
+  --code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* 글자 크기 10단계 — 화면의 모든 글자는 이 단계만 쓴다. --fs-scale 은 내 계정의 ‘글씨 크기’ 설정(1 · 1.12 · 1.25) */
+  --fs-scale: 1;
+  --fs-2xs: calc(12px * var(--fs-scale));   /* 배지·보조 숫자 */
+  --fs-xs: calc(13px * var(--fs-scale));    /* 보조 설명 */
+  --fs-sm: calc(14px * var(--fs-scale));    /* 메타·라벨 */
+  --fs-md: calc(15px * var(--fs-scale));    /* 본문 */
+  --fs-base: calc(16px * var(--fs-scale));  /* 입력칸·강조 본문 */
+  --fs-lg: calc(18px * var(--fs-scale));    /* 카드 제목 */
+  --fs-xl: calc(20px * var(--fs-scale));    /* 구역 제목 */
+  --fs-2xl: calc(24px * var(--fs-scale));   /* 화면 제목 */
+  --fs-3xl: calc(28px * var(--fs-scale));   /* 핵심 숫자 */
+  --fs-4xl: calc(34px * var(--fs-scale));   /* 대형 숫자 */
   --lh-tight: 1.22;
   --lh-snug: 1.4;
   --lh-body: 1.55;
@@ -82,79 +86,80 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --tap: 44px;
   --appbar-h: 52px;
 
-  /* 반지름 */
+  /* 반지름 5단계 */
   --r-xs: 6px;
-  --r-s: 9px;
-  --r-md: 12px;
-  --r: 16px;
-  --r-l: 20px;
-  --r-xl: 26px;
+  --r-s: 8px;
+  --r-md: 10px;
+  --r: 14px;
+  --r-l: 16px;
+  --r-xl: 20px;
   --r-full: 999px;
 
   /* 표면 — 배경 3단 · 카드 */
-  --bg: #F3F8FE;
-  --bg-2: #E7F0FB;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(15,136,208,.10), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(72,200,248,.10), transparent 62%);
+  --bg: #F4F6F9;
+  --bg-2: #E9EEF4;
+  --bg-grad: none;
   --surface: #FFFFFF;
-  --surface-2: #F5F9FE;
-  --surface-3: #E8F1FB;
-  --surface-4: #D6E4F4;
+  --surface-2: #F4F7FA;
+  --surface-3: #E8EEF4;
+  --surface-4: #D6DFE9;
   --panel: #FFFFFF;
   --acc-panel: #FFFFFF;
-  --line: #DCE8F5;
-  --line-2: #C4D6EA;
-  --line-3: #A6BCD6;
-  --overlay: rgba(10,20,38,.42);
-  --toast-bg: #0C1626;
+  --line: #DEE5EC;
+  --line-2: #C7D1DC;
+  --line-3: #8292A6;   /* 입력칸 테두리: 흰 바탕에서 3:1 이상 */
+  --overlay: rgba(12,22,38,.5);
+  --toast-bg: #14253B;
   --toast-ink: #FFFFFF;
 
-  /* 텍스트 3단 (+ 희미한 4단 — 아이콘·비활성 전용) */
-  --ink: #0C1626;
+  /* 텍스트 4단 — 4단도 본문 대비 4.5:1 이상 */
+  --ink: #14202F;
   --ink-2: #33425A;
-  --ink-3: #53627A;
-  --ink-4: #5B6A80;
+  --ink-3: #4F5E74;
+  --ink-4: #5C6A7F;
   --ink-on: #FFFFFF;
-  --ink-on-soft: rgba(255,255,255,.86);
+  --ink-on-soft: rgba(255,255,255,.88);
 
-  /* 브랜드 — 휴먼TSS 블루 */
-  --brand: #0D66B8;
-  --brand-hi: #1782D2;
-  --brand-lo: #0A4C8E;
-  --brand-2: #3FB2EA;
-  --brand-ink: #0A579F;
-  --brand-soft: #E5F1FC;
-  --brand-line: #B2D4F1;
+  /* 브랜드 — 휴먼TSS 마크의 세 파랑(#0B4F94 · #1F83BA · #69C9E8)과 그 짙은 단계 */
+  --brand: #0B4F94;
+  --brand-hi: #0E60B0;
+  --brand-lo: #083A6E;
+  --brand-2: #1F83BA;
+  --brand-3: #69C9E8;
+  --brand-deep: #0A2F5C;
+  --brand-ink: #0B4F94;
+  --brand-soft: #E6F0F9;
+  --brand-line: #A9CBE8;
   --on-brand: #FFFFFF;
 
   /* 상태 */
-  --ok: #0B7A55;
-  --ok-soft: #E2F4EC;
-  --ok-line: #B4E0CF;
-  --warn: #A45B00;
-  --warn-soft: #FCF0DD;
-  --warn-line: #F0D2A2;
-  --bad: #BE2F3E;
-  --bad-soft: #FBE8EA;
-  --bad-line: #F1BCC2;
-  --cyan: #0A6F85;
-  --cyan-soft: #DFF2F6;
-  --cyan-line: #A9D8E2;
+  --ok: #0B7350;
+  --ok-soft: #E0F2EA;
+  --ok-line: #A9D9C5;
+  --warn: #8F4E00;
+  --warn-soft: #FBEFDC;
+  --warn-line: #E9C991;
+  --bad: #B3261E;
+  --bad-soft: #FBE9E7;
+  --bad-line: #EDB8B3;
+  --cyan: #0A667B;
+  --cyan-soft: #DFF1F5;
+  --cyan-line: #A5D3DE;
   --violet: #5746B5;
   --violet-soft: #ECE9FB;
   --violet-line: #C9C0F0;
 
   /* 이전 이름 호환 (amber = 강조 강조색 → 브랜드) */
   --amber: var(--brand-ink);
-  --amber-2: var(--brand-2);
+  --amber-2: var(--brand-3);
   --amber-soft: var(--brand-soft);
   --amber-line: var(--brand-line);
 
-  /* 그림자 3단 (라이트: 낮은 불투명도의 남색) */
-  --sh-1: 0 1px 2px rgba(13,27,50,.06), 0 1px 1px rgba(13,27,50,.03);
-  --sh-2: 0 2px 4px rgba(13,27,50,.05), 0 8px 18px -10px rgba(13,27,50,.14);
-  --sh-3: 0 10px 24px -10px rgba(13,27,50,.18), 0 24px 48px -22px rgba(13,27,50,.24);
-  --shadow: var(--sh-2);
+  /* 그림자 — 떠 있는 것(알림창·대화상자·검색창)에만 쓴다. 카드는 선으로 구분한다. */
+  --sh-1: none;
+  --sh-2: none;
+  --sh-3: 0 12px 32px -8px rgba(12,26,48,.28), 0 2px 6px rgba(12,26,48,.08);
+  --shadow: none;
   --shadow-pop: var(--sh-3);
 
   /* 모션 */
@@ -168,83 +173,85 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #060B14;
-    --bg-2: #04070D;
-    --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
-               radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
-    --surface: #0B1320;
-    --surface-2: #101A2A;
-    --surface-3: #17243A;
-    --surface-4: #20324E;
-    --panel: #0B1320;
-    --acc-panel: #101A2A;
-    --line: rgba(140,175,220,.15);
-    --line-2: rgba(140,175,220,.26);
-    --line-3: rgba(140,175,220,.38);
-    --overlay: rgba(2,5,10,.62);
-  --toast-bg: #26344D;
-  --toast-ink: #EDF2FA;
-    --ink: #EDF2FA;
-    --ink-2: #B4C0D6;
-    --ink-3: #8C9BB5;
-    --ink-4: #8292AC;
-    --brand: #1668B8;
-    --brand-hi: #1E86D8;
-    --brand-lo: #0E4E8E;
-    --brand-2: #58C4F2;
-    --brand-ink: #74BEF8;
-    --brand-soft: rgba(56,164,226,.16);
-    --brand-line: rgba(116,190,248,.40);
+    --bg: #0B121C;
+    --bg-2: #070C14;
+    --bg-grad: none;
+    --surface: #121C2A;
+    --surface-2: #182435;
+    --surface-3: #213046;
+    --surface-4: #2C3F59;
+    --panel: #121C2A;
+    --acc-panel: #182435;
+    --line: #26354A;
+    --line-2: #374A63;
+    --line-3: #7387A1;
+    --overlay: rgba(2,5,10,.66);
+    --toast-bg: #2A3B54;
+    --toast-ink: #F1F5FA;
+    --ink: #EEF3F9;
+    --ink-2: #C2CEDF;
+    --ink-3: #A0AFC5;
+    --ink-4: #93A3BA;
+    --brand: #1A69B5;
+    --brand-hi: #2179CC;
+    --brand-lo: #12528F;
+    --brand-2: #4FAEE0;
+    --brand-3: #69C9E8;
+    --brand-deep: #123E70;
+    --brand-ink: #85C5F6;
+    --brand-soft: #17324E;
+    --brand-line: #2F5F8C;
     --on-brand: #FFFFFF;
-    --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
-    --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
-    --bad: #FF7A85; --bad-soft: rgba(255,122,133,.14); --bad-line: rgba(255,122,133,.34);
-    --cyan: #5CCBDE; --cyan-soft: rgba(92,203,222,.14); --cyan-line: rgba(92,203,222,.32);
-    --violet: #A99CFF; --violet-soft: rgba(169,156,255,.15); --violet-line: rgba(169,156,255,.34);
-    --sh-1: 0 1px 2px rgba(0,0,0,.32);
-    --sh-2: 0 1px 2px rgba(0,0,0,.28), 0 10px 22px -14px rgba(0,0,0,.7);
-    --sh-3: 0 18px 40px -16px rgba(0,0,0,.78), 0 2px 6px rgba(0,0,0,.4);
+    --ok: #5BD6A5; --ok-soft: #14352D; --ok-line: #27604F;
+    --warn: #F3B55C; --warn-soft: #3A2C16; --warn-line: #6A5124;
+    --bad: #FF9189; --bad-soft: #40211F; --bad-line: #74393A;
+    --cyan: #6FD0E1; --cyan-soft: #12343D; --cyan-line: #26606D;
+    --violet: #B6ABFF; --violet-soft: #2A2650; --violet-line: #4C4588;
+    --sh-1: none;
+    --sh-2: none;
+    --sh-3: 0 16px 40px -12px rgba(0,0,0,.8), 0 2px 6px rgba(0,0,0,.45);
   }
 }
 /* ---------- 1c. 토큰 — 다크 (사용자 선택) ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #060B14;
-  --bg-2: #04070D;
-  --bg-grad: radial-gradient(820px 420px at 92% -8%, rgba(20,120,200,.16), transparent 62%),
-             radial-gradient(620px 380px at -12% 108%, rgba(72,190,240,.08), transparent 62%);
-  --surface: #0B1320;
-  --surface-2: #101A2A;
-  --surface-3: #17243A;
-  --surface-4: #20324E;
-  --panel: #0B1320;
-  --acc-panel: #101A2A;
-  --line: rgba(140,175,220,.15);
-  --line-2: rgba(140,175,220,.26);
-  --line-3: rgba(140,175,220,.38);
-  --overlay: rgba(2,5,10,.62);
-  --toast-bg: #26344D;
-  --toast-ink: #EDF2FA;
-  --ink: #EDF2FA;
-  --ink-2: #B4C0D6;
-  --ink-3: #8C9BB5;
-  --ink-4: #8292AC;
-  --brand: #1668B8;
-  --brand-hi: #1E86D8;
-  --brand-lo: #0E4E8E;
-  --brand-2: #58C4F2;
-  --brand-ink: #74BEF8;
-  --brand-soft: rgba(56,164,226,.16);
-  --brand-line: rgba(116,190,248,.40);
+  --bg: #0B121C;
+  --bg-2: #070C14;
+  --bg-grad: none;
+  --surface: #121C2A;
+  --surface-2: #182435;
+  --surface-3: #213046;
+  --surface-4: #2C3F59;
+  --panel: #121C2A;
+  --acc-panel: #182435;
+  --line: #26354A;
+  --line-2: #374A63;
+  --line-3: #7387A1;
+  --overlay: rgba(2,5,10,.66);
+  --toast-bg: #2A3B54;
+  --toast-ink: #F1F5FA;
+  --ink: #EEF3F9;
+  --ink-2: #C2CEDF;
+  --ink-3: #A0AFC5;
+  --ink-4: #93A3BA;
+  --brand: #1A69B5;
+  --brand-hi: #2179CC;
+  --brand-lo: #12528F;
+  --brand-2: #4FAEE0;
+  --brand-3: #69C9E8;
+  --brand-deep: #123E70;
+  --brand-ink: #85C5F6;
+  --brand-soft: #17324E;
+  --brand-line: #2F5F8C;
   --on-brand: #FFFFFF;
-  --ok: #4ED9A4; --ok-soft: rgba(78,217,164,.14); --ok-line: rgba(78,217,164,.32);
-  --warn: #F5B04D; --warn-soft: rgba(245,176,77,.14); --warn-line: rgba(245,176,77,.32);
-  --bad: #FF7A85; --bad-soft: rgba(255,122,133,.14); --bad-line: rgba(255,122,133,.34);
-  --cyan: #5CCBDE; --cyan-soft: rgba(92,203,222,.14); --cyan-line: rgba(92,203,222,.32);
-  --violet: #A99CFF; --violet-soft: rgba(169,156,255,.15); --violet-line: rgba(169,156,255,.34);
-  --sh-1: 0 1px 2px rgba(0,0,0,.32);
-  --sh-2: 0 1px 2px rgba(0,0,0,.28), 0 10px 22px -14px rgba(0,0,0,.7);
-  --sh-3: 0 18px 40px -16px rgba(0,0,0,.78), 0 2px 6px rgba(0,0,0,.4);
+  --ok: #5BD6A5; --ok-soft: #14352D; --ok-line: #27604F;
+  --warn: #F3B55C; --warn-soft: #3A2C16; --warn-line: #6A5124;
+  --bad: #FF9189; --bad-soft: #40211F; --bad-line: #74393A;
+  --cyan: #6FD0E1; --cyan-soft: #12343D; --cyan-line: #26606D;
+  --violet: #B6ABFF; --violet-soft: #2A2650; --violet-line: #4C4588;
+  --sh-1: none;
+  --sh-2: none;
+  --sh-3: 0 16px 40px -12px rgba(0,0,0,.8), 0 2px 6px rgba(0,0,0,.45);
 }
 
 /* ---------- 2. 기본 ---------- */
@@ -335,9 +342,6 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 
 /* ---------- 4. 로그인 ---------- */
 .login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); position: relative; overflow: hidden; background: var(--bg); }
-.login canvas.liquid { position: absolute; inset: 0; width: 100%; height: 100%; }
-.login .grain { position: absolute; inset: 0; opacity: .5; pointer-events: none;
-  background-image: radial-gradient(var(--line-2) 1px, transparent 1px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(70% 60% at 50% 40%, #000, transparent); mask-image: radial-gradient(70% 60% at 50% 40%, #000, transparent); }
 .login-wrap { position: relative; z-index: 2; width: min(900px, 100%); }
 .login-card {
   display: grid; grid-template-columns: 1fr;
@@ -356,40 +360,16 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 .login-hero > .login-bg, .login-hero > .login-scrim { position: absolute; inset: 0; z-index: 0; }
 .login-bg { overflow: hidden; background: linear-gradient(150deg, #0B3F7A 0%, #0F5596 46%, #1A74BE 100%); pointer-events: none; }
 .login-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; transform: scale(1.02); opacity: 0; transition: opacity .6s var(--ease); }
-.login-bg-img[src="/images/hero-3d-couple.webp"] { object-position: 53% 22%; }
-.login-bg-img[src="/images/hero-3d-scanner.webp"] { object-position: 52% 22%; }
-/* 세로형(9:16) 사진은 로그인 히어로의 가로 칸에서 크게 확대되어 보이므로 사진마다 얼굴선에 초점을 둔다. */
-.login-bg-img[src$="hero-3d-team-portrait.webp"] { object-position: 50% 56%; }
-.login-bg-img[src$="hero-3d-couple-portrait.webp"] { object-position: 50% 50%; }
-.login-bg-img[src$="hero-3d-scanner-portrait.webp"] { object-position: 50% 50%; }
-.login-bg-img[src$="hero-3d-lobby-portrait.webp"] { object-position: 50% 50%; }
-/* 새 로비 실사(세로형): 로그인 히어로는 가로로 넓은 배너라 얼굴선이 위쪽에 있는 이 사진은 위쪽에 맞춘다. */
-.login-bg-img[src$="hero-3d-lobby2-portrait.webp"] { object-position: 50% 24%; }
-.login-bg-img[src$="hero-3d-lobby3-portrait.webp"] { object-position: 50% 28%; }
-.login-bg-img[src$="hero-3d-lobby4-portrait.webp"] { object-position: 50% 38%; }
-.login-bg-blur { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: blur(28px) brightness(.5) saturate(1.05); transform: scale(1.16); opacity: 0; transition: opacity .6s var(--ease); }
-.login-bg.is-ready .login-bg-img, .login-bg.is-ready .login-bg-blur { opacity: 1; }
+.login-bg.is-ready .login-bg-img { opacity: 1; }
 .login-scrim { pointer-events: none;
   background: linear-gradient(158deg, rgba(7,32,68,.86) 0%, rgba(11,63,122,.64) 42%, rgba(15,85,150,.40) 68%, rgba(8,40,84,.66) 100%); }
 .login-hero h1, .login-hero .login-mark, .login-hero .lead, .login-clock { text-shadow: 0 1px 12px rgba(4,16,36,.45); }
-/* 데스크톱 카드처럼 히어로 칸이 세로로 길 때는 양옆 인물이 잘리지 않게
-   같은 사진을 블러로 깐 배경 위에 원본 16:9 구도 그대로(확대 없이) 띄운다. */
-@media (min-width: 760px) {
-  .login-bg-blur { display: block; }
-  .login-bg-img { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center 52%; transform: none;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%); }
-  .login-bg-img[src="/images/hero-3d-couple.webp"], .login-bg-img[src="/images/hero-3d-scanner.webp"] { object-position: center 52%; }
-  /* 세로형 사진은 위/아래가 아니라 좌우를 남기는 게 아니라, 영역을 채우고 얼굴선을 지킨다. */
-  .login-bg-img[src$="-portrait.webp"] { object-fit: cover; object-position: 50% 58%; -webkit-mask-image: none; mask-image: none; }
-  .login-scrim { background: linear-gradient(180deg, rgba(7,32,68,.82) 0%, rgba(11,63,122,.52) 40%, rgba(15,85,150,.34) 62%, rgba(6,32,70,.78) 100%); }
-}
 .login-mark { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-bold); letter-spacing: var(--ls-snug); font-size: var(--fs-md); }
 .login-mark .shield { width: 26px; height: 26px; stroke-width: 1.9; color: #9FD6F7; }
-.login-hero h1 { margin-top: var(--sp-4); font-size: 26px; line-height: var(--lh-tight); letter-spacing: var(--ls-tight); font-weight: var(--fw-heavy); color: #fff; }
+.login-hero h1 { margin-top: var(--sp-4); font-size: var(--fs-3xl); line-height: var(--lh-tight); letter-spacing: var(--ls-tight); font-weight: var(--fw-heavy); color: #fff; }
 .login-hero .lead { margin-top: var(--sp-2); font-size: var(--fs-sm); line-height: var(--lh-loose); color: rgba(255,255,255,.82); font-weight: var(--fw-regular); max-width: 26em; }
 .login-clock { margin-top: var(--sp-5); display: flex; align-items: baseline; gap: var(--sp-3); }
-.login-clock .t { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 32px; font-weight: var(--fw-bold); letter-spacing: -.03em; color: #fff; line-height: 1; }
+.login-clock .t { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: var(--fs-4xl); font-weight: var(--fw-bold); letter-spacing: -.03em; color: #fff; line-height: 1; }
 .login-clock .d { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.8); }
 .login-hero .hero-foot { display: flex; gap: var(--sp-5); font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: rgba(255,255,255,.78); margin-top: var(--sp-4); }
 .login-hero .hero-foot b { display: block; font-family: var(--mono); font-size: var(--fs-lg); font-weight: var(--fw-bold); color: #fff; letter-spacing: -.02em; line-height: 1.2; }
@@ -437,7 +417,7 @@ button, a, [role="button"], .tile3, .menu-item, .li, .card.hoverable { -webkit-t
 @media (min-width: 760px) {
   .login-card { grid-template-columns: 1.02fr .98fr; }
   .login-hero { padding: 40px 36px 34px; }
-  .login-hero h1 { font-size: 34px; }
+  .login-hero h1 { font-size: var(--fs-4xl); }
   .login-body { padding: 40px 36px; }
 }
 @media (prefers-reduced-motion: reduce) {

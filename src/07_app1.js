@@ -41,6 +41,8 @@ async function api(path, opts = {}) {
     if (res.status === 401 && path !== "/api/login") onSessionExpired();
     throw er;
   }
+  // 저장·처리에 성공하면 할 일과 알림 숫자를 다시 센다(로그인·로그아웃·알림 읽음은 제외).
+  if (init.method !== "GET" && !/^\/api\/(login|logout|notifications\/)/.test(path)) bumpInbox();
   return data || {};
 }
 async function refreshBootstrap() {
@@ -54,7 +56,9 @@ async function refreshBootstrap() {
 }
 function onSessionExpired() {
   if (!state.authed && !AUTH.user) return;
+  draftFlush();   // 쓰던 내용은 지우지 않고 이 기기에 남겨 둔다 — 다시 로그인하면 이어서 쓸 수 있다.
   state.authed = false; AUTH.user = null; READS = {};
+  resetInbox();
   resetLiveComments();
   ISSUES = []; INSPECTIONS = [];
   const err = $("#lgErr");
@@ -227,7 +231,7 @@ function installGuideBodyHtml() {
     tip = "카카오톡·네이버·인스타그램 같은 앱 안에서는 홈 화면 추가가 제한됩니다. 크롬·삼성 인터넷·사파리로 열어 설치해 주세요.";
   } else if (p === "ios-safari") {
     title = "아이폰 · 사파리";
-    steps = step(1, "화면 아래(또는 위)의 <b>공유 버튼</b>(□↑)을 누릅니다.")
+    steps = step(1, `화면 아래(또는 위)의 ${icon("share", "sm")} <b>공유 버튼</b>을 누릅니다.`)
       + step(2, "목록을 내려 <b>홈 화면에 추가</b>를 누릅니다.")
       + step(3, "오른쪽 위 <b>추가</b>를 누르면 끝. 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다.");
     tip = "아이폰은 사파리에서만 홈 화면 추가가 됩니다. 다른 앱(카카오톡 등)에서 열었다면 사파리로 열어 주세요.";
@@ -261,7 +265,7 @@ function installGuideBodyHtml() {
       + step(3, "홈 화면에 생긴 <b>HS2사업팀</b> 아이콘으로 실행합니다.");
     tip = "메뉴에 항목이 없다면 크롬·사파리·삼성 인터넷으로 열어 주세요.";
   }
-  return `<p class="sheet-p"><b>${esc(title)}</b> — 설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
+  return `<p class="sheet-p"><b>${esc(title)}</b><br>설치하면 주소창 없이 아이콘으로 바로 열립니다.</p>
     <div class="guide-steps">${steps}</div>
     <p class="guide-tip">${esc(tip)}</p>
     ${PWA.deferred ? `<p class="guide-tip">지금 쓰는 브라우저는 자동 설치를 지원합니다. 이 창을 닫고 <b>앱 추가</b> 버튼을 다시 누르면 설치 창이 뜹니다.</p>` : ""}`;
@@ -301,7 +305,7 @@ async function doInstall() {
 const INSTALL_GUIDES = [
   { key: "android-chrome", title: "안드로이드 · 크롬", steps: [
     "화면 <b>오른쪽 위</b> 주소창 옆 <b>⋮(점 세 개)</b>를 누릅니다.",
-    "목록에서 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누릅니다. — 보통 위에서 4~5번째에 있습니다.",
+    "목록에서 <b>앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누릅니다. 보통 위에서 4~5번째에 있습니다.",
     "‘<b>설치</b>’를 누르고 1~2초 기다리면 홈 화면과 앱 서랍에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "‘앱 설치’가 안 보이면 ‘홈 화면에 추가’를 누르세요. 둘 다 같은 앱입니다." },
   { key: "samsung", title: "삼성 인터넷", steps: [
@@ -310,8 +314,8 @@ const INSTALL_GUIDES = [
     "이름이 <b>HS2사업팀</b>인지 확인하고 <b>추가</b>를 누릅니다. 1초 뒤 홈 화면에 아이콘이 생깁니다."
   ], tip: "삼성 인터넷은 자동 설치 창 대신 이 메뉴로 추가합니다." },
   { key: "ios-safari", title: "아이폰 · 사파리", steps: [
-    "사파리에서 포털을 연 상태에서 화면 <b>아래 가운데</b>의 <b>공유 버튼</b>(□↑)을 누릅니다. — 홈 버튼이 있는 아이폰은 <b>오른쪽 위</b>에 있습니다.",
-    "공유 목록을 <b>위로 올려 내린 뒤</b> <b>홈 화면에 추가</b>를 누릅니다. — 목록 아래쪽에 있습니다.",
+    `사파리에서 포털을 연 상태에서 화면 <b>아래 가운데</b>의 ${icon("share", "sm")} <b>공유 버튼</b>을 누릅니다. 홈 버튼이 있는 아이폰은 <b>오른쪽 위</b>에 있습니다.`,
+    "공유 목록을 <b>위로 올려 내린 뒤</b> <b>홈 화면에 추가</b>를 누릅니다. 목록 아래쪽에 있습니다.",
     "오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>HS2사업팀</b> 아이콘이 생깁니다."
   ], tip: "아이폰은 사파리에서만 됩니다. 카카오톡·네이버 앱에서 열었다면 먼저 사파리로 열어 주세요." }
 ];
@@ -320,14 +324,14 @@ function installGuideCardHtml() {
   const currentKey = p === "android-chrome" ? "android-chrome" : p === "samsung" ? "samsung" : p === "ios-safari" ? "ios-safari" : "";
   if (isStandalone()) {
     return `<div class="card me-card ig-card" id="installGuideCard">
-      <div class="card-h"><span class="ig-emoji" aria-hidden="true">📱</span><h3>바탕화면에 앱으로 추가하기</h3><span class="more">${badge("설치됨", "ok", true)}</span></div>
-      <div class="card-b"><p class="ig-lead">${icon("checkc", "sm")} 지금 홈 화면 아이콘(앱)으로 실행 중입니다. 주소창 없이 전체 화면으로 동작합니다.</p></div>
+      <div class="card-h"><h3>바탕화면에 앱으로 추가하기</h3><span class="more">${badge("설치됨", "ok", true)}</span></div>
+      <div class="card-b"><p class="ig-lead">지금 홈 화면 아이콘(앱)으로 쓰고 있습니다.</p></div>
     </div>`;
   }
   let notice = "";
-  if (p === "inapp") notice = `<p class="ig-extra">${icon("alert", "sm")} 지금은 앱(카카오톡·네이버 등) 안에서 열려 있습니다. 오른쪽 위 <b>메뉴(⋮ 또는 ⋯) → 브라우저에서 열기</b>로 크롬·사파리에서 다시 열어 주세요.</p>`;
-  else if (p === "ios-other") notice = `<p class="ig-extra">${icon("alert", "sm")} 아이폰 크롬·네이버 앱에서는 홈 화면 추가가 제한됩니다. <b>사파리</b>로 열어 주세요.</p>`;
-  else if (p === "desktop-chrome" || p === "edge") notice = `<p class="ig-extra">${icon("info", "sm")} PC에서는 주소창 오른쪽 <b>설치 아이콘(⊕)</b> → <b>설치</b>를 누르면 바탕화면에 아이콘이 생깁니다.</p>`;
+  if (p === "inapp") notice = `<p class="ig-extra">${icon("alert", "sm")}<span>지금은 앱(카카오톡·네이버 등) 안에서 열려 있습니다. 오른쪽 위 <b>메뉴(⋮ 또는 ⋯) → 브라우저에서 열기</b>로 크롬·사파리에서 다시 열어 주세요.</span></p>`;
+  else if (p === "ios-other") notice = `<p class="ig-extra">${icon("alert", "sm")}<span>아이폰 크롬·네이버 앱에서는 홈 화면 추가가 제한됩니다. <b>사파리</b>로 열어 주세요.</span></p>`;
+  else if (p === "desktop-chrome" || p === "edge") notice = `<p class="ig-extra is-info">${icon("info", "sm")}<span>PC에서는 주소창 오른쪽 <b>설치 아이콘</b>을 누른 뒤 <b>설치</b>를 누르면 바탕화면에 아이콘이 생깁니다.</span></p>`;
   const block = g => {
     const isCur = currentKey === g.key;
     return `<details class="ig-plat${isCur ? " on" : ""}"${isCur ? " open" : ""}>
@@ -338,15 +342,14 @@ function installGuideCardHtml() {
       </div>
     </details>`;
   };
-  return `<div class="card me-card ig-card" id="installGuideCard">
-    <div class="card-h"><span class="ig-emoji" aria-hidden="true">📱</span><h3>바탕화면에 앱으로 추가하기</h3><span class="more">${badge("10초", "ok", true)}</span></div>
-    <div class="card-b">
-      <p class="ig-lead">주소창 없이 <b>홈 화면 아이콘</b>으로 바로 열립니다. 아래 순서 그대로 10초면 끝납니다.</p>
+  return `<details class="fold is-card ig-card" id="installGuideCard">
+    <summary><span class="mrep-t"><b>바탕화면에 앱으로 추가하기</b><span>아이콘으로 바로 엽니다. 10초면 끝납니다</span></span>${icon("chev", "sm")}</summary>
+    <div class="fold-b">
       ${notice}
       <div class="ig-list">${INSTALL_GUIDES.map(block).join("")}</div>
       <button class="btn solid ig-go" type="button" data-act="install">${icon("plus", "sm")}앱으로 추가하기</button>
     </div>
-  </div>`;
+  </details>`;
 }
 function refreshInstallUi() {
   // 설치 버튼이 있는 화면(홈·내 계정·전체메뉴)만 다시 그린다. 입력 중인 폼(순회점검·이슈)은 건드리지 않는다.
@@ -549,10 +552,9 @@ function applyTheme() {
   const t2 = $("#themeTxt2"); if (t2) t2.textContent = other;
   const b = $("#themeBtn"); if (b) b.setAttribute("aria-label", `${other} 모드로 전환`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", eff === "dark" ? "#060B14" : "#F3F8FE");
+  if (meta) meta.setAttribute("content", eff === "dark" ? "#121C2A" : "#FFFFFF");
   const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (sb) sb.setAttribute("content", eff === "dark" ? "black-translucent" : "default");
-  const liq = window.__liquid; if (liq) liq.recolor();
 }
 function setThemePref(pref) {
   state.themePref = (pref === "light" || pref === "dark") ? pref : "system";
@@ -618,11 +620,11 @@ function hideBootSplash() {
    세션 복원으로 앱에 바로 들어가면 showLogin()을 거치므로, 여기서 멈추지 않으면
    보이지 않는 캔버스가 계속 그려지고 시계 타이머가 남는다. */
 function stopLoginChrome() {
-  const liq = window.__liquid; if (liq) liq.stop();
   if (state.loginTimer != null) { clearInterval(state.loginTimer); state.loginTimer = null; }
 }
 
 function render() {
+  draftFlush();
   stopHeroSlides();
   stopLiveComments();
   state.timers.forEach(t => clearInterval(t)); state.timers = [];
@@ -651,6 +653,7 @@ function render() {
   renderNav();
   const view = $("#view");
   view.classList.toggle("is-home", !first);
+  view.classList.remove("is-picking");
   // v38: 홈(#/)일 때만 .app 에 is-home-fit 을 붙여 100dvh 한 화면 자동 맞춤(다른 화면 스크롤에는 영향 0).
   const appEl = $("#app");
   if (appEl) appEl.classList.toggle("is-home-fit", !first);
@@ -664,8 +667,15 @@ function render() {
   else if (first === "changelog") view.innerHTML = pageChangelog();
   else if (first === "board") view.innerHTML = pageBoard();
   else if (first === "me") view.innerHTML = pageMe();
+  else if (first === "inbox") view.innerHTML = pageInbox();
+  else if (first === "duties") {
+    if (!isAdmin()) view.innerHTML = page404("관리자만 볼 수 있는 화면입니다", "필요한 내용은 그룹장이나 관리자에게 문의해 주세요.");
+    else if (segs[1] === "p" && segs[2]) view.innerHTML = pageDutyDetail(segs[2]);
+    else if (segs[1] === "new") view.innerHTML = pageDutyNew();
+    else view.innerHTML = pageDuties();
+  }
   else if (first === "tbm") {
-    if (segs[1] === "new") view.innerHTML = isAdmin() ? pageTbmNew() : page404("관리자만 TBM을 개설할 수 있습니다.");
+    if (segs[1] === "new") view.innerHTML = isAdmin() ? pageTbmNew() : page404("관리자만 TBM을 개설할 수 있습니다", "개설이 필요하면 그룹장이나 관리자에게 요청해 주세요.");
     else if (segs[1] === "p" && segs[2]) view.innerHTML = pageTbmDetail(segs[2]);
     else view.innerHTML = pageTbm();
   }
@@ -673,7 +683,7 @@ function render() {
     if (isAdmin() && segs[1] === "overview") view.innerHTML = pageAdminOverview();
     else if (isAdmin() && segs[1] === "users") view.innerHTML = pageAdminUsers();
     else if (segs[1] === "overview") view.innerHTML = pageAdminDenied();
-    else view.innerHTML = page404("관리자만 볼 수 있는 화면입니다.");
+    else view.innerHTML = page404("관리자만 볼 수 있는 화면입니다", "필요한 내용은 그룹장이나 관리자에게 문의해 주세요.");
   }
   else if (first === "search") view.innerHTML = pageSearch();
   else if (first === "write") view.innerHTML = pageCompose(segs, q);
@@ -718,6 +728,8 @@ function render() {
 
   renderCrumb(segs);
   hydrate(segs);
+  recentPush(segs);
+  refreshInbox(false);
   window.scrollTo(0, 0);
   view.focus({ preventScroll: true });
 }
@@ -742,7 +754,7 @@ const NAV_TABS = [
 function renderNav() {
   const { segs } = parseHash();
   const cur = segs[0] || "";
-  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper", "changelog"].includes(cur);
+  const menuActive = ["menu", "board", "notice", "shift", "access", "safety", "reports", "about", "gates", "me", "tbm", "write", "search", "admin", "handover", "proposals", "risk-voice", "keeper", "changelog", "inbox", "duties", "patrol", "issues"].includes(cur);
   const items = NAV_TABS.map(t => {
     const active = t.key === "home" ? !cur : t.key === "live" ? cur === "live" : menuActive;
     if (t.badge === "live") return { ...t, active, badge: LIVE.items.length, badgeId: "tabLiveBadge" };
@@ -767,7 +779,9 @@ function measureNav() {
   if (!nav || !nav.getBoundingClientRect || !de || !de.style || typeof de.style.setProperty !== "function") return;
   const r = nav.getBoundingClientRect();
   const h = Math.round((window.innerHeight || 0) - r.top);
-  if (h > 0 && h < 400) de.style.setProperty("--nav-h", h + "px");
+  // 넓은 화면에서는 탭이 상단바 안에 있으므로 아래쪽 여백이 필요 없다.
+  if (r.bottom > 0 && r.bottom < (window.innerHeight || 0) / 2) de.style.setProperty("--nav-h", "0px");
+  else if (h > 0 && h < 400) de.style.setProperty("--nav-h", h + "px");
 }
 
 /* ---------- 브레드크럼 ---------- */
@@ -775,8 +789,14 @@ function renderCrumb(segs) {
   const el = $("#crumb"); if (!el) return;
   const parts = [{ t: "홈", to: "#/" }];
   const first = segs[0] || "";
-  if (!first) parts.push({ t: "홈" });
-  else if (first === "live") parts.push({ t: "실시간 톡" });
+  if (!first) { el.innerHTML = ""; return; }   // 홈에서는 '홈 > 홈'이 되므로 표시하지 않는다.
+  if (first === "live") parts.push({ t: "실시간 톡" });
+  else if (first === "inbox") parts.push({ t: "할 일과 알림" });
+  else if (first === "duties") {
+    parts.push({ t: "안전보건 일정", to: "#/duties" });
+    if (segs[1] === "new") parts.push({ t: "일정 추가" });
+    else if (segs[1] === "p") parts.push({ t: "일정 상세" });
+  }
   else if (first === "patrol") parts.push({ t: "순회점검·사진" });
   else if (first === "issues") parts.push({ t: "이슈·조치" });
   else if (first === "handover") parts.push({ t: "교대 인수인계" });
@@ -993,7 +1013,7 @@ function pageDashboard() {
           ${GATES.map(g => `<a class="tile" href="#/access/p/${g.id === "G6" ? "a10" : g.id === "G2" ? "a03" : g.id === "G4" ? "a05" : "a02"}">
             <span class="strip" style="background:${g.state === "ok" ? "var(--ok)" : g.state === "warn" ? "var(--warn)" : "var(--bad)"}"></span>
             <div class="t-h"><span class="g">${esc(g.name)}<small>${g.id}</small></span>${badge(g.state === "ok" ? "정상" : g.state === "warn" ? "주의" : "점검", g.state)}</div>
-            <div class="n mono">${g.pass ? g.pass.toLocaleString() : "—"}<small>${g.pass ? "명" : ""}</small></div>
+            <div class="n mono">${g.pass ? g.pass.toLocaleString() : "-"}<small>${g.pass ? "명" : ""}</small></div>
             <div class="t-f"><span>${esc(g.note)}</span><span>${esc(g.crew)}</span></div>
           </a>`).join("")}
         </div>

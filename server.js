@@ -385,6 +385,26 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '1mb' }));
 
+// 큰 API 응답(처음 받는 자료·긴 목록)은 압축해 보낸다. 4KB 보다 작으면 그대로 보내는 편이 빠르다.
+app.use('/api', (req, res, next) => {
+  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return next();
+  const plain = res.json.bind(res);
+  res.json = body => {
+    const text = JSON.stringify(body);
+    if (typeof text !== 'string' || text.length < 4096) return plain(body);
+    zlib.gzip(text, (e, buf) => {
+      if (res.headersSent) return;
+      if (e) return plain(body);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.vary('Accept-Encoding');
+      res.send(buf);
+    });
+    return res;
+  };
+  next();
+});
+
 /* --------------------------------------------------------------- helpers */
 const nowIso = () => new Date().toISOString();
 function kstDate(d = new Date()) {
@@ -911,7 +931,8 @@ function err(res, status, message, code) {
 }
 
 /* ------------------------------------------------------- auth middleware */
-app.use(async (req, res, next) => {
+// 화면 파일·사진·글꼴에는 로그인 정보가 필요 없으므로 API 요청에서만 세션을 찾는다(파일마다 DB를 읽지 않는다).
+app.use('/api', async (req, res, next) => {
   try {
     const token = parseCookies(req).gp_sid;
     if (token) {
@@ -2943,6 +2964,11 @@ function kstMonthDay(dateStr) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
   return m ? `${Number(m[2])}월 ${Number(m[3])}일` : '';
 }
+// 안전보건 일정은 다음 해까지 이어지므로 올해가 아니면 연도를 붙인다.
+function kstDayLabel(dateStr) {
+  const s = String(dateStr || ''), md = kstMonthDay(s);
+  return md && s.slice(0, 4) !== kstDate(new Date()).slice(0, 4) ? `${s.slice(0, 4)}년 ${md}` : md;
+}
 async function notify(req, userId, n) {
   const uid = Number(userId);
   if (!uid || (req.user && uid === Number(req.user.id))) return;
@@ -2977,7 +3003,7 @@ function dutyView(d, today) {
   return {
     ...d, ...st, ddayLabel: ddayLabel(st.daysLeft),
     cycleLabel: duties.DUTY_CYCLE_LABEL[d.cycle] || d.cycle,
-    nextDueLabel: kstMonthDay(d.nextDue), lastDoneLabel: kstMonthDay(d.lastDone)
+    nextDueLabel: kstDayLabel(d.nextDue), lastDoneLabel: kstDayLabel(d.lastDone)
   };
 }
 // 할 일은 저장하지 않고 볼 때마다 실제 기록에서 계산한다(처리하면 바로 사라진다). 한 줄이 한 건이다.
@@ -3074,7 +3100,7 @@ app.get('/api/my-records', requireAuth, async (req, res) => {
 
 /* ------------------------------------------- v40 안전보건 일정 (#/duties) · 관리자 */
 // 법정 점검·회의·교육·검진을 주기와 근거까지 함께 관리한다. 날짜 계산과 기본 항목은 duties.js 에 있다.
-const DUTY_MAX = { title: 100, category: 20, ownerName: 40, basis: 200, basisUrl: 500, note: 500, memo: 500 };
+const DUTY_MAX = { title: 120, category: 20, ownerName: 40, basis: 300, basisUrl: 500, note: 500, memo: 1000 };   // 화면 입력칸의 maxlength 와 같게 유지
 function dutyFieldsFromBody(body, existing) {
   const f = {}, has = k => body[k] !== undefined;
   const text = (k, label, required) => {
@@ -3084,12 +3110,12 @@ function dutyFieldsFromBody(body, existing) {
     f[{ ownerName: 'owner_name', basisUrl: 'basis_url' }[k] || k] = v;
     return null;
   };
-  for (const [k, label, required] of [['title', '할 일 이름', true], ['category', '구분 이름', false], ['ownerName', '담당자 이름', false], ['basis', '근거 내용', false], ['basisUrl', '원문 주소 값', false], ['note', '확인할 점 내용', false]]) {
+  for (const [k, label, required] of [['title', '일정 이름', true], ['category', '분류 이름', false], ['ownerName', '담당자 이름', false], ['basis', '근거 내용', false], ['basisUrl', '근거 주소 글', false], ['note', '안내 글', false]]) {
     if (!has(k) && (existing || !required)) continue;
     const e = text(k, label, required);
     if (e) return { error: e, code: required && !f.title ? 'EMPTY_TITLE' : 'TOO_LONG' };
   }
-  if (f.basis_url && !/^https?:\/\/\S+$/i.test(f.basis_url)) return { error: '원문 주소는 http 또는 https로 시작해야 합니다.', code: 'BAD_URL' };
+  if (f.basis_url && !/^https?:\/\/\S+$/i.test(f.basis_url)) return { error: '근거 주소는 http 또는 https로 시작해야 합니다.', code: 'BAD_URL' };
   if (has('cycle') || !existing) {
     const c = String(body.cycle || '').trim();
     if (!duties.DUTY_CYCLE_KEYS.includes(c)) return { error: '주기를 골라 주세요.', code: 'BAD_CYCLE' };
@@ -3105,7 +3131,7 @@ function dutyFieldsFromBody(body, existing) {
   return { fields: f };
 }
 function dutyLogView(l) {
-  return { ...l, doneLabel: kstMonthDay(l.doneDate), dueLabel: kstMonthDay(l.dueDate), photoUrl: l.attachmentId ? `/api/attachments/${l.attachmentId}/view` : null };
+  return { ...l, doneLabel: kstDayLabel(l.doneDate), dueLabel: kstDayLabel(l.dueDate), photoUrl: l.attachmentId ? `/api/attachments/${l.attachmentId}/view` : null };
 }
 async function dutyFromParam(req, res) {
   const id = Number(req.params.id);
@@ -3189,7 +3215,7 @@ app.delete('/api/duties/:id', requireAdmin, async (req, res) => {
   const d = await dutyFromParam(req, res);
   if (!d) return;
   // 이행 기록이 남아 있으면 지우지 않는다 — 기록은 3년간 보존해야 하므로 '쓰지 않음'으로 바꾸도록 안내한다.
-  if (d.logCount) return err(res, 409, `이행 기록 ${d.logCount}건이 있어 삭제할 수 없습니다. ‘쓰지 않음’으로 바꾸면 기록은 남고 할 일에서만 빠집니다.`, 'HAS_LOGS');
+  if (d.logCount) return err(res, 409, `완료 기록 ${d.logCount}건이 있어 삭제할 수 없습니다. ‘쓰지 않기’를 누르면 기록은 남고 할 일에서만 빠집니다.`, 'HAS_LOGS');
   await db.deleteDuty(d.id);
   await audit(req, 'duty.delete', d.id, { title: d.title });
   res.json({ ok: true, deleted: d.id });
@@ -3490,7 +3516,7 @@ app.post('/api/reports/monthly.docx', requireAdmin, async (req, res) => {
   if (!validMonthStr(month)) return err(res, 400, '보고서를 만들 달을 골라 주세요.', 'BAD_MONTH');
   if (month > kstDate(new Date()).slice(0, 7)) return err(res, 400, '아직 시작하지 않은 달은 보고서를 만들 수 없습니다.', 'FUTURE_MONTH');
   const text = (v, n) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, n);
-  const conclusion = text(body.conclusion, 500), request = text(body.request, 500);
+  const conclusion = text(body.conclusion, 1000), request = text(body.request, 1000);
   const d = await monthlyReportData(month);
   const buf = await office.monthlyReportDocx({
     ...d, conclusion: conclusion || monthlyConclusion(d), request,
@@ -4960,14 +4986,19 @@ app.post('/api/admin/users/:id/reset-password', requireAdmin, async (req, res) =
 });
 
 /* ------------------------------------------------------------ static & 404 */
-// 첫 화면(index.html)은 gzip 으로 내려 모바일 3G 첫 로딩을 줄인다. (의존성 추가 없이 Node 내장 zlib)
+// 첫 화면(index.html)은 압축해 내려 모바일 첫 로딩을 줄인다. (의존성 추가 없이 Node 내장 zlib)
+// ETag 를 함께 보내므로 화면이 바뀌지 않았으면 다음 접속부터는 본문을 다시 받지 않는다(304).
 const INDEX_HTML = path.join(__dirname, 'public', 'index.html');
-let __indexCache = { mtimeMs: 0, raw: null, gz: null };
+let __indexCache = { mtimeMs: 0, raw: null, gz: null, br: null, etag: '' };
 function readIndexHtml() {
   const st = fs.statSync(INDEX_HTML);
   if (__indexCache.mtimeMs !== st.mtimeMs) {
     const raw = fs.readFileSync(INDEX_HTML);
-    __indexCache = { mtimeMs: st.mtimeMs, raw, gz: zlib.gzipSync(raw, { level: 9 }) };
+    const c = { mtimeMs: st.mtimeMs, raw, gz: zlib.gzipSync(raw, { level: 9 }), br: null, etag: `W/"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20)}"` };
+    // 브로틀리는 더 작지만 만드는 데 몇 초 걸린다. 뒤에서 만들어 두고 준비되면 그때부터 쓴다.
+    const q = zlib.constants;
+    zlib.brotliCompress(raw, { params: { [q.BROTLI_PARAM_QUALITY]: 11, [q.BROTLI_PARAM_MODE]: q.BROTLI_MODE_TEXT, [q.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (e, buf) => { if (!e) c.br = buf; });
+    __indexCache = c;
   }
   return __indexCache;
 }
@@ -4977,7 +5008,14 @@ function sendIndexHtml(req, res, next) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Vary', 'Accept-Encoding');
-    if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.setHeader('ETag', c.etag);
+    if (req.fresh) { res.statusCode = 304; return res.end(); }
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (c.br && /\bbr\b/.test(accept)) {
+      res.setHeader('Content-Encoding', 'br');
+      return res.end(c.br);
+    }
+    if (/\bgzip\b/.test(accept)) {
       res.setHeader('Content-Encoding', 'gzip');
       return res.end(c.gz);
     }
@@ -4987,7 +5025,14 @@ function sendIndexHtml(req, res, next) {
 app.get(['/', '/index.html'], sendIndexHtml);
 // 현장(비로그인) 서명 직링크 — /tbm-sign/:code 로 들어와도 같은 화면(index.html)을 내려 해시 라우트로 넘긴다.
 app.get(/^\/tbm-sign\/[A-Za-z0-9]{4,16}\/?$/, sendIndexHtml);
-app.use(express.static(path.join(__dirname, 'public'), { index: 'index.html', maxAge: 0 }));
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: 'index.html', maxAge: 0,
+  // 글꼴·사진은 거의 바뀌지 않으므로 다시 묻지 않게 한다. 화면 파일과 sw.js 는 늘 새로 확인한다.
+  setHeaders(res, file) {
+    if (/[\\/]fonts[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=2592000');
+    else if (/[\\/](images|icons)[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=86400');
+  }
+}));
 app.use('/api', (req, res) => err(res, 404, '요청한 API 주소를 찾을 수 없습니다.', 'NOT_FOUND'));
 
 // 마지막 오류 처리: 사용자에게 읽을 수 있는 한국어 메시지만 내려준다.

@@ -13,7 +13,6 @@ function pageCategory(kind) {
   return `<div class="page">
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon(kd.icon, "sm")}업무 카테고리</div>
         <h2 class="ptitle">${esc(kd.label)}</h2>
         <p class="desc">${esc(kd.desc)}</p>
       </div>
@@ -49,13 +48,13 @@ function pageCategory(kind) {
             <a class="more" href="#/${route}/list">전체 ${all.length}건 ${icon("chev", "sm")}</a></div>
           <div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
             ${cats.map(c => `<a class="shortcut" href="#/${route}/list?cat=${encodeURIComponent(c.cat)}">
-              ${icon("folder", "sm")}<span>${esc(c.cat)}</span><span class="ar mono" style="font-size:11px">${c.n}</span></a>`).join("")}
-            ${pinned.length ? `<a class="shortcut" href="#/${route}/list?pin=1">${icon("star", "sm")}<span>중요 문서</span><span class="ar mono" style="font-size:11px">${pinned.length}</span></a>` : ""}
+              ${icon("folder", "sm")}<span>${esc(c.cat)}</span><span class="ar mono" style="font-size:var(--fs-2xs)">${c.n}</span></a>`).join("")}
+            ${pinned.length ? `<a class="shortcut" href="#/${route}/list?pin=1">${icon("star", "sm")}<span>중요 문서</span><span class="ar mono" style="font-size:var(--fs-2xs)">${pinned.length}</span></a>` : ""}
           </div>
         </div>
 
         <div class="card" style="margin-top:14px">
-          <div class="card-h">${icon("file", "sm")}<h3>최근 등록</h3><span style="margin-left:auto;font-size:11px;color:var(--ink-4)">게시일 최신순</span></div>
+          <div class="card-h">${icon("file", "sm")}<h3>최근 등록</h3><span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)">게시일 최신순</span></div>
           <div class="list">
             ${recent.map((p, i) => `<a class="li ${p.pinned ? "pinned" : ""}" href="#/${route}/p/${p.id}">
               <span class="idx">${String(i + 1).padStart(2, "0")}</span>
@@ -73,7 +72,7 @@ function pageCategory(kind) {
       <div>
         <div class="card">
           <div class="card-h">${icon("info", "sm")}<h3>이용 안내</h3></div>
-          <div class="card-b" style="font-size:12.5px;color:var(--ink-2);line-height:1.75">
+          <div class="card-b" style="font-size:var(--fs-xs);color:var(--ink-2);line-height:1.75">
             ${kind === "notice" ? `<p style="margin-bottom:10px">중요 공지는 <b style="color:var(--ink)">상단 고정</b>되며, 목록에서 <b style="color:var(--ink)">중요만</b> 필터로 볼 수 있습니다.</p>
               <p style="margin-bottom:10px">공지 확인은 상세 화면의 <b style="color:var(--ink)">확인했습니다</b> 버튼으로 기록됩니다.</p>
               <p>게시 문의: 그룹장 내선 7101</p>` :
@@ -123,7 +122,6 @@ function pageList(kind) {
     <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${esc(kd.label)} 개요</button>
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon(kd.icon, "sm")}${esc(kd.label)} · 목록</div>
         <h2 class="ptitle">${esc(kd.label)} 전체 목록</h2>
         <p class="desc" id="listDesc">제목·요약·본문·작성자로 검색할 수 있습니다.</p>
       </div>
@@ -149,7 +147,7 @@ function pageList(kind) {
           </select>
         </div>
       </div>
-      <div id="listCount" style="padding:10px 16px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--ink-4)"></div>
+      <div id="listCount" style="padding:10px 16px;border-bottom:1px solid var(--line);font-size:var(--fs-2xs);color:var(--ink-4)"></div>
       <div id="listBody"></div>
       <div class="pager" id="pager"></div>
     </div>
@@ -192,7 +190,7 @@ function paintList() {
     body.innerHTML = `<div class="card-b" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px">
       ${rows.map(p => `<a class="card hoverable res" href="#/${route}/p/${p.id}">
         <div class="top">${fileChip(p)}<div style="min-width:0"><h4>${esc(p.title)}</h4>
-          <div style="font-size:10.5px;color:var(--ink-4);margin-top:3px">${esc(p.cat)} · ${dateShort(p.date)}</div></div></div>
+          <div style="font-size:var(--fs-2xs);color:var(--ink-4);margin-top:3px">${esc(p.cat)} · ${dateShort(p.date)}</div></div></div>
         <div class="desc">${esc(p.summary)}</div>
         <div class="foot2"><span>${esc(mem(p.author) ? mem(p.author).name : "운영")}</span><span>${p.files ? p.files.length + "개 파일" : ""} · 조회 ${p.views}</span></div>
       </a>`).join("")}</div>`;
@@ -203,7 +201,7 @@ function paintList() {
         <span class="body">
           <span class="ttl">${p.pinned ? badge("중요", "pin") : ""}${esc(p.title)}
             ${p.state ? badge(p.status || "", statusTone(p)) : ""}
-            ${p.files ? `<span style="color:var(--ink-4);display:inline-flex;align-items:center;gap:3px;font-size:11px">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}</span>
+            ${p.files ? `<span style="color:var(--ink-4);display:inline-flex;align-items:center;gap:3px;font-size:var(--fs-2xs)">${icon("paperclip", "sm")}${p.files.length}</span>` : ""}</span>
           <span class="sum">${esc(p.summary)}</span>
           <span class="meta"><span>${esc(a ? a.name : "운영")}</span><span class="sep">·</span><span>${dateFull(p.date)} (${weekday(p.date)})</span><span class="sep">·</span><span>${esc(p.cat)}</span><span class="sep">·</span><span>조회 ${p.views}</span>${kind === "notice" ? `<span class="sep">·</span><span class="nr-stat" id="nrStat-${esc(p.id)}">${icon("checkc", "sm")}${noticeReadText(p.id)}</span>` : ""}</span>
         </span>
@@ -366,7 +364,7 @@ function pageDetail(kind, id) {
                 ? `<span class="sf-cat ${safetyCatMeta(p.cat).tone}">${icon(safetyCatMeta(p.cat).ic, "sm")}${esc(p.cat || "일반")}</span>${p.pinned ? `<span class="sf-pin">${icon("pin", "sm")}필독</span>` : ""}`
                 : (p.pinned ? badge("중요", "pin") : badge(p.cat, "info", true))}
               ${p.state ? badge(p.status || "", statusTone(p)) : ""}
-              <span style="margin-left:auto;font-size:11px;color:var(--ink-4)" class="mono">${esc(p.id.toUpperCase())}</span>
+              <span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)" class="mono">${esc(p.id.toUpperCase())}</span>
             </div>
             <h1>${esc(p.title)}${p.postState === "draft" ? " " + badge("임시", "warn") : ""}</h1>
             <div class="a-meta">
@@ -386,7 +384,7 @@ function pageDetail(kind, id) {
           </table></div>` : ""}
 
           ${p.gantt ? `<div style="margin-top:20px">
-            <h5 style="font-size:12px;color:var(--ink-3);font-weight:650;margin-bottom:14px;display:flex;align-items:center;gap:6px">${icon("cal", "sm")}추진 일정 (2026.10 – 2027.01)</h5>
+            <h5 style="font-size:var(--fs-xs);color:var(--ink-3);font-weight:650;margin-bottom:14px;display:flex;align-items:center;gap:6px">${icon("cal", "sm")}추진 일정 (2026.10 – 2027.01)</h5>
             <div class="tw"><div class="gantt">
               <div class="head"><span>구분</span>${["10", "11", "12", "1"].map(m => `<span style="grid-column:span 3">${m}월</span>`).join("")}</div>
               ${p.gantt.map(g => `<div class="g-row"><span class="nm">${esc(g.n)}</span>
@@ -474,11 +472,11 @@ function pageDetail(kind, id) {
           <div class="card-b" style="padding-top:8px">
             <a class="row" href="#/about/member/${p.author}" style="gap:10px">
               <span class="av" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:750;background:linear-gradient(150deg,#2a3b5c,#16213a);border:1px solid var(--line-2)">${esc((a ? a.name : "운").slice(0, 1))}</span>
-              <span><b style="display:block;font-size:13px">${esc(a ? a.name : "운영")}</b>
-                <span style="font-size:11px;color:var(--ink-3)">${esc(a ? a.role + " · " + a.tel : "")}</span></span>
+              <span><b style="display:block;font-size:var(--fs-sm)">${esc(a ? a.name : "운영")}</b>
+                <span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(a ? a.role + " · " + a.tel : "")}</span></span>
               ${icon("chev", "sm")}
             </a>
-            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--ink-3)">
+            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:var(--fs-2xs);color:var(--ink-3)">
               긴급 상황은 관제실 <b class="mono" style="color:var(--ink)">7110</b>으로 먼저 연락합니다.
             </div>
           </div>
@@ -502,7 +500,7 @@ function pageMember(id) {
         <h2>${esc(m.name)}</h2>
         <div class="r">${esc(m.role)} · ${esc(m.team)}</div>
         <div class="m">${esc(m.bio)}</div>
-        <div class="chips" style="margin-top:10px">${m.tags.map(t => `<span class="chip" style="min-height:26px;padding:3px 10px;font-size:11px;pointer-events:none">${esc(t)}</span>`).join("")}</div>
+        <div class="chips" style="margin-top:10px">${m.tags.map(t => `<span class="chip" style="min-height:26px;padding:3px 10px;font-size:var(--fs-2xs);pointer-events:none">${esc(t)}</span>`).join("")}</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn" href="#/access/list?q=${encodeURIComponent(m.name)}">${icon("search", "sm")}작성 문서</a>
@@ -514,18 +512,18 @@ function pageMember(id) {
       <div class="card">
         <div class="card-h">${icon("clock", "sm")}<h3>근무 정보</h3></div>
         <div class="card-b" style="padding-top:6px">
-          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12px"><span style="color:var(--ink-3)">근무조</span><b>${esc(m.team)}</b></div>
-          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12px"><span style="color:var(--ink-3)">근무 시간</span><b class="mono">${esc(m.shiftTime)}</b></div>
-          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12px"><span style="color:var(--ink-3)">상시 위치</span><b>${esc(m.gate)}</b></div>
-          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12px"><span style="color:var(--ink-3)">연락</span><b>${esc(m.tel)}</b></div>
-          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;font-size:12px"><span style="color:var(--ink-3)">입사</span><b class="mono">${esc(m.joined)}</b></div>
+          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-xs)"><span style="color:var(--ink-3)">근무조</span><b>${esc(m.team)}</b></div>
+          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-xs)"><span style="color:var(--ink-3)">근무 시간</span><b class="mono">${esc(m.shiftTime)}</b></div>
+          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-xs)"><span style="color:var(--ink-3)">상시 위치</span><b>${esc(m.gate)}</b></div>
+          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-xs)"><span style="color:var(--ink-3)">연락</span><b>${esc(m.tel)}</b></div>
+          <div class="kv" style="display:flex;justify-content:space-between;padding:9px 0;font-size:var(--fs-xs)"><span style="color:var(--ink-3)">입사</span><b class="mono">${esc(m.joined)}</b></div>
         </div>
       </div>
       <div class="card">
         <div class="card-h">${icon("checkc", "sm")}<h3>담당 업무</h3></div>
         <div class="card-b">
-          ${m.duties.map((d, i) => `<div style="display:flex;gap:9px;align-items:flex-start;padding:6px 0;font-size:12.5px;color:var(--ink-2)">
-            <span class="mono" style="color:var(--amber);font-size:11px;padding-top:1px">0${i + 1}</span><span>${esc(d)}</span></div>`).join("")}
+          ${m.duties.map((d, i) => `<div style="display:flex;gap:9px;align-items:flex-start;padding:6px 0;font-size:var(--fs-xs);color:var(--ink-2)">
+            <span class="mono" style="color:var(--amber);font-size:var(--fs-2xs);padding-top:1px">0${i + 1}</span><span>${esc(d)}</span></div>`).join("")}
         </div>
         <div class="card-f"><span>자격·이수</span><span>${m.certs.length}건</span></div>
         <div class="card-b" style="padding-top:0;display:flex;gap:5px;flex-wrap:wrap">${m.certs.map(c => badge(c, "info")).join("")}</div>
@@ -534,7 +532,7 @@ function pageMember(id) {
         <div class="card-h">${icon("users", "sm")}<h3>같은 조</h3></div>
         <div class="card-b" style="padding-top:6px">
           ${team.length ? team.map(t => `<a class="rel" href="#/about/member/${t.id}"><div class="rt">${esc(t.name)} · ${esc(t.role)}</div><div class="rm">${esc(t.shiftTime)} · ${esc(t.tel)}</div></a>`).join("")
-            : `<div style="font-size:12px;color:var(--ink-3)">같은 조에 다른 구성원이 없습니다.</div>`}
+            : `<div style="font-size:var(--fs-xs);color:var(--ink-3)">같은 조에 다른 구성원이 없습니다.</div>`}
         </div>
       </div>
     </div>
@@ -572,8 +570,8 @@ function pageAbout() {
       const list = MEMBERS.filter(m => m.team === t);
       if (!list.length) return "";
       return `<div class="spread" style="margin:20px 0 10px">
-        <h3 style="font-size:14px;font-weight:720;display:flex;align-items:center;gap:8px">${icon("users", "sm")}${t}
-          <span style="font-size:11px;color:var(--ink-4);font-weight:500">${list.length}명</span></h3>
+        <h3 style="font-size:var(--fs-md);font-weight:720;display:flex;align-items:center;gap:8px">${icon("users", "sm")}${t}
+          <span style="font-size:var(--fs-2xs);color:var(--ink-4);font-weight:500">${list.length}명</span></h3>
         <a class="sec-link" href="#/about/org">교대 체계 ${icon("chev", "sm")}</a>
       </div>
       <div class="grid g-4 keep2">
@@ -592,37 +590,36 @@ function pageAbout() {
 function pageOrg() {
   const row = (label, ids) => `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${ids.map(id => {
     const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:11px 16px;min-width:132px;text-align:center">
-      <b style="display:block;font-size:13px">${esc(m.name)}</b><span style="font-size:10.5px;color:var(--ink-3)">${esc(m.role)}</span></a>`;
+      <b style="display:block;font-size:var(--fs-sm)">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
   }).join("")}</div>`;
   return `<div class="page">
     <button class="backbtn" data-act="back">${icon("chev-l", "sm")}그룹소개</button>
-    <div class="pagehead"><div class="grow"><div class="eyebrow">${icon("users", "sm")}조직</div>
-      <h2 class="ptitle">조직·교대 체계</h2><p class="desc">주간조·야간조 2교대 24시간 운영. 관제실이 전 게이트를 상시 지원합니다.</p></div></div>
+    <div class="pagehead"><div class="grow">      <h2 class="ptitle">조직·교대 체계</h2><p class="desc">주간조·야간조 2교대 24시간 운영. 관제실이 전 게이트를 상시 지원합니다.</p></div></div>
 
     <div class="card" style="padding:22px">
       <div style="text-align:center;margin-bottom:18px">
         <a class="card" href="#/about/member/m2" style="display:inline-block;padding:12px 26px;border-color:var(--amber-line);background:var(--amber-soft)">
-          <b style="font-size:14px;color:var(--amber)">김도현 · 그룹장</b><br><span style="font-size:10.5px;color:var(--ink-3)">총괄 · 결재</span></a>
+          <b style="font-size:var(--fs-md);color:var(--amber)">김도현 · 그룹장</b><br><span style="font-size:var(--fs-2xs);color:var(--ink-3)">총괄 · 결재</span></a>
       </div>
       <div style="width:1px;height:22px;background:var(--line-2);margin:0 auto"></div>
       <div style="text-align:center;margin:10px 0 16px">${row("관리", ["m3"])}</div>
       <div class="grid g-3" style="margin-top:8px">
         <div style="text-align:center">
-          <div style="font-size:11px;color:var(--ink-3);margin-bottom:8px">주간조 07:00–19:00</div>
+          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">주간조 07:00–19:00</div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m5", "m1", "m6", "m7"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:12.5px;display:block">${esc(m.name)}</b><span style="font-size:10px;color:var(--ink-3)">${esc(m.role)}</span></a>`;
+            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
           }).join("")}</div>
         </div>
         <div style="text-align:center">
-          <div style="font-size:11px;color:var(--ink-3);margin-bottom:8px">야간조 19:00–07:00</div>
+          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">야간조 19:00–07:00</div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m8", "m9"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:12.5px;display:block">${esc(m.name)}</b><span style="font-size:10px;color:var(--ink-3)">${esc(m.role)}</span></a>`;
+            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
           }).join("")}</div>
         </div>
         <div style="text-align:center">
-          <div style="font-size:11px;color:var(--ink-3);margin-bottom:8px">관제실 24시간</div>
+          <div style="font-size:var(--fs-2xs);color:var(--ink-3);margin-bottom:8px">관제실 24시간</div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${["m4"].map(id => {
-            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:12.5px;display:block">${esc(m.name)}</b><span style="font-size:10px;color:var(--ink-3)">${esc(m.role)}</span></a>`;
+            const m = mem(id); return `<a class="card hoverable" href="#/about/member/${id}" style="padding:9px 12px;min-width:96px"><b style="font-size:var(--fs-xs);display:block">${esc(m.name)}</b><span style="font-size:var(--fs-2xs);color:var(--ink-3)">${esc(m.role)}</span></a>`;
           }).join("")}</div>
         </div>
       </div>
@@ -651,7 +648,7 @@ function pageCompose(segs, q) {
     return `<div class="page"><div class="card empty" style="padding:70px 20px">
       ${icon("lock")}<b>권한이 없습니다</b>
       <span>문서 작성·수정은 관리자와 최고관리자만 할 수 있습니다.</span>
-      <div style="margin-top:16px"><a class="btn solid" href="#/">대시보드로</a></div>
+      <div style="margin-top:16px"><a class="btn solid" href="#/">홈으로</a></div>
     </div></div>`;
   }
   const wantKind = q && q.get("kind");
@@ -664,7 +661,6 @@ function pageCompose(segs, q) {
     <button class="backbtn" data-act="back">${icon("chev-l", "sm")}${existing ? "문서로 돌아가기" : esc(kd.label)}</button>
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon(existing ? "file" : "plus", "sm")}${existing ? "문서 수정" : "새 문서 작성"}</div>
         <h2 class="ptitle">${existing ? "문서 수정" : esc(kd.label) + " 글쓰기"}</h2>
         <p class="desc">저장하면 서버 데이터베이스에 기록되어, 다른 PC에서 로그인해도 같은 글이 보입니다.</p>
       </div>
@@ -710,12 +706,12 @@ function pageCompose(segs, q) {
         </div>
         <div class="field">
           <label for="compFiles">첨부 파일</label>
-          <input id="compFiles" type="file" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif" style="padding:9px 0;font-size:12.5px;color:var(--ink-2)">
+          <input id="compFiles" type="file" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif" style="padding:9px 0;font-size:var(--fs-xs);color:var(--ink-2)">
           <div class="hint">파일당 ${typeof MAX_UPLOAD_MB !== "undefined" ? MAX_UPLOAD_MB : 10}MB 이하 · pdf, hwp, docx, xlsx, jpg, png, zip 등</div>
         </div>
       </div>
       <div class="field">
-        <label class="check" style="font-size:12.5px"><input type="checkbox" id="compPinned" ${existing && existing.pinned ? "checked" : ""}><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.6 4.6L19 7"/></svg></span>중요 문서로 상단 고정</label>
+        <label class="check" style="font-size:var(--fs-xs)"><input type="checkbox" id="compPinned" ${existing && existing.pinned ? "checked" : ""}><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.6 4.6L19 7"/></svg></span>중요 문서로 상단 고정</label>
       </div>
       <div class="compose-err" id="compErr"></div>
       <div class="comp-actions">

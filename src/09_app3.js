@@ -43,7 +43,6 @@ function pageShiftTable() {
       <button class="backbtn" data-act="back">${icon("chev-l", "sm")}근무·교대</button>
       <div class="pagehead">
         <div class="grow">
-          <div class="eyebrow">${icon("cal", "sm")}근무·교대 · 주간 근무표</div>
           <h2 class="ptitle">${rangeLabel ? rangeLabel + " 근무표" : "주간 근무표"}</h2>
           <p class="desc">주 단위 편성표입니다. 데이터베이스(shift_assignments)에서 불러옵니다.</p>
         </div>
@@ -60,7 +59,6 @@ function pageShiftTable() {
     <button class="backbtn" data-act="back">${icon("chev-l", "sm")}근무·교대</button>
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon("cal", "sm")}근무·교대 · 주간 근무표</div>
         <h2 class="ptitle">${rangeLabel} 근무표</h2>
         <p class="desc">주 단위 편성표입니다. 셀을 눌러 구성원 정보를 확인할 수 있습니다.</p>
       </div>
@@ -82,22 +80,22 @@ function pageShiftTable() {
           <thead><tr>
             <th style="min-width:132px">성명 / 담당</th>
             ${days.map(d => `<th class="nowrap" style="text-align:center;${d.iso === todayStr ? "color:var(--amber)" : ""}">
-              <b style="font-size:12px">${d.m}/${d.d}</b><br><span style="font-size:10px;font-weight:500">${d.w}</span></th>`).join("")}
+              <b style="font-size:var(--fs-xs)">${d.m}/${d.d}</b><br><span style="font-size:var(--fs-2xs);font-weight:500">${d.w}</span></th>`).join("")}
           </tr></thead>
           <tbody>
             ${rows.map(m => `<tr>
-              <td><a href="#/about/member/${m.id}" style="display:block"><b>${esc(m.name)}</b><br><span style="font-size:10.5px;color:var(--ink-4)">${esc(m.role)}</span></a></td>
+              <td><a href="#/about/member/${m.id}" style="display:block"><b>${esc(m.name)}</b><br><span style="font-size:var(--fs-2xs);color:var(--ink-4)">${esc(m.role)}</span></a></td>
               ${days.map((d, i) => {
                 const c = m.codes[i];
                 return `<td style="text-align:center;${d.iso === todayStr ? "background:color-mix(in srgb,var(--amber) 5%,transparent)" : ""}">
-                  ${c ? `<span style="display:inline-block;min-width:28px;padding:3px 0;border-radius:7px;font-size:11.5px;font-weight:700;${codeStyle(c)}">${c}</span>` : `<span style="color:var(--ink-4)">–</span>`}</td>`;
+                  ${c ? `<span style="display:inline-block;min-width:28px;padding:3px 0;border-radius:7px;font-size:var(--fs-2xs);font-weight:700;${codeStyle(c)}">${c}</span>` : `<span style="color:var(--ink-4)">–</span>`}</td>`;
               }).join("")}
             </tr>`).join("")}
           </tbody>
           <tfoot>
             <tr>
-              <td style="font-size:11px;color:var(--ink-3)">일별 인원</td>
-              ${days.map((d, i) => `<td style="text-align:center;font-size:10px;color:var(--ink-4)" class="mono">주 ${sw.counts.day[i]}<br>야 ${sw.counts.night[i]}</td>`).join("")}
+              <td style="font-size:var(--fs-2xs);color:var(--ink-3)">일별 인원</td>
+              ${days.map((d, i) => `<td style="text-align:center;font-size:var(--fs-2xs);color:var(--ink-4)" class="mono">주 ${sw.counts.day[i]}<br>야 ${sw.counts.night[i]}</td>`).join("")}
             </tr>
           </tfoot>
         </table>
@@ -107,16 +105,16 @@ function pageShiftTable() {
 
     <div class="grid g-2" style="margin-top:14px">
       <div class="card"><div class="card-h">${icon("swap", "sm")}<h3>이번 주 특이사항</h3></div>
-        <div class="card-b" style="font-size:12.5px;color:var(--ink-2);line-height:1.8">
-          <p>· 12/19 순찰 단말기 교체 — 전 조 09:30 관제실 집합</p>
-          <p>· 12/22 연말 특별경계 전환 — 야간 순찰 6회로 확대</p>
+        <div class="card-b" style="font-size:var(--fs-xs);color:var(--ink-2);line-height:1.8">
+          <p>· 12/19 순찰 단말기 교체, 전 조 09:30 관제실 집합</p>
+          <p>· 12/22 연말 특별경계 전환, 야간 순찰 6회로 확대</p>
           <p>· 12/25 공휴일 최소 인원 8명 운영 (희망 신청 12/20 마감)</p>
           <p>· 12/26 1월 근무표 의견 마감</p>
         </div>
         <div class="card-f"><span>문의: 내선 7102</span><a href="#/shift/p/s01" style="color:var(--amber)">주간조 편성표 ${icon("chev", "sm")}</a></div>
       </div>
       <div class="card"><div class="card-h">${icon("info", "sm")}<h3>편성 원칙</h3></div>
-        <div class="card-b" style="font-size:12.5px;color:var(--ink-2);line-height:1.8">
+        <div class="card-b" style="font-size:var(--fs-xs);color:var(--ink-2);line-height:1.8">
           <p>· 조별 최소 인원: 주간 6명, 야간 5명</p>
           <p>· 연속 근무 12시간 초과 금지</p>
           <p>· 야간조 2인 1조 순찰 필수</p>
@@ -150,7 +148,6 @@ function pageSearch() {
   return `<div class="page">
     <div class="pagehead">
       <div class="grow">
-        <div class="eyebrow">${icon("search", "sm")}통합 검색</div>
         <h2 class="ptitle">${term ? `'${esc(term)}' 검색 결과` : "무엇을 찾으시나요?"}</h2>
         <p class="desc">공지·근무·출입·안전자료·보고서와 구성원을 한 번에 검색합니다.</p>
       </div>
@@ -173,7 +170,7 @@ function pageSearch() {
         <div class="card kpi"><div class="lab">${icon("folder", "sm")}카테고리</div><div class="val">${new Set(posts.map(p => p.kind)).size}</div><div class="sub">결과가 있는 분류</div></div>
       </div>
       <div class="card sres">
-        <div class="card-h">${icon("list", "sm")}<h3>문서 결과</h3><span style="margin-left:auto;font-size:11px;color:var(--ink-4)">최신순</span></div>
+        <div class="card-h">${icon("list", "sm")}<h3>문서 결과</h3><span style="margin-left:auto;font-size:var(--fs-2xs);color:var(--ink-4)">최신순</span></div>
         ${posts.length ? `<div class="list">${posts.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `
           <a class="li" href="#/${p.kind === "report" ? "reports" : p.kind}/p/${p.id}">
             <span class="body"><span class="ttl">${hl(p.title, term)}</span>
@@ -193,11 +190,11 @@ function pageSearch() {
 }
 
 /* ---------- 404 ---------- */
-function page404(msg) {
+function page404(msg, sub) {
   return `<div class="page"><div class="card empty" style="padding:70px 20px">
     ${icon("alert")}<b>${esc(msg || "페이지를 찾을 수 없습니다")}</b>
-    <span>주소가 바뀌었거나 삭제된 문서입니다.</span>
-    <div style="margin-top:16px"><a class="btn solid" href="#/">대시보드로</a></div>
+    <span>${esc(sub || "주소가 바뀌었거나 삭제된 문서입니다.")}</span>
+    <div style="margin-top:16px"><a class="btn solid" href="#/">홈으로</a></div>
   </div></div>`;
 }
 
@@ -235,7 +232,7 @@ function notifHtml() {
     <div class="drop-b">
       ${NOTIFS.map(n => `<a class="nt ${lsGet("gs.read." + n.id, "") ? "" : "unread"}" href="${n.to}" data-act="notifGo" data-id="${n.id}">
         <span class="d ${n.k}">${icon(n.k === "bad" ? "alert" : n.k === "warn" ? "clock" : n.k === "ok" ? "checkc" : "megaphone", "sm")}</span>
-        <span style="min-width:0"><b>${esc(n.t)}</b><span>${esc(n.s)}</span><span class="mono" style="font-size:10px;color:var(--ink-4)">${esc(n.when)}</span></span>
+        <span style="min-width:0"><b>${esc(n.t)}</b><span>${esc(n.s)}</span><span class="mono" style="font-size:var(--fs-2xs);color:var(--ink-4)">${esc(n.when)}</span></span>
       </a>`).join("")}
     </div>
     <div class="drop-f"><a href="#/notice/list">공지 전체 보기</a></div>`;
@@ -276,7 +273,6 @@ function showLogin() {
   $("#login").hidden = false;
   $("#app").hidden = true;
   applyLoginBg();
-  const liq = window.__liquid; if (liq) { liq.resize(); liq.start(); }
   updateLoginClock();
   if (!state.loginTimer) state.loginTimer = setInterval(updateLoginClock, 1000);
 }
@@ -284,7 +280,7 @@ function updateLoginClock() {
   const n = nowParts();
   const c = $("#lgClock"), d = $("#lgDate");
   if (c) c.textContent = `${n.hh}:${n.mm}`;
-  if (d) d.textContent = `${n.mo}월 ${n.d}일 ${n.w}요일 · ${CFG.site}`;
+  if (d) d.textContent = `${Number(n.mo)}월 ${Number(n.d)}일 ${n.w}요일`;
 }
 
 /* ---------- 첫 로그인 · 개인정보 수집·이용 동의 게이트 ----------

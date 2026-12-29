@@ -58,10 +58,10 @@ let WORK = null;       // 홈 4대 실무 실시간 건수 (/api/bootstrap work 
    2) 산안위 개선제안 등급 심사표: 6개 항목(총 120점) · 5단계 · 가/나/다/라 등급.
    ============================================================ */
 const RISK_CHECKLIST_GROUPS = [
-  { key: "env", no: "①", title: "작업환경·위치", range: "1–4" },
-  { key: "equip", no: "②", title: "고소·장비·끼임", range: "5–9" },
-  { key: "chem", no: "③", title: "화학·전기·낙하", range: "10–16" },
-  { key: "people", no: "④", title: "인적·보호구·비상대응", range: "17–21" }
+  { key: "env", no: "1", title: "작업환경·위치", range: "1–4" },
+  { key: "equip", no: "2", title: "고소·장비·끼임", range: "5–9" },
+  { key: "chem", no: "3", title: "화학·전기·낙하", range: "10–16" },
+  { key: "people", no: "4", title: "인적·보호구·비상대응", range: "17–21" }
 ];
 const RISK_CHECKLIST = [
   { no: 1, group: "env", text: "업무 위치·프로세스가 위험을 만드는가?", caption: "", official: "업무 위치나 프로세스가 위험을 만드는가?" },
@@ -180,4 +180,5 @@ function applyBootstrap(d) {
   INSPECTIONS = d.patrolInspections || [];
   if (d.shifts) SHIFT_CACHE[d.shifts.week] = d.shifts;
   if (d.config) { CFG.site = d.config.site || CFG.site; CFG.group = d.config.group || CFG.group; }
+  if (d.inbox) applyInboxBrief(d.inbox);
 }
