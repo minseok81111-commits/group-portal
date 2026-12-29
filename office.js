@@ -9,7 +9,7 @@
 const ExcelJS = require('exceljs');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType,
-  BorderStyle, ShadingType, PageBreak, VerticalAlign, ImageRun, Footer, TableLayoutType
+  BorderStyle, ShadingType, PageBreak, VerticalAlign, ImageRun, Footer, TableLayoutType, LineRuleType
 } = require('docx');
 
 /* ----------------------------------------------------------- 공용 상수 */
@@ -162,7 +162,7 @@ function addXlsxSheet(wb, spec) {
       let o = {
         bold: sp.bold, size: sp.size || F.body || undefined, color: sp.color, fill: sp.fill, align: sp.align, valign: sp.valign,
         wrap: sp.wrap, numFmt: sp.numFmt, italic: sp.italic,
-        indent: spec.indent && (!sp.align || sp.align === 'left') ? spec.indent : 0
+        indent: !sp.align || sp.align === 'left' ? 1 : 0        // 글자가 테두리에 붙지 않게 한 칸 들인다
       };
       if (spec.rowStyle) Object.assign(o, spec.rowStyle(ri, sp) || {});
       if (!sp.fill && ri % 2 === 1) o.fill = XL_ALT;
@@ -207,6 +207,8 @@ async function xlsxBuffer(sheets) {
    2) Word (.docx) — 공용 빌더
    ========================================================================== */
 const DOC_FONT = { ascii: 'Malgun Gothic', hAnsi: 'Malgun Gothic', eastAsia: 'Malgun Gothic', cs: 'Malgun Gothic' };
+const DOC_W = 11906 - 800 * 2;                         // A4 본문 너비(좌우 여백을 뺀 값)
+const docW = pct => ({ size: Math.round(DOC_W * pct / 100), type: WidthType.DXA });   // 비율로 적은 칸 너비를 실제 길이로 바꾼다(비율로 두면 프로그램마다 줄 맞춤이 어긋난다)
 const DOC_BORDER = { style: BorderStyle.SINGLE, size: 4, color: '8C9AAF' };
 const DOC_TABLE_BORDERS = { top: DOC_BORDER, bottom: DOC_BORDER, left: DOC_BORDER, right: DOC_BORDER, insideHorizontal: DOC_BORDER, insideVertical: DOC_BORDER };
 const DOC_ALIGN = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, both: AlignmentType.BOTH, distribute: AlignmentType.DISTRIBUTE };
@@ -227,16 +229,29 @@ function dp(content, o = {}) {
   return new Paragraph({
     children,
     alignment: DOC_ALIGN[o.align || 'left'] || AlignmentType.LEFT,
-    spacing: { before: o.before || 0, after: o.after == null ? 40 : o.after, line: o.line || 260 },
+    spacing: { before: o.before || 0, after: o.after == null ? 40 : o.after, line: o.line || 260, lineRule: LineRuleType.AUTO },
     keepNext: !!o.keepNext,
+    pageBreakBefore: !!o.pageBreakBefore,
     border: o.bottomBorder ? { bottom: { style: BorderStyle.SINGLE, size: 6, color: o.bottomBorder, space: 2 } } : undefined,
     indent: o.indent || undefined
   });
 }
+/* ---------- 문서에 찍는 날짜 ---------- */
+// 3년 동안 보존하는 문서라서 언제나 한국 시간으로, 연도까지 쓴다. (저장된 시각은 세계 표준시라 그대로 자르면 아침 9시 전 기록이 하루 전 날짜가 된다)
+const kstIso = v => { const t = new Date(v); return isNaN(t.getTime()) ? '' : new Date(t.getTime() + 9 * 3600 * 1000).toISOString(); };
+function docDay(v) {            // 2026-12-29 또는 저장 시각 → 2026.12.29
+  const s = String(v == null ? '' : v);
+  return (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s : s && kstIso(s).slice(0, 10)).replace(/-/g, '.');
+}
+function docStamp(v) {          // 저장 시각 → 2026.12.29 09:05
+  const k = v ? kstIso(v) : '';
+  return k ? `${k.slice(0, 10).replace(/-/g, '.')} ${k.slice(11, 16)}` : '';
+}
+
 function dTitle(text, o = {}) { return dp(text, { align: 'center', bold: true, size: o.size || 30, color: o.color || '0F2D52', after: o.after == null ? 60 : o.after, line: 300 }); }
 function dSub(text) { return dp(text, { align: 'center', size: 15, color: '4B5B73', after: 120 }); }
-function dH2(text) { return dp(text, { bold: true, size: 22, color: '0F3F73', before: 180, after: 70, keepNext: true, bottomBorder: 'B9C9DD' }); }
-function dNote(text, o = {}) { return dp(text, { size: 14, color: o.color || '4B5B73', after: 40, line: 230 }); }
+function dH2(text, o = {}) { return dp(text, { bold: true, size: 22, color: '0F3F73', before: 180, after: 70, keepNext: true, bottomBorder: 'B9C9DD', ...o }); }
+function dNote(text, o = {}) { return dp(text, { size: 14, color: o.color || '4B5B73', before: 60, after: 40, line: 230 }); }
 function dSpace(h = 60) { return new Paragraph({ children: [new TextRun({ text: '', size: 4 })], spacing: { before: 0, after: h } }); }
 function dPageBreak() { return new Paragraph({ children: [new PageBreak()], spacing: { before: 0, after: 0 } }); }
 
@@ -246,7 +261,7 @@ function dCell(content, o = {}) {
   }));
   return new TableCell({
     children: items.length ? items : [dp(' ')],
-    width: (o.width != null && o.width > 0) ? { size: o.width, type: WidthType.PERCENTAGE } : undefined,
+    width: o.width > 0 ? docW(o.width) : undefined,
     columnSpan: o.span || 1,
     rowSpan: o.rowSpan || 1,
     verticalAlign: o.valign === 'top' ? VerticalAlign.TOP : VerticalAlign.CENTER,
@@ -266,7 +281,8 @@ function dTable(rows, o = {}) {
   if (!Array.isArray(rows) || rows.some(r => !r)) throw new Error('dTable: 잘못된 행(' + (Array.isArray(rows) ? rows.map(r => (r ? 'ok' : 'undef')).join(',') : typeof rows) + ')');
   return new Table({
     rows,
-    width: o.width ? { size: o.width, type: WidthType.PERCENTAGE } : { size: 100, type: WidthType.PERCENTAGE },
+    width: docW(100),
+    columnWidths: (o.grid || [100]).map(p => docW(p).size),   // 모든 줄이 같은 세로선에 맞도록 칸 너비를 표에 직접 적는다
     layout: TableLayoutType.FIXED,
     borders: DOC_TABLE_BORDERS,
     margins: undefined
@@ -290,29 +306,20 @@ function dGrid(header, rows, widths, o = {}) {
     });
     out.push(dRow(cells));
   });
-  return dTable(out, o);
+  return dTable(out, { grid: widths });
 }
-/* 라벨-값 표: pairs = [[라벨, 값], ...] (2열) 또는 [[라벨, 값, 라벨, 값], ...] (4열) */
+/* 라벨-값 표: [라벨, 값] 또는 [라벨, 값, 라벨, 값]. 네 칸 표에 섞인 두 칸 줄은 값을 끝까지 넓혀 라벨 너비를 똑같이 맞춘다. 값에 {img} 를 주면 그림을 넣는다. */
 function dKv(pairs, o = {}) {
-  const rows = pairs.map(r => {
-    if (r.length === 4 || (r.length === 2 && Array.isArray(r[0]))) {
-      const cells = [];
-      for (let i = 0; i < r.length; i += 2) {
-        cells.push(dCell(r[i], { bold: true, fill: o.labelFill || 'EAF1F9', align: 'center', width: o.labelWidth || 17, size: 16 }));
-        const val = r[i + 1];
-        const sp = (val && typeof val === 'object' && !Array.isArray(val)) ? val : { v: val };
-        cells.push(dCell(sp.v == null ? '' : sp.v, { width: o.valueWidth || 33, span: sp.span || 1, align: sp.align || 'left', bold: sp.bold, fill: sp.fill, size: 16 }));
-      }
-      return dRow(cells);
-    }
-    const val = r[1];
-    const sp = (val && typeof val === 'object' && !Array.isArray(val)) ? val : { v: val };
-    return dRow([
-      dCell(r[0], { bold: true, fill: o.labelFill || 'EAF1F9', align: 'center', width: o.labelWidth || 20, size: 16 }),
-      dCell(sp.v == null ? '' : sp.v, { width: 100 - (o.labelWidth || 20), align: sp.align || 'left', bold: sp.bold, fill: sp.fill, size: 16 })
-    ]);
-  });
-  return dTable(rows, o);
+  const four = pairs.some(r => r.length === 4), lw = o.labelWidth || 17;
+  const label = t => dCell(t, { bold: true, fill: 'EAF1F9', align: 'center', width: lw, size: 16 });
+  const value = (val, width, span) => {
+    const sp = (val && typeof val === 'object') ? val : { v: val };
+    return 'img' in sp ? dImageCell(sp.img, 130, 58, { width, span, empty: sp.empty })
+      : dCell(sp.v, { width, span, align: sp.align, bold: sp.bold, fill: sp.fill, size: 16 });
+  };
+  return dTable(pairs.map(r => dRow(r.length === 4
+    ? [label(r[0]), value(r[1], 50 - lw, 1), label(r[2]), value(r[3], 50 - lw, 1)]
+    : [label(r[0]), value(r[1], 100 - lw, four ? 3 : 1)])), { grid: four ? [lw, 50 - lw, lw, 50 - lw] : [lw, 100 - lw] });
 }
 function dBullet(children, o = {}) {
   return dp(children, { indent: { left: 220, hanging: 140 }, after: o.after == null ? 30 : o.after, size: o.size });
@@ -357,12 +364,13 @@ function dImage(dataUrl, maxW, maxH) {
   const height = Math.max(14, Math.round(im.h * ratio));
   return new ImageRun({ type: im.type, data: im.buf, transformation: { width, height }, altText: { title: '첨부 이미지', description: '첨부 이미지', name: 'image' } });
 }
+// 그림이 든 줄은 줄 간격을 '자동'으로 못 박는다. 글자 높이에 맞춰지면 서명이 칸에 잘린다.
 function dImageCell(dataUrl, maxW, maxH, o = {}) {
   const img = dImage(dataUrl, maxW, maxH);
-  if (!img) return dCell(o.empty || '사진 없음', { align: 'center', color: '7A879B', size: 15, width: o.width, fill: o.fill });
+  if (!img) return dCell(o.empty || '사진 없음', { align: 'center', color: '7A879B', size: 15, width: o.width, span: o.span, fill: o.fill });
   return new TableCell({
-    children: [new Paragraph({ children: [img], alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20 } })],
-    width: (o.width != null && o.width > 0) ? { size: o.width, type: WidthType.PERCENTAGE } : undefined,
+    children: [new Paragraph({ children: [img], alignment: AlignmentType.CENTER, spacing: { before: 20, after: 20, line: 240, lineRule: LineRuleType.AUTO } })],
+    width: o.width > 0 ? docW(o.width) : undefined,
     columnSpan: o.span || 1,
     verticalAlign: VerticalAlign.CENTER,
     shading: o.fill ? { type: ShadingType.CLEAR, color: 'auto', fill: o.fill } : undefined,
@@ -423,7 +431,7 @@ function parseDailyChecks(raw) {
 }
 function tbmRecordBlocks(r, opt = {}) {
   const blocks = [];
-  const dateLabel = r.tbmDate ? `${r.tbmDate}${r.weekday ? ` (${r.weekday})` : ''}` : '-';
+  const dateLabel = r.tbmDate ? `${docDay(r.tbmDate)}${r.weekday ? ` (${r.weekday})` : ''}` : '-';
   const timeLabel = (r.activityStart || r.activityEnd) ? `${r.activityStart || '--:--'} ~ ${r.activityEnd || '--:--'}` : '-';
   blocks.push(dTitle('사업장 TBM(Tool Box Meeting) 회의록'));
   blocks.push(dSub('휴먼TSS · HS2사업팀 — 공식 양식 별첨3-8'));
@@ -431,32 +439,28 @@ function tbmRecordBlocks(r, opt = {}) {
     ['실시일자', { v: dateLabel, bold: true }, '활동시간', { v: timeLabel, bold: true }],
     ['대상 Post', r.targetPost || r.zone || '-', '주기 구분', r.cycle || '-'],
     ['주요작업', { v: r.workContent || '-', span: 3 }]
-  ], { labelWidth: 14, valueWidth: 36 }));
+  ], { labelWidth: 14 }));
   blocks.push(dSpace(40));
   // 활동주관 (소속·직책·성명 + 서명)
   const hostCells = [
     dCell('활동주관', { bold: true, fill: 'EAF1F9', align: 'center', width: 14 }),
     dCell(`소속 : ${r.hostOrg || '-'}    직책 : ${r.hostPosition || '-'}    성명 : ${r.hostName || r.createdByName || '-'}`, { width: 62, bold: true }),
-    new TableCell({
-      children: [new Paragraph({ alignment: AlignmentType.CENTER, children: (() => { const im = dImage(r.hostSignatureData, 110, 46); return im ? [im] : [dr('서명', { size: 15, color: '7A879B' })]; })() })],
-      width: { size: 24, type: WidthType.PERCENTAGE }, verticalAlign: VerticalAlign.CENTER,
-      margins: { top: 40, bottom: 40, left: 50, right: 50 }
-    })
+    dImageCell(r.hostSignatureData, 110, 46, { width: 24, empty: '서명' })
   ];
-  blocks.push(dTable([dRow([hostCells[0], hostCells[1], hostCells[2]])]));
+  blocks.push(dTable([dRow(hostCells)], { grid: [14, 62, 24] }));
   blocks.push(dSpace(40));
   // 잠재위험요인 ↔ 대책 · 중점위험요인 ↔ 대책
-  const pairTable = dGrid(['잠재위험요인', '대 책'], [[r.hazards || '-', r.safetyMeasures || '-']], [46, 54], { headerFill: '1667B4' });
+  const pairTable = dGrid(['잠재위험요인', '대 책'], [[r.hazards || '-', r.safetyMeasures || '-']], [50, 50]);
   blocks.push(pairTable);
   blocks.push(dSpace(40));
-  blocks.push(dGrid(['중점위험요인', '대 책'], [[r.focusHazard || '-', r.focusMeasure || '-']], [46, 54], { headerFill: '1667B4' }));
+  blocks.push(dGrid(['중점위험요인', '대 책'], [[r.focusHazard || '-', r.focusMeasure || '-']], [50, 50]));
   blocks.push(dSpace(60));
   // Daily 점검사항
   const dc = parseDailyChecks(r.dailyChecksJson);
   blocks.push(dH2('Daily 점검사항'));
   const dcRows = DAILY_CHECK_LABELS.map(([k, label]) => {
     const v = dc[k] === 'N' ? 'N' : (dc[k] === 'Y' ? 'Y' : '-');
-    return [label, { v: v === 'Y' ? '☑ Y' : (v === 'N' ? '☐ N' : '□ Y  □ N'), align: 'center', bold: v === 'N', fill: v === 'N' ? 'FBE9EB' : undefined }];
+    return [label, { v: `${v === 'Y' ? '■' : '□'} Y   ${v === 'N' ? '■' : '□'} N`, align: 'center', bold: v === 'N', fill: v === 'N' ? 'FBE9EB' : undefined }];
   });
   blocks.push(dGrid(['점검내용', 'Y / N'], dcRows, [80, 20]));
   blocks.push(dSpace(60));
@@ -477,13 +481,13 @@ function tbmRecordBlocks(r, opt = {}) {
     attNo += 1;
     attRows.push([
       String(attNo), i.name || '', i.sabun || '', [i.team, i.part].filter(Boolean).join(' / ') || '-',
-      i.signed ? (i.signedLabel || '서명') : '미서명',
+      i.signed ? (docStamp(i.signedAt) || i.signedLabel || '서명') : '미서명',
       i.signed && i.signatureData ? { v: i.signatureData } : ''
     ]);
   });
   guest.forEach(g => {
     attNo += 1;
-    attRows.push([String(attNo), g.name || '', g.empNo || '', g.teamName || '현장(QR)', g.signedLabel || '서명', { v: g.signatureData || '' }]);
+    attRows.push([String(attNo), g.name || '', g.empNo || '', g.teamName || '현장(QR)', docStamp(g.signedAt) || g.signedLabel || '서명', { v: g.signatureData || '' }]);
   });
   const attHeader = ['번호', '성명', '사번', '소속', '서명시각', '자필 서명'];
   const attWidths = [8, 18, 14, 22, 16, 22];
@@ -493,15 +497,15 @@ function tbmRecordBlocks(r, opt = {}) {
     const sp = (c && typeof c === 'object') ? c : { v: c };
     return dCell(sp.v == null ? '' : sp.v, { width: attWidths[ci], align: ci === 0 ? 'center' : 'left', size: 15, bold: ci === 1 });
   })));
-  blocks.push(dTable([headRow, ...bodyRows]));
+  blocks.push(dTable([headRow, ...bodyRows], { grid: attWidths }));
   if (!opt.noPhotos && (r.photo1DataUrl || r.photo2DataUrl)) {
     blocks.push(dH2('활동 사진'));
     const phRow = dRow([
       dImageCell(r.photo1DataUrl, 240, 180, { width: 50, empty: '사진 1 없음' }),
       dImageCell(r.photo2DataUrl, 240, 180, { width: 50, empty: '사진 2 없음' })
     ]);
-    blocks.push(dTable([phRow]));
-    blocks.push(dNote(`※ 촬영일자 자동 표기 : ${r.tbmDate || '-'}`));
+    blocks.push(dTable([phRow], { grid: [50, 50] }));
+    blocks.push(dNote(`※ 촬영일자 자동 표기 : ${docDay(r.tbmDate) || '-'}`));
   }
   return blocks;
 }
@@ -524,24 +528,24 @@ function proposalCommitteeBlocks(p, rv, idx) {
   blocks.push(dTitle('산업안전보건위원회 안전보건 개선제안 등급 심사표', { size: 26 }));
   blocks.push(dSub('(위원회 심사) · 휴먼TSS HS2사업팀'));
   blocks.push(dKv([
-    ['제안 번호', `제 ${p.id} 호`, '심사일', rv && rv.reviewDate ? rv.reviewDate : '-'],
-    ['심사위원', { v: rv ? rv.reviewerName : '-', bold: true }, '제척 여부', rv && rv.excluded ? `제외 (${rv.excludedReason || '제척'})` : '유효'],
+    ['제안 번호', `제 ${p.id} 호`, '심사일', (rv && docDay(rv.reviewDate)) || '-'],
+    ['심사위원', { v: rv ? rv.reviewerName : '-', bold: true }, '제척 여부', !rv ? '-' : rv.excluded ? `제외 (${rv.excludedReason || '제척'})` : '유효'],
     ['제목', { v: p.title || '-', span: 3, bold: true }],
     ['작성자', p.userName || '-', '부서', p.deptPath || '-'],
     ['분류', p.category || '-', '구역', p.zone || '-']
-  ], { labelWidth: 15, valueWidth: 35 }));
+  ], { labelWidth: 15 }));
   blocks.push(dSpace(50));
   const scores = (rv && rv.scores) || {};
   const rows = PROPOSAL_CRITERIA.map(c => [
     `${c.label} (${c.max})`, c.question, { v: rv && !rv.excluded && scores[c.key] != null ? String(scores[c.key]) : '-', align: 'center', bold: true }
   ]);
-  rows.push([{ v: '총 점', bold: true, align: 'center', fill: 'EAF1F9', span: 2 }, { v: rv && !rv.excluded ? `${rv.total} / ${PROPOSAL_TOTAL_MAX}` : '제외', align: 'center', bold: true, fill: 'EAF1F9' }]);
+  rows.push([{ v: '총 점', bold: true, align: 'center', fill: 'EAF1F9', span: 2 }, { v: !rv ? '-' : rv.excluded ? '제외' : `${rv.total} / ${PROPOSAL_TOTAL_MAX}`, align: 'center', bold: true, fill: 'EAF1F9' }]);
   blocks.push(dGrid(['평가 항목 (배점)', '평가지표', '득점'], rows, [24, 56, 20]));
   blocks.push(dSpace(50));
   blocks.push(dKv([
     ['비고 (메모)', rv && rv.memo ? rv.memo : '-'],
     ['예상 등급', rv && !rv.excluded && rv.grade ? `${rv.grade} 등급` : '-']
-  ], { labelWidth: 18 }));
+  ], { labelWidth: 15 }));
   blocks.push(dNote('※ 심사위원이 해당 파트, 팀 소속 부서장/동료인 경우는 심사 제외'));
   return blocks;
 }
@@ -552,13 +556,13 @@ function proposalFinalBlocks(p, agg) {
   blocks.push(dTitle('산업안전보건위원회 안전보건 개선제안 등급 심사표', { size: 26 }));
   blocks.push(dSub('(최종 심사) · 휴먼TSS HS2사업팀'));
   blocks.push(dKv([
-    ['제안 번호', `제 ${p.id} 호`, '최종 심사일', p.finalDate || '-'],
+    ['제안 번호', `제 ${p.id} 호`, '최종 심사일', docDay(p.finalDate) || '-'],
     ['심사위원장', { v: p.chairName || '-', bold: true }, '적용 등급', { v: finalGrade ? `${finalGrade} 등급` : '미심사', bold: true }],
     ['제목', { v: p.title || '-', span: 3, bold: true }],
     ['작성자', p.userName || '-', '부서', p.deptPath || '-'],
     ['분류', p.category || '-', '구역', p.zone || '-'],
     ['적용(확대) 범위', { v: p.appliedScope || '-', span: 3 }]
-  ], { labelWidth: 15, valueWidth: 35 }));
+  ], { labelWidth: 15 }));
   blocks.push(dSpace(50));
   const hasAgg = !!(agg && agg.validCount);
   const rows = PROPOSAL_CRITERIA.map(c => [
@@ -570,19 +574,19 @@ function proposalFinalBlocks(p, agg) {
   blocks.push(dGrid(['평가 항목 (배점)', '절사평균 득점', '등급'], rows, [40, 32, 28]));
   blocks.push(dSpace(40));
   blocks.push(dKv([
-    ['자동 등급', hasAgg && agg.grade ? `${agg.grade} 등급 (${agg.gradeLabel || ''})` : '-', '조정 등급', p.adjustedGrade ? `${p.adjustedGrade} 등급` : '자동 등급 그대로'],
+    ['자동 등급', hasAgg && agg.grade ? `${agg.grade} 등급` : '-', '조정 등급', p.adjustedGrade ? `${p.adjustedGrade} 등급` : '자동 등급 그대로'],
     ['적용 등급', finalGrade ? `${finalGrade} 등급${band ? ` · ${band.desc}` : ''}` : '-', '유효 / 제척 위원', hasAgg ? `${agg.validCount}명 / ${agg.excludedCount}명` : '-'],
     ['평균 방식', hasAgg ? agg.methodLabel : '-'],
     ['검토 의견', { v: p.reviewOpinion || '-', span: 1 }],
-    ['확정자', p.finalBy || '-', '확정일시', p.finalAt ? String(p.finalAt).slice(0, 16).replace('T', ' ') : '-']
-  ], { labelWidth: 17 }));
-  if (hasAgg && agg.dropped) blocks.push(dNote(`※ 절사평균 : 최고 ${agg.dropped.high}점 · 최하점 ${agg.dropped.low}점 위원 각 1명 제외, 유효 ${agg.usedCount}명 평균`));
+    ['확정자', p.finalBy || '-', '확정일시', docStamp(p.finalAt) || '-']
+  ], { labelWidth: 15 }));
+  if (hasAgg && agg.dropped) blocks.push(dNote(`※ 절사평균: 최고점(${agg.dropped.high}점)과 최하점(${agg.dropped.low}점) 위원을 1명씩 빼고 남은 ${agg.usedCount}명의 평균입니다.`));
   blocks.push(dH2('제안 요지'));
   blocks.push(dKv([
     ['현황 · 문제점', p.problem || '-'],
     ['개선방안', p.plan || '-'],
     ['기대효과', p.effect || '-']
-  ], { labelWidth: 17 }));
+  ], { labelWidth: 15 }));
   blocks.push(dNote("※ '전 그룹, 일부 그룹' 확대 적용 시 '대표이사 시상' 대상 반영(연말 시상) · 안전보건그룹, 사업팀의 적용범위 검토에 따라 등급 조정 가능"));
   return blocks;
 }
@@ -626,9 +630,9 @@ function riskRecordBlocks(o) {
     blocks.push(dTitle('위험요인 조사(사업장 순회점검)'));
     blocks.push(dSub('휴먼TSS · HS2사업팀 — 위험성평가 근로자 의견청취'));
     blocks.push(dKv([
-      ['점검일', { v: ck.date ? `${ck.date}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-', bold: true }, '소속', o.orgPath || '-'],
+      ['점검일', { v: ck.date ? `${docDay(ck.date)}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-', bold: true }, '소속', o.orgPath || '-'],
       ['조사 업무 또는\n점검 장소', ck.place || '-', '근로자 성명', { v: o.workerName || o.userName || '-', bold: true }]
-    ], { labelWidth: 17, valueWidth: 33 }));
+    ]));
     blocks.push(dSpace(40));
     const byNo = new Map((ck.items || []).map(it => [it.no, it]));
     const rows = OFFICIAL_CHECKLIST.map(q => {
@@ -651,24 +655,17 @@ function riskRecordBlocks(o) {
     blocks.push(dSub('산업안전보건법 위험성평가 — 근로자 의견 청취 기록 · 휴먼TSS HS2사업팀'));
   }
   blocks.push(dKv([
-    ['기록 번호', `의견 #${o.id}`, '등록일시', o.createdLabel || '-'],
+    ['기록 번호', `의견 #${o.id}`, '등록일시', docStamp(o.createdAt) || o.createdLabel || '-'],
     ['구역', o.zone || '-', '위험수준', `${o.levelLabel || ''} (상/중/하)`],
     ['작성자', o.userName || '-', '부서', o.deptPath || '-'],
     ['유해·위험요인', { v: o.hazard || '-', span: 3, bold: true }],
     ['근로자 의견', { v: o.opinion || '-', span: 3 }],
     ['연계 순회점검', { v: o.patrolId ? `#${o.patrolId}${o.patrolZone ? ` · ${o.patrolZone}` : ''}${o.patrolContent ? ` · ${o.patrolContent}` : ''}` : '연계 없음', span: 3 }],
     ['조치 결과 · 답변', { v: o.actionResult || '-', span: 3 }],
-    ['조치자', o.actionBy || '-', '조치일시', o.actionLabel || '-'],
-    ['상태', o.statusLabel || '-', '자필 서명', o.signatureData ? '' : '-']
-  ], { labelWidth: 15, valueWidth: 35 }));
-  if (o.signatureData) {
-    const img = dImage(o.signatureData, 130, 58);
-    const cell = new TableCell({
-      children: [new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [img] : [dr('-')] })],
-      columnSpan: 3, verticalAlign: VerticalAlign.CENTER, margins: { top: 40, bottom: 40, left: 50, right: 50 }
-    });
-    blocks.push(dTable([dRow([dCell('근로자 자필 서명', { bold: true, fill: 'EAF1F9', align: 'center', width: 15, size: 16 }), cell])]));
-  }
+    ['조치자', o.actionBy || '-', '조치일시', docStamp(o.actionAt) || o.actionLabel || '-'],
+    ['상태', o.statusLabel || '-'],
+    ['근로자 자필 서명', { img: o.signatureData, empty: '서명 없음' }]
+  ]));
   return blocks;
 }
 async function riskDocx(o) {
@@ -699,47 +696,48 @@ function keeperRecordBlocks(l) {
   const afterLevel = KEEPER_RISK_LEVELS.find(x => x.label === l.afterLevel || x.key === l.afterLevel) || keeperRiskLevelOf(afterScore);
   const measures = keeperMeasuresOf(l.measuresJson);
   blocks.push(dTitle('안전지킴이 활동 보고서'));
-  blocks.push(dSub(`제출 일자 : ${(l.createdAt || '').slice(0, 10) || '-'}    |    소속 : ${l.deptPath || '㈜휴먼티에스에스'}`));
+  blocks.push(dSub(`제출 일자 : ${docDay(l.createdAt) || '-'}    |    소속 : ${l.deptPath || '㈜휴먼티에스에스'}`));
   blocks.push(dH2('Ⅰ. 기본 정보'));
   blocks.push(dKv([
     ['성명', { v: l.userName || '-', bold: true }, '사번', l.sabun || '-'],
     ['팀/파트명', l.deptPath || '-', '직책', l.position || '-'],
-    ['입사 일자', l.hireDate || '-', '활동 기간', { v: l.activityPeriod || '-', bold: true }],
-    ['활동일 · 근무조', `${l.logDate || '-'} · ${l.shift || '-'}`, '구역', l.zone || '-']
-  ], { labelWidth: 17, valueWidth: 33 }));
+    ['입사 일자', docDay(l.hireDate) || '-', '활동 기간', { v: l.activityPeriod || '-', bold: true }],
+    ['활동일 · 근무조', `${docDay(l.logDate) || '-'} · ${l.shift || '-'}`, '구역', l.zone || '-']
+  ]));
   blocks.push(dH2('Ⅱ. 주요 활동 내용'));
   blocks.push(dKv([
     ['유해·위험요인\n조사 결과', l.surveyResult || '-'],
     ['개선 조치\n내용', l.actionContent || '-'],
     ['조치\n요청 사항', l.requestContent || '-'],
     ['아차사고\n사례 공유', l.nearMissShare || '-']
-  ], { labelWidth: 20 }));
+  ]));
   blocks.push(dH2('Ⅲ. 위험성평가'));
   blocks.push(dp([dr('1. 조사 기준 및 위험성 결정 ', { bold: true, size: 19 }), dr('위험성 크기 = 가능성 × 중대성(곱셈법)', { size: 17, color: '4B5B73' })], { after: 60 }));
   blocks.push(dKv([
     ['위험요인', { v: l.hazardFactor || '-', span: 3, bold: true }],
     ['주요 유형', { v: l.hazardType || '-', span: 3 }]
-  ], { labelWidth: 15, valueWidth: 35 }));
+  ]));
   blocks.push(dSpace(30));
   // 가능성 1~5 / 중대성 1~4 선택 표시
   const lik = Number(l.likelihood) || 0, sev = Number(l.severity) || 0;
-  const cellSel = (v, on, fill) => ({ v: on ? `● ${v}` : String(v), align: 'center', bold: on, fill: on ? fill : undefined });
+  // 가능성은 다섯 칸, 중대성은 네 칸이라 한 줄을 스무 칸으로 나눠 두 줄의 양 끝을 맞춘다.
+  const scaleRow = (label, names, picked) => dRow([
+    dCell(label, { bold: true, fill: 'EAF1F9', align: 'center', width: 17, size: 16 }),
+    ...names.map((t, i) => {
+      const on = picked === i + 1;
+      return dCell(`${on ? '● ' : ''}${i + 1}\n${t}`, { align: 'center', bold: on, fill: on ? 'FDE9CE' : undefined, width: 83 / names.length, span: 20 / names.length, size: 15 });
+    })
+  ]);
   blocks.push(dTable([
-    dRow([
-      dCell('가능성', { bold: true, fill: 'EAF1F9', align: 'center', width: 14 }),
-      ...[1, 2, 3, 4, 5].map(n => dCell(cellSel(`${n}\n${['없음', '낮음', '있음', '위험', '매우 높음'][n - 1]}`, lik === n, 'FDE9CE'), { align: 'center', width: 17, size: 15 }))
-    ]),
-    dRow([
-      dCell('중대성', { bold: true, fill: 'EAF1F9', align: 'center', width: 14 }),
-      ...[1, 2, 3, 4].map(n => dCell(cellSel(`${n}\n${['낮음', '있음', '위험', '매우 위험'][n - 1]}`, sev === n, 'FDE9CE'), { align: 'center', width: 21, size: 15 }))
-    ])
-  ]));
+    scaleRow('가능성', ['없음', '낮음', '있음', '위험', '매우 높음'], lik),
+    scaleRow('중대성', ['낮음', '있음', '위험', '매우 위험'], sev)
+  ], { grid: [17, ...Array(20).fill(4.15)] }));
   blocks.push(dSpace(30));
   blocks.push(dKv([
     ['위험성 크기', { v: score != null ? `${score}점 · ${level ? level.label : '-'}` : '-', bold: true, align: 'center', fill: level && level.key === 'unacceptable' ? 'FBE9EB' : 'EAF1F9' },
       '개선 후 크기', { v: afterScore != null ? `${afterScore}점 · ${afterLevel ? afterLevel.label : '-'}` : '-', bold: true, align: 'center' }],
     ['산출', `${lik || '-'} × ${sev || '-'} ${score != null ? `= ${score}` : ''}`, '개선 후 산출', afterScore != null ? `${l.afterLikelihood || '-'} × ${l.afterSeverity || '-'} = ${afterScore}` : '-']
-  ], { labelWidth: 17, valueWidth: 33 }));
+  ]));
   blocks.push(dSpace(40));
   blocks.push(dp('2. 위험성 관리 기준', { bold: true, size: 19, after: 50 }));
   const lvRows = KEEPER_RISK_LEVELS.map(x => {
@@ -755,27 +753,28 @@ function keeperRecordBlocks(l) {
   blocks.push(dp('3. 개선대책 수립 우선순위', { bold: true, size: 19, after: 50 }));
   const msRows = KEEPER_MEASURES.map(m => {
     const on = measures.includes(m.key) || measures.includes(m.label);
-    return [{ v: on ? `☑ ${m.label}` : `☐ ${m.label}`, bold: on, align: 'center', fill: on ? 'E6F5EE' : undefined }, m.desc];
+    return [{ v: `${on ? '■' : '□'} ${m.label}`, bold: on, align: 'center', fill: on ? 'E6F5EE' : undefined }, m.desc];
   });
   blocks.push(dGrid(['우선순위 (적용한 대책에 모두 표시)', '내용'], msRows, [28, 72], { size: 15 }));
   blocks.push(dSpace(30));
   blocks.push(dNote('※ 근거 : 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호, 2026. 11. 4.)'));
   blocks.push(dNote('※ 아차사고를 일으킨 유해·위험요인도 위험성평가 대상임(제10조제3항)'));
-  blocks.push(dH2('Ⅳ. 활동 사진'));
+  // 사진부터는 새 장에서 시작해 제목과 사진이 떨어지지 않게 한다.
+  blocks.push(dH2('Ⅳ. 활동 사진', { pageBreakBefore: true }));
   const ph = [
     ['개선 전', l.photoBefore1DataUrl, l.photoBefore2DataUrl],
     ['개선 후', l.photoAfter1DataUrl, l.photoAfter2DataUrl],
     ['아차사고 발생 가능 사항', l.photoNear1DataUrl, l.photoNear2DataUrl]
   ];
   for (const [label, a, b] of ph) {
-    blocks.push(dp(label, { bold: true, size: 16, after: 30 }));
+    blocks.push(dp(label, { bold: true, size: 16, after: 30, keepNext: true }));
     blocks.push(dTable([dRow([
       dImageCell(a, 230, 150, { width: 50, empty: `${label} 사진 1 없음` }),
       dImageCell(b, 230, 150, { width: 50, empty: `${label} 사진 2 없음` })
-    ])]));
+    ])], { grid: [50, 50] }));
     blocks.push(dSpace(40));
   }
-  if (l.photoNote) blocks.push(dKv([['사진 위치 · 설명', l.photoNote]], { labelWidth: 20 }));
+  if (l.photoNote) blocks.push(dKv([['사진 위치 · 설명', l.photoNote]]));
   blocks.push(dH2('Ⅴ. 개선 제안 (선택)'));
   const pj = l.proposal && typeof l.proposal === 'object' ? l.proposal : (() => { try { return JSON.parse(l.proposalJson || '{}'); } catch (e) { return {}; } })();
   const linked = !!l.proposalLinked;
@@ -788,20 +787,15 @@ function keeperRecordBlocks(l) {
       ['문제점', { v: pj.problem || '-', span: 3 }],
       ['개선방안', { v: pj.plan || '-', span: 3 }],
       ['기대효과', { v: pj.effect || '-', span: 3 }],
-      ['산안위 연계', linked ? `#/proposals 개선제안 #${l.proposalId || '-'} 에 함께 등록됨` : '미등록']
-    ], { labelWidth: 17, valueWidth: 33 }));
+      ['산안위 연계', linked ? `개선제안 #${l.proposalId || '-'}에 등록` : '미등록']
+    ]));
   } else {
-    blocks.push(dNote('개선 제안 연계 없음'));
+    blocks.push(dNote('연계한 개선제안이 없습니다.'));
   }
   blocks.push(dSpace(60));
-  if (l.signatureData) {
-    const img = dImage(l.signatureData, 130, 58);
-    blocks.push(dTable([dRow([
-      dCell('지킴이 자필 확인', { bold: true, fill: 'EAF1F9', align: 'center', width: 20, size: 16 }),
-      new TableCell({ children: [new Paragraph({ children: img ? [img] : [dr('-')], alignment: AlignmentType.CENTER })], columnSpan: 2, verticalAlign: VerticalAlign.CENTER, margins: { top: 40, bottom: 40, left: 50, right: 50 } }),
-      dCell(`확인 상태 : ${l.status === 'confirmed' ? '확인 완료' : '확인 대기'}${l.confirmedBy ? ` · ${l.confirmedBy}` : ''}${l.confirmComment ? `\n${l.confirmComment}` : ''}`, { width: 45, size: 15 })
-    ])]));
-  }
+  blocks.push(dKv([
+    ['지킴이 자필 확인', { img: l.signatureData, empty: '서명 없음' }, '확인 상태', `${l.status === 'confirmed' ? '확인 완료' : '확인 대기'}${l.confirmedBy ? ` · ${l.confirmedBy}` : ''}${l.confirmComment ? `\n${l.confirmComment}` : ''}`]
+  ]));
   blocks.push(dSpace(40));
   blocks.push(dp('― 이 상 ―', { align: 'center', bold: true, size: 16, color: '4B5B73', before: 80 }));
   blocks.push(dp('㈜휴먼티에스에스', { align: 'center', bold: true, size: 18, color: '0F3F73', before: 60 }));
@@ -840,29 +834,29 @@ async function dutyWorkbook({ items, logs, dateLabel, siteLabel, checkedLabel })
   const fonts = { title: REPORT_PT.title, sub: REPORT_PT.sub, head: REPORT_PT.body, body: REPORT_PT.body, note: REPORT_PT.note };
   const cur = items.filter(d => d.active);
   const count = st => cur.filter(d => d.state === st).length;
-  const w1 = [30, 46, 14, 18, 17, 14, 18, 56, 64];
+  const w1 = [30, 52, 14, 18, 17, 14, 18, 56, 64];
   const rows1 = items.map(d => [
-    d.category, { v: d.title, bold: true }, { v: d.cycleLabel, align: 'center' }, { v: d.nextDue || '-', align: 'center' },
+    d.category, { v: d.title, bold: true }, { v: d.cycleLabel, align: 'center' }, { v: docDay(d.nextDue) || '-', align: 'center' },
     { v: d.ddayLabel || DUTY_STATE_LABEL[d.state], align: 'center', bold: d.state === 'late', fill: d.state === 'late' ? XL_BAD : d.state === 'soon' ? XL_WARN : undefined },
-    { v: d.ownerName || '-', align: 'center' }, { v: d.lastDone || '-', align: 'center' },
+    { v: d.ownerName || '-', align: 'center' }, { v: docDay(d.lastDone) || '-', align: 'center' },
     d.basisUrl ? `${d.basis}\n${d.basisUrl}` : d.basis, `${d.checkNeeded ? '[적용 여부 확인] ' : ''}${d.note}`
   ]);
-  const w2 = [18, 46, 30, 18, 14, 64, 20];
+  const w2 = [18, 52, 30, 18, 14, 64, 20];
   const rows2 = logs.map(l => [
-    { v: l.doneDate, align: 'center' }, { v: l.dutyTitle, bold: true }, l.dutyCategory, { v: l.dueDate || '-', align: 'center' },
+    { v: docDay(l.doneDate), align: 'center' }, { v: l.dutyTitle, bold: true }, l.dutyCategory, { v: docDay(l.dueDate) || '-', align: 'center' },
     { v: l.byName || '-', align: 'center' }, l.memo || '-', l.photoLink ? { v: { text: '사진 열기', hyperlink: l.photoLink }, color: 'FF0B4F94', align: 'center' } : { v: '-', align: 'center' }
   ]);
   return xlsxBuffer([
     {
       name: '안전보건 일정', title: '안전보건 일정', subtitle: `${dateLabel}, ${siteLabel}`,
       header: ['구분', '할 일', '주기', '다음 예정일', '남은 날', '담당', '최근 실시일', '근거', '기준과 확인할 점'],
-      widths: w1, rows: rows1, rowHeights: xlRowHeights(rows1, w1, REPORT_PT.body), fonts, zoom: 70, indent: 1, autoFilter: true,
+      widths: w1, rows: rows1, rowHeights: xlRowHeights(rows1, w1, REPORT_PT.body), fonts, zoom: 70, autoFilter: true,
       footerNote: `쓰는 일정 ${cur.length}건 가운데 예정일이 지난 일정 ${count('late')}건, 곧 다가오는 일정 ${count('soon')}건입니다. 근거는 ${checkedLabel}에 확인했으며, 법령은 바뀔 수 있으니 원문을 함께 확인해 주세요.`
     },
     {
       name: '이행 기록', title: '안전보건 일정 이행 기록', subtitle: `${dateLabel}, ${siteLabel}`,
       header: ['실시일', '할 일', '구분', '채운 예정일', '기록자', '내용', '증빙 사진'],
-      widths: w2, rows: rows2, rowHeights: xlRowHeights(rows2.map(r => r.slice(0, 6)), w2, REPORT_PT.body), fonts, zoom: 70, indent: 1, autoFilter: true,
+      widths: w2, rows: rows2, rowHeights: xlRowHeights(rows2.map(r => r.slice(0, 6)), w2, REPORT_PT.body), fonts, zoom: 70, autoFilter: true,
       footerNote: rows2.length ? `최근 기록부터 ${rows2.length}건입니다. 증빙 사진은 포털에 로그인한 상태에서 열립니다.` : '아직 남긴 이행 기록이 없습니다.'
     }
   ]);
@@ -880,7 +874,7 @@ function mTable(header, rows, widths) {
   const cell = (sp, i, extra = {}) => dCell(dLines(sp.v).map(t => mP(t || ' ', { line: 300, after: 0, bold: sp.bold, align: sp.align || 'left', color: sp.color, ...extra })), { width: widths[i], fill: sp.fill });
   const head = dRow(header.map((h, i) => cell({ v: h, bold: true, color: 'FFFFFF', fill: '0B4F94', align: 'center' }, i)), { header: true });
   const body = rows.map(r => dRow(r.map((c, i) => cell(c && typeof c === 'object' ? c : { v: c }, i))));
-  return dTable([head, ...body]);
+  return dTable([head, ...body], { grid: widths });
 }
 function monthlyReportBlocks(d) {
   const { now, before, ca } = d;
@@ -949,7 +943,7 @@ module.exports = {
   dutyWorkbook, monthlyReportDocx,
   OFFICIAL_CHECKLIST, PROPOSAL_CRITERIA, PROPOSAL_TOTAL_MAX, PROPOSAL_GRADE_BANDS,
   KEEPER_RISK_LEVELS, KEEPER_MEASURES, keeperRiskLevelOf, DAILY_CHECK_LABELS,
-  xlsxBuffer, docxBuffer,
+  xlsxBuffer, docxBuffer, docDay, docStamp,
   tbmDocx, tbmBulkDocx, proposalDocx, proposalBulkDocx, riskDocx, riskBulkDocx, keeperDocx, keeperBulkDocx,
   // 낱개 도우미 (인쇄용 데이터 가공 등에 재사용)
   dTitle, dSub, dH2, dp, dr, dNote, dSpace, dPageBreak, dGrid, dKv,

@@ -22,6 +22,7 @@
    · 색·간격·반지름·그림자·타이포는 아래 토큰만 사용한다.
    · 테마는 :root(라이트 기본) → @media prefers-color-scheme: dark →
      :root[data-theme="dark"|"light"] 순으로 결정된다. (data-theme가 항상 우선)
+     어두운 토큰은 @media screen 안에만 둔다 — 인쇄물은 언제나 밝은 토큰으로 나온다.
    · 브랜드 색은 휴먼TSS 공식 H 마크의 파랑 계열(#0B4F94 → #1F83BA → #69C9E8).
    ============================================================ */
 @font-face {
@@ -170,7 +171,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
 }
 
 /* ---------- 1b. 토큰 — 다크 (시스템 설정) ---------- */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #0B121C;
@@ -213,6 +214,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   }
 }
 /* ---------- 1c. 토큰 — 다크 (사용자 선택) ---------- */
+@media screen {
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0B121C;
@@ -252,6 +254,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: hidden; overflow-x: clip; -we
   --sh-1: none;
   --sh-2: none;
   --sh-3: 0 16px 40px -12px rgba(0,0,0,.8), 0 2px 6px rgba(0,0,0,.45);
+}
 }
 
 /* ---------- 2. 기본 ---------- */

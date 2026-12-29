@@ -2635,6 +2635,47 @@ PY
 )
 check "28-9" "ok|ok|yes" "$(echo "$gr28" | cut -d' ' -f1)|$(echo "$gr28" | cut -d' ' -f2)|$(echo "$gr28" | cut -d' ' -f3)" "보고서의 위원회 심사표 등급(가·나·다·라)이 제안 목록·CSV와 일치 ($(echo "$gr28" | cut -d' ' -f4-))"
 
+# 28-10 문서 날짜 — 워드·엑셀에는 한국 시간 날짜를 연도까지 찍는다(밤 12시~아침 9시 기록이 하루 전 날짜로 나오지 않는다)
+doc28=$(python3 - "$WORK" "$TODAY_KST" <<'PY'
+import re,sys,zipfile,openpyxl
+w,dot=sys.argv[1],sys.argv[2].replace('-','.'); bad=[]
+def docx(p): return re.sub(r'<[^>]+>',' ',zipfile.ZipFile(f'{w}/{p}').read('word/document.xml').decode('utf-8'))
+def xlsx(p): return ' '.join(c.value for s in openpyxl.load_workbook(f'{w}/{p}').worksheets for r in s.iter_rows() for c in r if isinstance(c.value,str))
+for p in ['tbm34-one.docx','kp34-one.docx','rv34-one.docx','pp34-bulk.docx','tbm34.xlsx','kp34.xlsx','rv34.xlsx','pp34.xlsx']:
+    t=(docx if p.endswith('docx') else xlsx)(p)
+    if dot not in t: bad.append(p+' 날짜 없음')
+    m=re.search(r'20\d{2}-\d{2}-\d{2}|(?<![\d./])\d{2}/\d{2} \d{2}:\d{2}|\[object|undefined|NaN',t)
+    if m: bad.append(p+' '+m.group(0))
+print(', '.join(bad) or 'ok')
+PY
+)
+kd28=$("${NODE_BIN:-node}" -e "const o=require('$HERE/../office.js'), n='2026-12-28T20:30:00.000Z'; console.log([o.docDay(n), o.docStamp(n), o.docDay('2026-12-29'), o.docDay('') + o.docStamp(null) + 'none'].join('|'))")
+check "28-10" "ok|2026.12.29|2026.12.29 05:30|2026.12.29|none" "$doc28|$kd28" "문서 날짜: 워드 4종·엑셀 4종 모두 연도까지 · 새벽 기록도 한국 날짜"
+# 28-12 워드 표 모양 — 모든 표가 본문 너비(10306)에 맞고, 한 표 안의 줄은 칸 수를 합치면 같으며, 서명 그림은 줄 간격에 잘리지 않는다
+form28=$(python3 - "$WORK" <<'PY'
+import re,sys,zipfile
+w=sys.argv[1]; bad=[]; signs=0
+for p in ['tbm34-one.docx','kp34-one.docx','rv34-one.docx','pp34-bulk.docx']:
+    x=zipfile.ZipFile(f'{w}/{p}').read('word/document.xml').decode('utf-8')
+    for t in re.findall(r'<w:tbl>.*?</w:tbl>',x,re.S):
+        g=[int(v) for v in re.findall(r'<w:gridCol w:w="(\d+)"',t)]
+        if abs(sum(g)-10306)>12: bad.append(f'{p} 너비 {sum(g)}')
+        for r in re.findall(r'<w:tr[ >].*?</w:tr>',t,re.S):
+            n=sum(int((re.search(r'<w:gridSpan w:val="(\d+)"',c) or [0,1])[1]) for c in re.findall(r'<w:tc>.*?</w:tc>',r,re.S))
+            if n!=len(g): bad.append(f'{p} 칸 {n}/{len(g)}')
+    for para in re.findall(r'<w:p>(?:(?!</w:p>).)*?<w:drawing>',x,re.S):
+        signs+=1
+        if 'w:lineRule="auto"' not in para: bad.append(p+' 그림 줄 간격')
+print((', '.join(bad[:4]) or 'ok')+('|서명' if signs>=3 else f'|그림 {signs}'))
+PY
+)
+check "28-12" "ok|서명" "$form28" "워드 표: 본문 너비·칸 수 일치 · 서명 그림이 잘리지 않음"
+if [ -n "${AUDIT_DB:-}" ] && [ -f "$AUDIT_DB" ]; then
+  "${NODE_BIN:-node}" -e "const D=require('$HERE/../node_modules/better-sqlite3'); const db=new D(process.argv[1]); db.prepare('update risk_opinions set created_at=? where id=?').run('2025-12-28T20:30:00.000Z', Number(process.argv[2]))" "$AUDIT_DB" "$RVID33"
+  get ly28 "$A" "/api/risk-opinions/$RVID33" >/dev/null
+  check "28-11" "2025.12.29 05:30" "$(jget "$WORK/ly28.json" "d['opinion']['createdLabel']")" "올해가 아닌 기록은 화면에서도 연도까지 표시"
+fi
+
 
 echo
 echo "SUMMARY pass=$PASS fail=$FAIL"

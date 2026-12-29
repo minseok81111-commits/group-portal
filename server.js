@@ -411,10 +411,11 @@ function kstDate(d = new Date()) {
   return new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 function kstShort(iso) {
-  // post_reads 확인 표시용 "MM/DD HH:MM" (한국시간)
+  // 화면 표시용 "MM/DD HH:MM" (한국시간). 올해가 아닌 기록은 헷갈리지 않게 "YYYY.MM.DD HH:MM" 로 연도까지 쓴다.
   const t = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
   const p = v => String(v).padStart(2, '0');
-  return `${p(t.getUTCMonth() + 1)}/${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+  const y = t.getUTCFullYear(), day = `${p(t.getUTCMonth() + 1)}/${p(t.getUTCDate())}`;
+  return `${!y || String(y) === kstDate().slice(0, 4) ? day : `${y}.${day.replace('/', '.')}`} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
 }
 // 요청한 User-Agent 로 기기 구분 라벨을 만든다 (예: 모바일 · Android, PC · Windows).
 function detectDeviceLabel(ua) {
@@ -3709,9 +3710,11 @@ function parseRangeQuery(req) {
   if (from && to && from > to) return { error: '기간 시작일이 종료일보다 늦습니다.' };
   return { from, to };
 }
+// 문서 부제목에 쓰는 기간: '전체 기간' 또는 '기간 2026.12.01 ~ 2026.12.31'
+const periodLabel = (from, to) => (from || to ? `기간 ${rangeLabel(from, to)}` : rangeLabel(from, to));
 function rangeLabel(from, to) {
   if (!from && !to) return '전체 기간';
-  return `${from || '처음'} ~ ${to || '오늘'}`;
+  return `${office.docDay(from) || '처음'} ~ ${office.docDay(to) || '오늘'}`;
 }
 function todayKstLabel() { return kstDate(new Date()); }
 function sendDocFile(res, buf, filename, mime) {
@@ -3849,8 +3852,8 @@ function tbmActivityWorkbook(rows, q) {
     const target = invite + guest, attend = signed + guest, absent = Math.max(0, invite - signed);
     const host = [s.hostName || s.createdByName || '', s.hostPosition || ''].filter(Boolean).join(' · ') || '-';
     const time = (s.activityStart || s.activityEnd) ? `${s.activityStart || '--:--'} ~ ${s.activityEnd || '--:--'}` : '';
-    const p1 = s.photo1AttachmentId ? `촬영 ${s.tbmDate}` : '';
-    const p2 = s.photo2AttachmentId ? `촬영 ${s.tbmDate}` : '';
+    const p1 = s.photo1AttachmentId ? `촬영 ${office.docDay(s.tbmDate)}` : '';
+    const p2 = s.photo2AttachmentId ? `촬영 ${office.docDay(s.tbmDate)}` : '';
     const note = [
       s.absenteeNote ? `미참자: ${s.absenteeNote}` : '',
       s.cycle ? `주기: ${s.cycle}` : '',
@@ -3859,7 +3862,7 @@ function tbmActivityWorkbook(rows, q) {
     return [
       { v: i + 1, align: 'center' },
       s.bizTeam || '', s.bizGroup || '', s.bizDept || '',
-      { v: s.tbmDate || '', align: 'center' },
+      { v: office.docDay(s.tbmDate), align: 'center' },
       { v: time, align: 'center' },
       s.targetPost || s.zone || '',
       { v: target, align: 'center' },
@@ -3877,7 +3880,7 @@ function tbmActivityWorkbook(rows, q) {
   return office.xlsxBuffer([{
     name: '활동현황',
     title: '(HS2 사업팀) 사업장 TBM활동 현황',
-    subtitle: `기간 ${rangeLabel(q.from, q.to)} · 총 ${rows.length}건 · 참석 ${totalAttend}/${totalTarget}명 · 출력일 ${todayKstLabel()}`,
+    subtitle: `${periodLabel(q.from, q.to)} · 총 ${rows.length}건 · 참석 ${totalAttend}/${totalTarget}명 · 출력일 ${office.docDay(todayKstLabel())}`,
     header, widths, rows: data,
     rowHeights: undefined,
     footerNote: "※ 미참자(초대 후 미서명)는 회의록 전달·숙지 여부를 비고에 기록합니다. · 사진1·사진2는 촬영일자(활동일)를 표기합니다.",
@@ -3910,36 +3913,36 @@ function proposalAdminWorkbook(recs, q) {
   const gradeCount = k => recs.filter(p => (p.adjustedGrade || (p.aggregate && p.aggregate.grade) || '') === k).length;
   const statusCount = k => recs.filter(p => p.status === k).length;
   const summaryRows = [
-    ['총 제안', { v: recs.length, bold: true, align: 'right' }],
-    ['심사 대기', { v: statusCount('submitted'), align: 'right' }],
-    ['심사 중', { v: statusCount('reviewing'), align: 'right' }],
-    ['채택·시행', { v: statusCount('adopted'), align: 'right' }],
-    ['보류', { v: statusCount('hold'), align: 'right' }],
-    ['가 등급', { v: gradeCount('가'), align: 'right' }],
-    ['나 등급', { v: gradeCount('나'), align: 'right' }],
-    ['다 등급', { v: gradeCount('다'), align: 'right' }],
-    ['라 등급', { v: gradeCount('라'), align: 'right' }],
-    ['등급 미정', { v: recs.filter(p => !(p.adjustedGrade || (p.aggregate && p.aggregate.grade))).length, align: 'right' }],
+    ['총 제안', { v: recs.length, bold: true }],
+    ['심사 대기', { v: statusCount('submitted') }],
+    ['심사 중', { v: statusCount('reviewing') }],
+    ['채택·시행', { v: statusCount('adopted') }],
+    ['보류', { v: statusCount('hold') }],
+    ['가 등급', { v: gradeCount('가') }],
+    ['나 등급', { v: gradeCount('나') }],
+    ['다 등급', { v: gradeCount('다') }],
+    ['라 등급', { v: gradeCount('라') }],
+    ['등급 미정', { v: recs.filter(p => !(p.adjustedGrade || (p.aggregate && p.aggregate.grade))).length }],
     ['위원회 심사표', `${allReviews.length}건 (유효 ${validRevs.length} · 제척 ${allReviews.length - validRevs.length})`],
     ['절사평균 총점 평균', totals.length ? (Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10) + ` / ${PROPOSAL_TOTAL_MAX}` : '-'],
     ['기간', rangeLabel(q.from, q.to)],
-    ['추출일시', todayKstLabel()]
+    ['추출일시', office.docStamp(nowIso())]
   ];
   const listHeader = ['번호', '접수일시', '상태', '분류', '구역', '제목', '작성자', '사번', '부서', '현황·문제점', '개선방안', '기대효과',
     '위원(유효/제척)', '절사평균 총점', '자동 등급', '최종 등급', '적용 범위', '검토 의견', '심사위원장', '최종 심사일'];
-  const listWidths = [6, 14, 10, 14, 10, 26, 10, 9, 16, 32, 32, 24, 12, 12, 9, 9, 12, 28, 10, 12];
+  const listWidths = [6, 18, 12, 17, 13, 28, 13, 16, 17, 32, 32, 24, 12, 12, 9, 9, 12, 28, 10, 12];
   const listRows = recs.map(p => {
     const agg = p.aggregate || {};
     const finalGrade = p.adjustedGrade || agg.grade || '';
     return [
-      { v: p.id, align: 'center' }, { v: p.createdLabel || kstShort(p.createdAt), align: 'center' }, p.statusLabel || '',
+      { v: p.id, align: 'center' }, { v: office.docStamp(p.createdAt), align: 'center' }, p.statusLabel || '',
       p.category || '', p.zone || '', { v: p.title || '', bold: true }, p.userName || '', p.authorSabun || '', p.deptPath || '',
       p.problem || '', p.plan || '', p.effect || '',
       { v: agg.validCount ? `${agg.validCount}/${agg.excludedCount || 0}` : '-', align: 'center' },
       { v: agg.total != null ? agg.total : '-', align: 'center', bold: true },
       { v: agg.grade ? agg.grade + ' 등급' : '-', align: 'center' },
       { v: finalGrade ? finalGrade + ' 등급' : '-', align: 'center', bold: true, fill: finalGrade ? 'FFE6F5EE' : undefined },
-      p.appliedScope || '', p.reviewOpinion || '', p.chairName || '', p.finalDate || ''
+      p.appliedScope || '', p.reviewOpinion || '', p.chairName || '', office.docDay(p.finalDate)
     ];
   });
   const committeeHeader = ['번호', '제목', '심사일', '심사위원', '제척 여부', '제척 사유', ...crit.map(c => `${c.label}(${c.max})`), `총점(${PROPOSAL_TOTAL_MAX})`, '메모'];
@@ -3948,7 +3951,7 @@ function proposalAdminWorkbook(recs, q) {
   for (const p of recs) {
     for (const rv of (p.reviews || [])) {
       committeeRows.push([
-        { v: p.id, align: 'center' }, p.title || '', { v: rv.reviewDate || '', align: 'center' }, rv.reviewerName || '',
+        { v: p.id, align: 'center' }, p.title || '', { v: office.docDay(rv.reviewDate), align: 'center' }, rv.reviewerName || '',
         { v: rv.excluded ? '제외' : '유효', align: 'center', fill: rv.excluded ? 'FFFDF2E3' : undefined },
         rv.excluded ? (rv.excludedReason || '') : '',
         ...crit.map(c => ({ v: !rv.excluded && rv.scores && rv.scores[c.key] != null ? rv.scores[c.key] : '', align: 'center' })),
@@ -3962,7 +3965,7 @@ function proposalAdminWorkbook(recs, q) {
     const agg = p.aggregate || {};
     const finalGrade = p.adjustedGrade || agg.grade || '';
     return [
-      { v: p.id, align: 'center' }, p.finalDate || '', p.chairName || '', p.title || '',
+      { v: p.id, align: 'center' }, office.docDay(p.finalDate), p.chairName || '', p.title || '',
       ...crit.map(c => ({ v: agg.scores && agg.scores[c.key] != null ? agg.scores[c.key] : '-', align: 'center' })),
       { v: agg.total != null ? agg.total : '-', align: 'center', bold: true },
       { v: agg.grade ? agg.grade + ' 등급' : '-', align: 'center' },
@@ -3973,8 +3976,8 @@ function proposalAdminWorkbook(recs, q) {
     ];
   });
   return office.xlsxBuffer([
-    { name: '요약', title: '산안위 개선제안 관리양식 — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [24, 46], rows: summaryRows, landscape: false, autoFilter: false },
-    { name: '제안 목록', title: '산안위 안전보건 개선제안 목록', subtitle: `총 ${recs.length}건 · 기간 ${rangeLabel(q.from, q.to)}`, header: listHeader, widths: listWidths, rows: listRows, autoFilter: true },
+    { name: '요약', title: '산안위 개선제안 관리양식 — 요약', subtitle: `${periodLabel(q.from, q.to)} · 출력일 ${office.docDay(todayKstLabel())}`, header: ['항목', '값'], widths: [38, 52], rows: summaryRows, landscape: false, autoFilter: false },
+    { name: '제안 목록', title: '산안위 안전보건 개선제안 목록', subtitle: `총 ${recs.length}건 · ${periodLabel(q.from, q.to)}`, header: listHeader, widths: listWidths, rows: listRows, autoFilter: true },
     { name: '위원회 심사표', title: '산업안전보건위원회 개선제안 등급 심사표 (위원회 심사)', subtitle: `심사표 ${allReviews.length}건 (유효 ${validRevs.length} · 제척 ${allReviews.length - validRevs.length})`, header: committeeHeader, widths: committeeWidths, rows: committeeRows, footerNote: '※ 심사위원이 해당 파트, 팀 소속 부서장/동료인 경우는 심사 제외(제척). 총점 120점.' },
     { name: '최종 심사표', title: '산업안전보건위원회 개선제안 등급 심사표 (최종 심사)', subtitle: `총 ${recs.length}건 · 유효 위원 3명 이상이면 최고점·최하점 위원을 뺀 절사평균`, header: finalHeader, widths: finalWidths, rows: finalRows, footerNote: "※ 가 등급(101점 이상, 전사/일부 확대 검토) · 나 등급(86~100) · 다 등급(71~85) · 라 등급(70점 이하)" }
   ]);
@@ -4008,22 +4011,22 @@ function riskAdminWorkbook(recs, q) {
     }
   }
   const summaryRows = [
-    ['총 조사 건수', { v: recs.length, bold: true, align: 'right' }],
-    ['21문항 점검표 작성', { v: recs.filter(o => o.checklist && o.checklist.items.length).length, align: 'right' }],
+    ['총 조사 건수', { v: recs.length, bold: true }],
+    ['21문항 점검표 작성', { v: recs.filter(o => o.checklist && o.checklist.items.length).length }],
     ['양호 / 불량 응답', `${totalOk} / ${totalBad}`],
     ['불량 위험정도 (상/중/하)', `${sevHigh} / ${sevMid} / ${sevLow}`],
     ['조치 상태 (검토 중/연계/조치 완료)', `${recs.filter(o => o.status === 'open').length} / ${recs.filter(o => o.status === 'linked').length} / ${recs.filter(o => o.status === 'resolved').length}`],
     ['기간', rangeLabel(q.from, q.to)],
-    ['추출일시', todayKstLabel()]
+    ['추출일시', office.docStamp(nowIso())]
   ];
-  sheet.push({ name: '요약', title: '위험요인 조사(사업장 순회점검) — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [28, 46], rows: summaryRows, landscape: false });
+  sheet.push({ name: '요약', title: '위험요인 조사(사업장 순회점검) — 요약', subtitle: `${periodLabel(q.from, q.to)} · 출력일 ${office.docDay(todayKstLabel())}`, header: ['항목', '값'], widths: [38, 52], rows: summaryRows, landscape: false });
   const L = v => ({ v, bold: true, fill: 'FFEFF4FA' });
   const HEAD = v => ({ v, bold: true, color: 'FFFFFFFF', fill: 'FF0F3F73', align: 'center' });
   for (const o of recs) {
     const ck = o.checklist;
     const hasCk = !!(ck && ck.items && ck.items.length);
     const rows = [];
-    rows.push([L('점검일'), { v: hasCk && ck.date ? `${ck.date}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-' }, L('소속'), { v: o.orgPath || '-', span: 2 }]);
+    rows.push([L('점검일'), { v: hasCk && ck.date ? `${office.docDay(ck.date)}${ck.weekday ? ` (${ck.weekday})` : ''}` : '-' }, L('소속'), { v: o.orgPath || '-', span: 2 }]);
     rows.push([L('조사 업무 또는\n점검 장소'), { v: (hasCk && ck.place) || '-', span: 2 }, L('근로자 성명'), { v: o.workerName || o.userName || '-' }]);
     rows.push([L('기록 번호'), { v: `#${o.id}` }, L('상태'), { v: o.statusLabel || '-', span: 2 }]);
     if (hasCk) {
@@ -4047,13 +4050,13 @@ function riskAdminWorkbook(recs, q) {
     rows.push([L('근로자 의견'), { v: o.opinion || '-', span: 4 }]);
     rows.push([L('연계 순회점검'), { v: o.patrolId ? `#${o.patrolId} ${o.patrolZone || ''}${o.patrolContent ? ' · ' + o.patrolContent : ''}` : '연계 없음', span: 4 }]);
     rows.push([L('조치 결과·답변'), { v: o.actionResult || '-', span: 4 }]);
-    rows.push([L('조치자 / 일시'), { v: `${o.actionBy || '-'} / ${o.actionLabel || '-'}`, span: 2 }, L('등록일시'), { v: o.createdLabel || '-' }]);
+    rows.push([L('조치자 / 일시'), { v: `${o.actionBy || '-'} / ${office.docStamp(o.actionAt) || '-'}`, span: 2 }, L('등록일시'), { v: office.docStamp(o.createdAt) || '-' }]);
     sheet.push({
       name: `조사 #${o.id}`,
       title: '위험요인 조사(사업장 순회점검)',
       subtitle: `위험성평가 근로자 의견청취 · 조사 #${o.id}`,
-      widths: [7, 50, 12, 20, 11],
-      rows, freeze: false, autoFilter: false
+      widths: [16, 48, 13, 26, 18],
+      rows, freeze: false, autoFilter: false, landscape: false
     });
   }
   return office.xlsxBuffer(sheet);
@@ -4087,7 +4090,7 @@ function keeperAdminWorkbook(recs, q) {
     'Ⅲ 위험요인', 'Ⅲ 주요 유형', 'Ⅲ 가능성', 'Ⅲ 중대성', 'Ⅲ 위험성 크기', 'Ⅲ 관리 수준',
     'Ⅲ 개선 후 가능성', 'Ⅲ 개선 후 중대성', 'Ⅲ 개선 후 크기', 'Ⅲ 개선 후 수준', 'Ⅲ 개선대책 우선순위',
     'Ⅳ 사진 수', 'Ⅳ 사진 위치·설명', 'Ⅴ 개선제안 연계', 'Ⅴ 연계 제안번호', 'Ⅴ 제안 주제', 'Ⅴ 희망등급', '확인상태', '확인자', '확인일시'];
-  const widths = [6, 11, 8, 10, 9, 9, 16, 9, 11, 12, 14, 28, 28, 24, 20, 22, 12, 8, 8, 10, 12, 10, 10, 10, 12, 20, 8, 20, 11, 10, 22, 9, 10, 9, 14];
+  const widths = [6, 13, 9, 13, 13, 16, 17, 12, 14, 14, 18, 28, 28, 24, 20, 22, 12, 8, 8, 10, 12, 10, 10, 10, 12, 20, 8, 20, 11, 10, 22, 9, 10, 9, 18];
   const rows = recs.map((l, i) => {
     const score = l.riskScore != null ? l.riskScore : (Number(l.likelihood) > 0 && Number(l.severity) > 0 ? Number(l.likelihood) * Number(l.severity) : null);
     const afterScore = l.afterScore != null ? l.afterScore : (Number(l.afterLikelihood) > 0 && Number(l.afterSeverity) > 0 ? Number(l.afterLikelihood) * Number(l.afterSeverity) : null);
@@ -4095,9 +4098,9 @@ function keeperAdminWorkbook(recs, q) {
     const pj = l.proposal || {};
     const photoCount = [l.photoBefore1, l.photoBefore2, l.photoAfter1, l.photoAfter2, l.photoNear1, l.photoNear2].filter(Boolean).length;
     return [
-      { v: i + 1, align: 'center' }, { v: l.logDate || '', align: 'center' }, l.shift || '', l.zone || '',
-      { v: l.userName || '', bold: true }, l.sabun || '', l.deptPath || '', l.position || '', l.hireDate || '', l.activityPeriod || '',
-      { v: l.createdLabel || '', align: 'center' },
+      { v: i + 1, align: 'center' }, { v: office.docDay(l.logDate), align: 'center' }, l.shift || '', l.zone || '',
+      { v: l.userName || '', bold: true }, l.sabun || '', l.deptPath || '', l.position || '', office.docDay(l.hireDate), l.activityPeriod || '',
+      { v: office.docStamp(l.createdAt), align: 'center' },
       l.surveyResult || '', l.actionContent || '', l.requestContent || '', l.nearMissShare || '',
       l.hazardFactor || '', l.hazardType || '',
       { v: l.likelihood == null ? '' : l.likelihood, align: 'center' }, { v: l.severity == null ? '' : l.severity, align: 'center' },
@@ -4109,21 +4112,21 @@ function keeperAdminWorkbook(recs, q) {
       { v: photoCount, align: 'center' }, l.photoNote || '',
       { v: l.proposalLinked ? 'Y' : 'N', align: 'center', bold: true, fill: l.proposalLinked ? 'FFE6F5EE' : undefined },
       l.proposalId || '', pj.topic || '', pj.grade || '',
-      l.statusLabel || '', l.confirmedBy || '', l.confirmedLabel || ''
+      l.statusLabel || '', l.confirmedBy || '', office.docStamp(l.confirmedAt)
     ];
   });
   const summaryRows = [
-    ['총 활동보고서', { v: recs.length, bold: true, align: 'right' }],
+    ['총 활동보고서', { v: recs.length, bold: true }],
     ['확인 대기 / 확인 완료', `${recs.filter(l => l.status === 'pending').length} / ${recs.filter(l => l.status === 'confirmed').length}`],
-    ['위험성평가 작성', { v: recs.filter(l => l.riskScore != null).length, align: 'right' }],
-    ['허용 불가·중대한 (15점 이상)', { v: recs.filter(l => Number(l.riskScore) >= 15).length, align: 'right' }],
-    ['개선제안 연계', { v: recs.filter(l => l.proposalLinked).length, align: 'right' }],
+    ['위험성평가 작성', { v: recs.filter(l => l.riskScore != null).length }],
+    ['허용 불가·중대한 (15점 이상)', { v: recs.filter(l => Number(l.riskScore) >= 15).length }],
+    ['개선제안 연계', { v: recs.filter(l => l.proposalLinked).length }],
     ['기간', rangeLabel(q.from, q.to)],
-    ['추출일시', todayKstLabel()]
+    ['추출일시', office.docStamp(nowIso())]
   ];
   return office.xlsxBuffer([
-    { name: '요약', title: '안전지킴이 활동보고서 — 요약', subtitle: `기간 ${rangeLabel(q.from, q.to)} · 출력일 ${todayKstLabel()}`, header: ['항목', '값'], widths: [28, 46], rows: summaryRows, landscape: false },
-    { name: '활동보고서', title: '안전지킴이 활동보고서 (통합양식)', subtitle: `총 ${recs.length}건 · 위험성 크기 = 가능성(1~5) × 중대성(1~4) · 출력일 ${todayKstLabel()}`, header, widths, rows, autoFilter: true, footerNote: '※ 근거 : 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호, 2026.11.4.) · 아차사고 포함(제10조제3항)' }
+    { name: '요약', title: '안전지킴이 활동보고서 — 요약', subtitle: `${periodLabel(q.from, q.to)} · 출력일 ${office.docDay(todayKstLabel())}`, header: ['항목', '값'], widths: [38, 52], rows: summaryRows, landscape: false },
+    { name: '활동보고서', title: '안전지킴이 활동보고서 (통합양식)', subtitle: `총 ${recs.length}건 · 위험성 크기 = 가능성(1~5) × 중대성(1~4) · 출력일 ${office.docDay(todayKstLabel())}`, header, widths, rows, autoFilter: true, footerNote: '※ 근거 : 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호, 2026.11.4.) · 아차사고 포함(제10조제3항)' }
   ]);
 }
 

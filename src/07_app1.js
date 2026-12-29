@@ -157,7 +157,8 @@ function postLink(id) {
   if (!p) return "#/";
   return "#/" + (p.kind === "report" ? "reports" : p.kind) + "/p/" + p.id;
 }
-function dateShort(d) { const [y, m, dd] = d.split("-"); return `${Number(m)}/${Number(dd)}`; }
+// 올해 날짜는 12/29, 다른 해 날짜는 헷갈리지 않게 2025.12.29 로 쓴다.
+function dateShort(d) { const [y, m, dd] = d.split("-"); return y === kstTodayStr().slice(0, 4) ? `${Number(m)}/${Number(dd)}` : `${y}.${m}.${dd}`; }
 function dateFull(d) { const [y, m, dd] = d.split("-"); return `${y}.${m}.${dd}`; }
 function weekday(d) { const w = ["일", "월", "화", "수", "목", "금", "토"]; return w[new Date(d + "T00:00:00").getDay()]; }
 function nowParts() {

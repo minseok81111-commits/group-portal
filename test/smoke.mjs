@@ -355,7 +355,7 @@ check("accordion resets to closed after route change", !view.innerHTML.includes(
 vm.runInContext('AUTH.user.role = "user"; location.hash = "#/menu"; render();', sandbox);
 check("menu accordion hides admin links for staff", !view.innerHTML.includes('href="#/admin/users"') && !view.innerHTML.includes('href="#/admin/overview"') && !view.innerHTML.includes('href="#/duties"') && (view.innerHTML.match(/class="acc-item/g) || []).length === 4 && (view.innerHTML.match(/class="acc-link"/g) || []).length === 14);
 const clHtml = vm.runInContext('pageChangelog()', sandbox);
-check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 10 && (clHtml.match(/cl-old-item/g) || []).length === 4);
+check("v35 changelog page: ver.1 timeline + previous steps + ver badge", ['cl-ver', 'ver.1', '2026.12.22', 'cl-timeline', 'cl-old-item', '#/changelog'].every(t => clHtml.includes(t)) && (clHtml.match(/cl-item is-now/g) || []).length === 12 && (clHtml.match(/cl-old-item/g) || []).length === 4);
 // v39 — UI·디자인 고도화: 한글 커스텀 사진·파일 첨부(.fup) + 인라인 썸네일 · 카드/타입/탭바 정돈 · 사용자 친화적 업데이트 이력
 check("v39 changelog has v39 items in plain Korean (no internal terms)", ["사진·파일 첨부, 한글 버튼으로", "화면 전체를 한 단계 더 정돈", "하단 메뉴 표시선과 정렬 개선"].every(t => clHtml.includes(t)) && !/v39|v38|fup|SW/i.test(clHtml));
 check("v39 photo fields use div.kp-photo-f + kp-photo-lb (no label wrapper that triggers native picker)", !html.includes('<label class="kp-photo-f"') && (html.match(/class="kp-photo-lb"/g) || []).length === 10);
@@ -1179,6 +1179,33 @@ check("v34 4대 실무 문서 일괄 출력 툴바 (엑셀·워드·PDF 버튼 +
   xpKeep.includes("/api/keeper-logs/export.xlsx") && xpKeep.includes("/api/keeper-logs/export.docx") &&
   xpTbm.includes("/api/tbm/export.xlsx") && xpTbm.includes("/api/tbm/export.docx") && xpTbm.includes("PDF 일괄 인쇄"));
 check("v34 제안 선택 PDF (목록 선택 상자·선택 바)", vm.runInContext('PROPOSALS.items = [{ id: 5, title: "샘플 제안", status: "submitted", statusLabel: "심사 대기", category: "시설·설비", userName: "송민석", createdLabel: "12/22 10:00", problem: "문제" }]; PROPOSALS.loaded = true; PROPOSALS.err = ""; PROPOSALS.sel = {"5": true}; const _bar = propSelBarHtml(); const _list = proposalListHtml(); PROPOSALS.sel = {}; _bar.includes("1건") && _bar.includes("propSelPdf") && _list.includes("data-act=\\"propSel\\"")', sandbox));
+// 인쇄물 날짜 — 밤 12시~아침 9시(세계 표준시로는 전날) 기록도 한국 날짜로, 연도까지 찍는다
+check("print dates use KST with year", vm.runInContext(`(function(){
+  const at = "2026-12-28T20:30:00.000Z";
+  const r = riskPrintHtml({ id: 1, createdAt: at, createdLabel: "12/29 05:30", actionAt: at, actionLabel: "12/29 05:30" }, null);
+  const k = keeperV34PrintHtml({ createdAt: at, logDate: "2026-12-29", items: {} });
+  const m = tbmRecordPrintHtml({ tbm: { id: 1, tbmDate: "2026-12-29" }, invites: [{ name: "가", signed: true, signedAt: at }], guestSignatures: [] });
+  return r.includes("<th>등록일시</th><td>2026.12.29 05:30</td>") && r.includes("<th>조치일시</th><td>2026.12.29 05:30</td>") && k.includes("제출 일자 : 2026.12.29") && m.includes("2026.12.29 (화)") && m.includes("2026.12.29 05:30");
+})()`, sandbox));
+// 인쇄 양식 — 가능성(5칸)과 중대성(4칸)의 칸 수 합이 같고, 사진 표에 빈 칸이 남지 않는다
+check("keeper print rows line up", vm.runInContext(`(function(){
+  const h = keeperV34PrintHtml({ createdAt: "2026-12-28T20:30:00.000Z", logDate: "2026-12-29", likelihood: 4, severity: 3, items: {} });
+  const row = label => (h.match(new RegExp("<tr><th[^>]*>" + label + "</th>.*?</tr>", "s")) || [""])[0];
+  const sum = s => (s.match(/colspan="(\\d+)"/g) || []).reduce((n, c) => n + Number(c.replace(/\\D/g, "")), 0);
+  const photo = row("개선 전");
+  return sum(row("가능성")) === 20 && sum(row("중대성")) === 20 && (photo.match(/<td/g) || []).length === 2 && !/undefined|NaN|\\[object/.test(h);
+})()`, sandbox));
+// 일괄 인쇄 — 사진이 늦게 와도 다 온 뒤에 인쇄 창이 열린다(끝내 오지 않은 사진 수를 알려 준다)
+{
+  const late = () => { const on = {}; return { complete: false, naturalWidth: 0, addEventListener: (k, f) => { on[k] = f; }, fire(k) { this.complete = true; this.naturalWidth = k === "load" ? 10 : 0; on[k] && on[k](); } }; };
+  const a = late(), b = late(); let left = -1;
+  const ready = vm.runInContext("imagesReady", sandbox);
+  const job = ready({ querySelectorAll: () => [a, b, { complete: true, naturalWidth: 10 }] }).then(n => { left = n; });
+  a.fire("load"); await new Promise(r => setTimeout(r, 5)); const early = left;
+  b.fire("error"); await job;
+  check("bulk print waits for photos", early === -1 && left === 1 && (await ready({ querySelectorAll: () => [] })) === 0);
+}
+check("dates of another year carry the year", vm.runInContext('dateShort("2025-12-29") === "2025.12.29" && dateShort(kstTodayStr()) === kstTodayStr().slice(5).split("-").map(Number).join("/")', sandbox));
 check("v34 bulk print root & helpers", vm.runInContext('typeof runBulkPrint === "function" && typeof runXpPdf === "function" && typeof xpHydrate === "function" && typeof onTbmRecordSave === "function" && typeof keeperV34PrintHtml === "function"', sandbox));
 
 // ===== v40 — 할 일·알림·내 기록 · 안전보건 일정 · 위험성 지도 · 월간 보고서 · 빠른 검색 · 임시저장 · 글씨 크기 =====

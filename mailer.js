@@ -127,7 +127,7 @@ function kstLabel(iso) {
   try {
     const t = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
     const p = v => String(v).padStart(2, '0');
-    return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} (KST)`;
+    return `${t.getUTCFullYear()}.${p(t.getUTCMonth() + 1)}.${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} (한국 시간)`;
   } catch (e) { return String(iso || ''); }
 }
 function fmtBytes(n) {

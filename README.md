@@ -47,8 +47,8 @@ npm install            # 최초 1회
 - **이슈·조치 (`#/issues`)**: 이슈 리스트업 + 상태 필터(전체/미조치/조치중/조치완료) + 카드에서 원탭으로 상태 변경(미조치 → 조치중 → 조치완료 → 다시 열기) + 사진 첨부 신규 이슈 등록.
 - **실시간 현장 날씨**: 홈 3×3 타일 바로 아래에 Open-Meteo 무료 API(키 불필요) 기반 날씨 위젯 — 화성 반월동/수원/오산/평택 선택, 현재 기온·상태·시간별 예보, 실패 시 저장값/재시도 폴백.
 - 접속: `http://localhost:3000` (같은 사내 네트워크의 다른 PC에서는 `http://<서버 PC IP>:3000`).
-- 테스트: `npm test` — 임시 DB로 서버를 띄워 ① curl 검증(197개 항목: 세션·권한·잠금·업로드·실시간톡·순회점검·이슈·TBM·보고서·안전자료실·PWA 파일·메일 응답)
-  ② DOM 셰임 라우트 검증(46개 라우트) ③ 메일 발송 검증(42개: Brevo·Resend 규격·첨부 base64)을 차례로 돌립니다.
+- 테스트: `npm test` — 임시 DB로 서버를 띄워 ① curl 검증(241개 항목: 세션·권한·잠금·업로드·실시간톡·순회점검·이슈·TBM·보고서·안전자료실·PWA 파일·메일 응답)
+  ② DOM 셰임 라우트 검증(66개 라우트) ③ 메일 발송 검증(42개: Brevo·Resend 규격·첨부 base64)을 차례로 돌립니다.
   PostgreSQL 모드까지 보려면 `npm install --no-save @electric-sql/pglite pglite-server` 후 `npm run test:pg`
   (로컬에서 같은 PostgreSQL 엔진을 띄워 설치·재시작·영속성까지 검사). 메일만 보려면 `npm run test:mail`.
 - 클라우드(무료 호스팅)에 올리는 방법은 **`downloads/cloud-deploy-guide.md`** 를 보세요.
@@ -287,8 +287,8 @@ projects/group-portal/
 | GET | `/api/continuous-assessment?month=YYYY-MM` | 관리자·최고관리자(일반 403) | (v40) 상시평가 현황 — 월 1회 근로자 참여 평가, 주간 점검회의, 작업일 TBM 기록이 있는 날과 빈 날 |
 | GET | `/api/reports/monthly?month=YYYY-MM` | 관리자·최고관리자(일반 403) | (v40) 월간 보고서 결론 문장 초안 `{month,label,conclusion}` |
 | POST | `/api/reports/monthly.docx` | 관리자·최고관리자(일반 403) | (v40) `{month,conclusion,request}` → 안전보건 월간 보고서 워드(`hs2-monthly-report-YYYY-MM.docx`). 결론·요청은 1,000자 이하, `BAD_MONTH`·`FUTURE_MONTH` |
-| GET | `/api/reports/summary?range=week|month|30d` | 로그인 | 보고서·통계 집계(가짜 샘플 0 · 실제 테이블 `patrol_inspections`·`issues`·`tbm_sessions`·`tbm_invites`·`tbm_guest_signatures`·`handovers`·`posts`·`notice_reads`·`users`). `range=month`(이번 달 1일~말일, 기본)·`week`(이번 주 월~일)·`30d`(오늘 포함 최근 30일) 또는 `start`·`end`(YYYY-MM-DD, KST · 최대 366일). 응답: `range`, `patrol{total,flagged,needsAction,resolved,daily,byZone}`, `issues{total,open,doing,done,doneRate,byStatus}`, `tbm{sessions,closed,invites,signed,signRate,guests}`, `handovers{total,acked,ackRate}`, `notices{activeUsers,recent,avgReadRate}(최근 발행 공지 5건)`, `teams[{team,members,patrols,issues,tbmSigned}]`. 잘못된 기간 400 `BAD_RANGE`·`BAD_DATE` |
-| GET | `/api/reports/summary.csv?range=…` | 로그인 | 보고서 CSV(UTF-8 BOM · CRLF · `hs2-report-<range>-<from>_<to>.csv`) — 핵심 지표·순회점검 일자별/구역별·이슈 현황·모바일 TBM·인수인계·공지 열람률·팀별 활동 요약, 감사로그 `report.export`(보고서 CSV 내보내기) |
+| GET | `/api/reports/summary?range=week|month|30d` | 로그인 | 보고서·통계 집계(가짜 샘플 0 · 실제 테이블 `patrol_inspections`·`issues`·`tbm_sessions`·`tbm_invites`·`tbm_guest_signatures`·`handovers`·`posts`·`notice_reads`·`users`). `range=month`(이번 달 1일~말일, 기본)·`week`(이번 주 월~일)·`30d`(오늘 포함 최근 30일) 또는 `start`·`end`(YYYY-MM-DD, KST · 최대 366일). 응답: `range`, `patrol{total,flagged,needsAction,resolved,daily,byZone}`, `issues{total,open,doing,done,doneRate,byStatus}`, `tbm{sessions,closed,invites,signed,signRate,guests}`, `handovers{total,acked,ackRate}`, `notices{activeUsers,recent,avgReadRate}(최근 발행 공지 5건)`, `teams[{team,members,patrols,issues,tbmSigned}]`, (v40) `riskMatrix`(개선 전·후 가능성×중대성 건수), `proposals.official{graded,grades[{key,range,count}]}`(위원회 심사표 가·나·다·라 등급). 잘못된 기간 400 `BAD_RANGE`·`BAD_DATE` |
+| GET | `/api/reports/summary.csv?range=…` | 로그인 | 보고서 CSV(UTF-8 BOM · CRLF · `hs2-report-<range>-<from>_<to>.csv`) — 핵심 지표·순회점검 일자별/구역별·이슈 현황·모바일 TBM·인수인계·공지 열람률·팀별 활동 요약, (v40) `위원회 심사표 ○ 등급`, 감사로그 `report.export`(보고서 CSV 내보내기) |
 
 순회점검·이슈 등록은 본문에 `sendMail`(기본 `true`)을 받고, 응답에 다음을 함께 내려줍니다.
 **저장은 메일과 무관하게 항상 먼저 성공**하며, 메일 결과만 정직하게 알려 줍니다.
@@ -533,8 +533,9 @@ Render 무료 서버는 재시작·재배포 때 로컬 디스크가 초기화�
   ⑤ **쓰기 편하게** — 4대 실무 화면을 `쓰기` / `기록` 탭으로 나누고, 활동보고서는 6단계 표시를 붙였습니다. 쓰던 내용은 기기에 임시저장되며, 빠른 검색(`Ctrl+K`, 초성 검색), 글씨 크기 3단계, 오늘 작업 환경과 최근 위험요인 의견을 TBM에 넣는 단추를 더했습니다.
   ⑥ **화면 정돈** — 그라데이션·그림자·장식 라벨을 걷어내고 색·글자 크기(36가지 → 10단계)·모서리·여백을 토큰으로 통일했습니다. 전체메뉴는 처음부터 펼쳐 보이고, PC에서는 상단바에 메뉴가 있습니다. 화면 이름과 상태 이름을 한 가지로 맞췄습니다(`COPY-STYLE.md` 4장).
   ⑦ **빠르고 덜 끊기게** — 첫 접속 때 받는 양이 휴대폰 기준 1,490KB → 896KB, 다시 접속할 때 246KB → 71KB(화면 파일 ETag·압축, 큰 API 응답 압축, 홈 사진은 보이는 것과 다음 것만). 연결이 끊긴 채 열면 로그인 칸 대신 연결 안내가 나오고 저절로 이어집니다.
-  ⑧ **바로잡은 결함** — PostgreSQL 모드에서 동시에 들어온 요청이 같은 트랜잭션 연결을 함께 쓸 수 있던 문제를 요청별로 분리했습니다(`AsyncLocalStorage`). 보고서의 개선제안 통계가 심사 입력 등급(S·A·B)만 세고 위원회 심사표 등급(가·나·다·라)을 빠뜨리던 것을 고쳤습니다(`proposals.official`, CSV `위원회 심사표 ○ 등급`).
-  ⑨ **검증** — `npm test` PASS(API 238 · 라우트 렌더 66 · 메일 42 · R2 28 · 압축 31), `npm run test:pg` 전체 PASS. 새 API는 `test/verify-curl.sh` [28] 9묶음, 새 화면은 `test/smoke.mjs` v40 묶음에서 확인합니다. SW 캐시 `htss-portal-v40`.
+  ⑧ **문서 정돈** — 워드·엑셀·인쇄물의 날짜를 모두 한국 시간으로 연도까지 적습니다(`office.docDay`·`docStamp`, 화면 쪽 `docDay`·`docStamp`). 워드 표는 본문 너비에 맞추고 제목 칸 너비를 통일했으며, 활동보고서는 인쇄와 워드 모두 2장입니다. 엑셀은 글자가 테두리에 붙지 않게 한 칸 들이고 잘리던 칸을 넓혔습니다.
+  ⑨ **바로잡은 결함** — (1) PostgreSQL 모드에서 동시에 들어온 요청이 같은 트랜잭션 연결을 함께 쓸 수 있던 문제를 요청별로 분리했습니다(`AsyncLocalStorage`). (2) 보고서의 개선제안 통계가 심사 입력 등급(S·A·B)만 세고 위원회 심사표 등급(가·나·다·라)을 빠뜨리던 것을 고쳤습니다. (3) 자정부터 오전 9시 사이에 올린 활동보고서의 `제출 일자`가 하루 전으로, 최종 심사표의 `확정일시`가 9시간 이르게 찍히던 것을 한국 시간으로 바로잡았습니다. (4) 활동보고서 워드의 가능성·중대성 칸에 `[object Object]` 가 찍히던 오류와 자필 서명이 줄 높이에 잘리던 문제를 고쳤습니다. (5) 어두운 화면을 쓰는 기기에서 인쇄하면 글자가 흐리게 나오던 것을 항상 흰 종이·검은 글자로 나오게 했습니다.
+  ⑩ **검증** — `npm test` PASS(API 241 · 라우트 렌더 66 · 메일 42 · R2 28 · 압축 31), `npm run test:pg` 전체 PASS(API 233). 새 API와 문서는 `test/verify-curl.sh` [28] 12묶음, 새 화면은 `test/smoke.mjs` v40 묶음에서 확인합니다. SW 캐시 `htss-portal-v40`.
 - 2026-12-22: **v39 UI·디자인 전면 고도화 — 한글 사진·파일 첨부 버튼 + 인라인 썸네일 · 카드/타이포/버튼/탭바 정돈 · SW v39**
   ① **하단 탭바 표시선 걸침 수정(v38 결함)** — 홈 활성 탭의 파란 상단 표시선(`.tab-item.active::before`)이 `top: -6px` 로 탭바 위 테두리 밖까지 1~2px 걸치던 문제를 탭 안쪽(`top: 2px`, 20×3 둥근 바)으로 옮겨 정리했습니다(모바일 ≤699px). 4대 실무 카드와 탭바 사이 여유도 `calc(var(--nav-h) + 6px)` 로 넓혀(2.1px → 8.1px) 경계가 또렷합니다. 홈 한 화면(100dvh) 자동 맞춤·4대 카드 한눈 노출·히어로·스플래시 구조는 그대로입니다.
   ② **사진·파일 첨부 한글 커스텀 UI + 인라인 썸네일(`enhanceFileInputs`, `.fup`)** — 브라우저 기본 영문 `Choose File / No file chosen` 을 화이트&블루 톤의 한글 버튼(`사진 선택` → `사진 교체` · 파일명·크기 · 삭제 ✕)으로 바꿨습니다. 사진을 고르면 고정 종횡비(단일 16:9 · 2열 카드 4:3) 썸네일이 그 자리에서 바로 뜨고(HEIC 미지원 기기는 안내 문구), 원본 `<input type="file">` 의 id·files 는 그대로라 제출 코드는 변경 0입니다. 4대 실무(`#/risk-voice` · `#/proposals` · `#/keeper` 7칸 · `#/tbm/new` 2칸 · `#/tbm/p/:id` 보완 폼 2칸)와 `#/issues` · `#/write`(다중 파일 목록) · `#/admin/users`(엑셀·CSV)에 모두 적용했고, `label.kp-photo-f` 는 `div.kp-photo-f` 로 바꿔 네이티브 선택기가 중복으로 뜨지 않게 했습니다(순회점검 `#/patrol` 의 자체 사진 슬롯은 그대로).

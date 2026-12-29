@@ -177,7 +177,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     body1.sender && body1.sender.email === DEFAULT_TO && Array.isArray(body1.to) && body1.to[0].email === DEFAULT_TO && /G1 검색대/.test(body1.subject || ""),
     `subject=${body1.subject}`);
   check("2-7 HTML 본문에 구역·내용·작성자·시간",
-    /G1 검색대/.test(body1.htmlContent || "") && /소화기 압력 정상/.test(body1.htmlContent || "") && /테스트-휴대폰/.test(body1.htmlContent || "") && /\d{4}-\d{2}-\d{2} \d{2}:\d{2} \(KST\)/.test(body1.htmlContent || ""),
+    /G1 검색대/.test(body1.htmlContent || "") && /소화기 압력 정상/.test(body1.htmlContent || "") && /테스트-휴대폰/.test(body1.htmlContent || "") && /\d{4}\.\d{2}\.\d{2} \d{2}:\d{2} \(한국 시간\)/.test(body1.htmlContent || ""),
     `${(body1.htmlContent || "").length} bytes`);
   check("2-8 텍스트 본문도 함께", /\[점검 내용\]/.test(body1.textContent || "") && /G1 검색대/.test(body1.textContent || ""), `${(body1.textContent || "").length} bytes`);
   const atts = body1.attachment || [];

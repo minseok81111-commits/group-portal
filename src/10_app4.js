@@ -174,7 +174,7 @@ document.addEventListener("click", function (e) {
 
     case "demo": toast(el.dataset.msg || "데모 화면입니다", "info"); break;
 
-    case "print": window.print(); break;
+    case "print": printPage(); break;
 
     /* ---------- v34 문서 일괄 출력 · TBM 회의록 · 안전지킴이 활동보고서 ---------- */
     case "xpQuick": xpSetQuick(el.dataset.kind, el.dataset.q); break;
@@ -2217,10 +2217,12 @@ function pageChangelog() {
     { ic: "checkc", t: "상시평가 현황", d: "월 1회 평가, 주간 회의, 매일 TBM 가운데 기록이 비어 있는 날을 달력으로 보여 줍니다." },
     { ic: "file", t: "안전보건 월간 보고서", d: "한 달 기록을 결론부터 정리한 워드 보고서로 받습니다. 결론 문장은 받기 전에 고칠 수 있습니다." },
     { ic: "chart", t: "위험성 지도", d: "개선 전과 개선 후의 위험성을 나란히 놓고, 얼마나 낮아졌는지 보여 줍니다." },
+    { ic: "star", t: "심사표 등급 통계", d: "보고서·통계에서 개선제안이 가, 나, 다, 라 가운데 어느 등급을 받았는지 건수로 보여 줍니다." },
     { ic: "refresh", t: "쓰던 내용 임시저장", d: "쓰다가 다른 화면으로 가거나 연결이 끊겨도 내용이 이 기기에 남아 이어서 쓸 수 있습니다." },
     { ic: "search", t: "빠른 검색", d: "상단 돋보기에서 메뉴와 공지, 내 기록을 바로 찾습니다. ‘ㅇㅎㅅ’처럼 자음만 넣어도 찾습니다." },
     { ic: "eye", t: "글씨 크기 고르기", d: "내 계정에서 보통, 크게, 더 크게 가운데 고르면 모든 화면에 바로 적용됩니다." },
-    { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험요인 의견을 TBM에 바로 넣을 수도 있습니다." }
+    { ic: "list", t: "쓰기와 기록을 나눈 4대 실무 화면", d: "쓰는 칸과 지난 기록을 탭으로 나누어 긴 화면을 끝까지 내리지 않아도 됩니다. 작업 환경 안내와 위험요인 의견을 TBM에 바로 넣을 수도 있습니다." },
+    { ic: "download", t: "문서 모양 정돈", d: "워드와 엑셀, 인쇄 문서의 날짜를 연도까지 적고, 서명과 표 칸을 가지런히 맞췄습니다." }
   ];
   const rel = [
     { ic: "camera", t: "사진·파일 첨부, 한글 버튼으로", d: "사진 선택·교체·삭제를 한글 버튼 하나로 끝내고, 고른 사진은 그 자리에서 미리보기로 바로 확인합니다." },
@@ -3390,7 +3392,7 @@ function tbmPrintHtml(d) {
       <td class="mono">${esc(i.sabun)}</td>
       <td>${esc([i.team, i.shift || i.part].filter(Boolean).join(" / "))}</td>
       <td class="tb-sign">${i.signed && i.signatureData ? `<img src="${esc(i.signatureData)}" alt="${esc(i.name)} 서명" class="tbm-print-sign">` : `<span class="tbm-print-nosign">미서명</span>`}</td>
-      <td class="mono tb-c">${i.signed ? esc(i.signedLabel || "") : "—"}</td>
+      <td class="mono tb-c">${i.signed ? esc(docStamp(i.signedAt) || i.signedLabel || "") : "—"}</td>
     </tr>`).join("")
     + guests.map((g, idx) => `<tr class="tbm-print-guest">
       <td class="tb-c">${invites.length + idx + 1}</td>
@@ -3399,14 +3401,15 @@ function tbmPrintHtml(d) {
       <td class="mono">${esc(g.empNo)}</td>
       <td>${esc(g.teamName || "")}</td>
       <td class="tb-sign">${g.signatureData ? `<img src="${esc(g.signatureData)}" alt="${esc(g.name)} 현장 서명" class="tbm-print-sign">` : `<span class="tbm-print-nosign">서명 이미지 없음</span>`}</td>
-      <td class="mono tb-c">${g.signedAt ? esc(g.signedLabel || "") : "—"}</td>
+      <td class="mono tb-c">${g.signedAt ? esc(docStamp(g.signedAt) || g.signedLabel || "") : "—"}</td>
     </tr>`).join("");
   return `<div class="tbm-print">
     <h1 class="tbm-print-title">모바일 TBM 서명부</h1>
     <table class="tbm-print-meta">
+      <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
       <tbody>
         <tr><th>제목</th><td colspan="3">${esc(t.title)}</td></tr>
-        <tr><th>일자</th><td>${esc(tbmDateLabel(t.tbmDate))}</td><th>구역</th><td>${esc(t.zone)}</td></tr>
+        <tr><th>일자</th><td>${esc(docDayW(t.tbmDate))}</td><th>구역</th><td>${esc(t.zone)}</td></tr>
         <tr><th>개설자</th><td>${esc(t.createdByName || "")}</td><th>서명 현황</th><td>서명 ${signedAll} / ${invites.length + guests.length}명 (초대 ${invites.length}명·현장 ${guests.length}명) · ${t.closed ? "마감" : "진행 중"}</td></tr>
       </tbody>
     </table>
@@ -3415,6 +3418,7 @@ function tbmPrintHtml(d) {
     <div class="tbm-print-block"><h2>안전대책</h2><p>${escT(t.safetyMeasures)}</p></div>
     <h2 class="tbm-print-h2">참석·자필 서명</h2>
     <table class="tbm-print-table">
+      <colgroup><col style="width:6%"><col style="width:8%"><col style="width:15%"><col style="width:18%"><col style="width:16%"><col style="width:18%"><col style="width:19%"></colgroup>
       <thead><tr><th>번호</th><th>구분</th><th>성명</th><th>사번</th><th>소속 / 근무조</th><th>자필 서명</th><th>서명시각</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="7" class="tb-c">초대된 대상자가 없습니다.</td></tr>`}</tbody>
     </table>
@@ -5154,6 +5158,13 @@ function kstTodayStr() {
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
 }
 function fpDateLabel(d) { return String(d || "").replace(/-/g, "."); }
+// 인쇄물에 찍는 날짜: 3년 동안 보존하는 문서라서 언제나 한국 시간으로, 연도까지 쓴다.
+function docStamp(iso) {
+  const t = iso ? new Date(new Date(iso).getTime() + 9 * 3600 * 1000) : null;
+  return t && !isNaN(t.getTime()) ? `${fpDateLabel(t.toISOString().slice(0, 10))} ${t.toISOString().slice(11, 16)}` : "";
+}
+const docDay = iso => docStamp(iso).slice(0, 10);
+const docDayW = d => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? `${fpDateLabel(d)} (${weekday(d)})` : fpDateLabel(d) || "-");
 function ppGradeClass(g) {
   if (g === "S" || g === "가") return "g-s";
   if (g === "A" || g === "나") return "g-a";
@@ -5416,7 +5427,7 @@ function finalSheetPrintHtml(p, agg) {
       <tbody>${bodyRows}<tr class="grade-row"><th colspan="2">적용 등급</th><td class="g" colspan="4">${esc(finalGrade ? finalGrade + " 등급" : "-")}</td><td class="sc" colspan="3">${esc(total)} / ${proposalTotalMax()}</td></tr></tbody>
     </table>
     <p class="pd-print-rule"> * 심사위원 전체 평가 中 최고점/최하점을 제외한 평균 점수 반영 (${esc(agg && agg.methodLabel ? agg.methodLabel : "")})</p>
-    <p class="pd-print-rule pd-opinion-line">□ '${esc(finalGrade)} 등급' ${esc(scope ? scope + " " : "")}검토 의견 <span class="pd-si">(${esc(p.chairName || "")} (인))</span></p>
+    <p class="pd-print-rule pd-opinion-line">□ '${esc(finalGrade)} 등급' ${esc(scope ? scope + " " : "")}검토 의견 <span class="pd-si">(${esc(p.chairName || "심사위원장")} (인))</span></p>
     <table class="pd-print-table pd-scope-table"><colgroup><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:28%"></colgroup>
       <thead><tr><th rowspan="2">항목</th><th colspan="5">확대 범위</th><th rowspan="2">검토 의견</th></tr><tr>${scopes.map(s => `<th class="lv">${esc(s)}</th>`).join("")}</tr></thead>
       <tbody><tr><td>적용 범위</td>${scopes.map(s => `<td class="lv${s === scope ? " is-mark" : ""}">${s === scope ? "○" : ""}</td>`).join("")}<td class="op">${esc(p.reviewOpinion || "")}</td></tr></tbody>
@@ -5716,7 +5727,7 @@ function proposalPrintHtml(p) {
     <h1 class="pd-print-title">산업안전보건위원회 개선제안 심사 결과서</h1>
     <p class="pd-print-sub">휴먼TSS 시설·안전 포털 — HS2사업팀</p>
     <table class="pd-print-meta">
-      <tr><th>제안 번호</th><td>제 ${esc(p.id)} 호</td><th>접수일시</th><td>${esc(p.createdLabel || "")}</td></tr>
+      <tr><th>제안 번호</th><td>제 ${esc(p.id)} 호</td><th>접수일시</th><td>${esc(docStamp(p.createdAt) || p.createdLabel || "")}</td></tr>
       <tr><th>작성자</th><td>${esc(p.userName || "")}</td><th>부서</th><td>${esc(p.deptPath || "-")}</td></tr>
       <tr><th>구역</th><td>${esc(p.zone || "-")}</td><th>분류</th><td>${esc(p.category || "-")}</td></tr>
     </table>
@@ -5735,7 +5746,7 @@ function proposalPrintHtml(p) {
       <tr><th>심사평</th><td>${esc(p.review || "-")}</td></tr>
       <tr><th>포상 · 적용계획</th><td>${esc(p.rewardPlan || "-")}</td></tr>
       <tr><th>심사자</th><td>${esc(p.reviewerName || "-")}</td></tr>
-      <tr><th>심사일시</th><td>${esc(p.reviewedLabel || "-")}</td></tr>
+      <tr><th>심사일시</th><td>${esc(docStamp(p.reviewedAt) || p.reviewedLabel || "-")}</td></tr>
     </table>
     <p class="pd-print-foot">휴먼TSS · HS2사업팀 — 산업안전보건위원회 개선제안 심사 결과서</p>` : "";
   const sheets = hasAgg ? (reviews.filter(rv => !rv.excluded).map(rv => committeeSheetPrintHtml(p, rv)).join("") + finalSheetPrintHtml(p, agg)) : "";
@@ -6323,7 +6334,7 @@ function riskPrintHtml(o, patrol) {
       }).join("")}</tbody>
     </table>
     <p class="pd-print-rule"> ※ 조사 내용이 '불량' 인 경우 문제점과 개선방향에 대해 작성바랍니다. 유해·위험 정도(상/중/하)를 체크바랍니다.</p>
-    <h2 class="pd-print-h2">현장 의견 · 조치 결과</h2>
+    <h2 class="pd-print-h2 pd-newpage">현장 의견 · 조치 결과</h2>
   </div>` : "";
   const oldTitle = hasCk ? "" : `<h1 class="pd-print-title">위험성평가 근로자 의견청취 결과서</h1>
     <p class="pd-print-sub">산업안전보건법 위험성평가 — 근로자 의견 청취 기록</p>`;
@@ -6331,7 +6342,7 @@ function riskPrintHtml(o, patrol) {
     ${official}
     ${oldTitle}
     <table class="pd-print-meta">
-      <tr><th>기록 번호</th><td>의견 #${esc(o.id)}</td><th>등록일시</th><td>${esc(o.createdLabel || "")}</td></tr>
+      <tr><th>기록 번호</th><td>의견 #${esc(o.id)}</td><th>등록일시</th><td>${esc(docStamp(o.createdAt) || o.createdLabel || "")}</td></tr>
       <tr><th>구역</th><td>${esc(o.zone || "-")}</td><th>위험수준</th><td>${esc(o.levelLabel || "")} (상/중/하)</td></tr>
       <tr><th>작성자</th><td>${esc(o.userName || "")}</td><th>부서</th><td>${esc(o.deptPath || "-")}</td></tr>
     </table>
@@ -6342,7 +6353,7 @@ function riskPrintHtml(o, patrol) {
       ${o.photoUrl ? `<tr><th>첨부 사진</th><td><img class="pd-print-photo" src="${esc(o.photoUrl)}" alt="첨부 사진"></td></tr>` : ""}
       <tr><th>조치 결과 · 답변</th><td>${esc(o.actionResult || "-")}</td></tr>
       <tr><th>조치자</th><td>${esc(o.actionBy || "-")}</td></tr>
-      <tr><th>조치일시</th><td>${esc(o.actionLabel || "-")}</td></tr>
+      <tr><th>조치일시</th><td>${esc(docStamp(o.actionAt) || o.actionLabel || "-")}</td></tr>
       <tr><th>근로자 자필 서명</th><td class="pd-print-center">${o.signatureData ? `<img class="pd-print-sign" src="${esc(o.signatureData)}" alt="근로자 자필 서명">` : "-"}</td></tr>
     </table>
     <p class="pd-print-foot">휴먼TSS · HS2사업팀 — 위험성평가 근로자 의견청취 결과서 · 상태: ${esc(o.statusLabel || "")}</p>
@@ -6684,7 +6695,7 @@ function pageKeeper() {
             <div class="fld"><label for="keepShift">근무조</label><select class="select" id="keepShift">${KEEPER_SHIFTS.map(sh => `<option value="${esc(sh)}">${esc(sh)}</option>`).join("")}</select></div>
           </div>
           <div class="fld"><label for="keepZone">구역 / 게이트</label><select class="select" id="keepZone">${zones.map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join("")}</select></div>
-          <p class="tbm-helper">${icon("cal", "sm")} 제출 일자 : ${esc(td)} (자동 기록)</p>
+          <p class="tbm-helper">${icon("cal", "sm")} 제출 일자 : ${esc(fpDateLabel(td))} (자동 기록)</p>
         </div>
       </section>
 
@@ -6915,7 +6926,7 @@ function keeperPrintHtml(l) {
     <table class="pd-print-meta">
       <tr><th>활동일</th><td>${esc(fpDateLabel(l.logDate))}</td><th>근무조</th><td>${esc(l.shift || "-")}</td></tr>
       <tr><th>구역</th><td>${esc(l.zone || "-")}</td><th>지킴이</th><td>${esc(l.userName || "")}</td></tr>
-      <tr><th>부서</th><td>${esc(l.deptPath || "-")}</td><th>제출일시</th><td>${esc(l.createdLabel || "")}</td></tr>
+      <tr><th>부서</th><td>${esc(l.deptPath || "-")}</td><th>제출일시</th><td>${esc(docStamp(l.createdAt) || l.createdLabel || "")}</td></tr>
     </table>
     <h2 class="pd-print-h2">현장 6대 점검항목</h2>
     <table class="pd-print-table">
@@ -6929,7 +6940,7 @@ function keeperPrintHtml(l) {
       <tr><th>확인 상태</th><td>${esc(l.statusLabel || KEEPER_STATUS_LABEL[l.status] || l.status || "")}</td></tr>
       <tr><th>확인 코멘트</th><td>${esc(l.confirmComment || "-")}</td></tr>
       <tr><th>확인자</th><td>${esc(l.confirmedBy || "-")}</td></tr>
-      <tr><th>확인일시</th><td>${esc(l.confirmedLabel || "-")}</td></tr>
+      <tr><th>확인일시</th><td>${esc(docStamp(l.confirmedAt) || l.confirmedLabel || "-")}</td></tr>
     </table>
     <p class="pd-print-foot">휴먼TSS · HS2사업팀 — 안전지킴이 활동일지</p>
   </div>`;
@@ -7334,15 +7345,38 @@ function propSelBarHtml() {
   if (!n) return "";
   return `<div class="pp-selbar"><span>${icon("checkc", "sm")}<b>${n}건</b> 선택됨</span><span>선택한 건만 PDF로 일괄 인쇄합니다.</span><button type="button" class="btn solid sm" data-act="propSelPdf">${icon("print", "sm")}선택 ${n}건 PDF 인쇄</button><button type="button" class="btn ghost sm" data-act="propSelClear">${icon("refresh", "sm")}선택 해제</button></div>`;
 }
-function runBulkPrint(html, meta = {}) {
+/** 인쇄할 사진이 모두 도착할 때까지 기다린다(늦으면 limit 까지만). 끝내 오지 않은 사진 수를 돌려준다. */
+function imagesReady(root, limit = 12000) {
+  const late = root ? [...root.querySelectorAll("img")].filter(im => !im.complete) : [];
+  if (!late.length) return Promise.resolve(0);
+  return Promise.race([
+    Promise.all(late.map(im => new Promise(done => { im.addEventListener("load", done, { once: true }); im.addEventListener("error", done, { once: true }); }))),
+    new Promise(done => setTimeout(done, limit))
+  ]).then(() => late.filter(im => !(im.complete && im.naturalWidth > 0)).length);
+}
+/** 상세 화면 인쇄 — 사진이 도착한 뒤 인쇄 창을 연다. */
+async function printPage() {
+  const wrap = $("#tbmPrintWrap") || document.querySelector(".pd-print-wrap");
+  if (wrap && [...wrap.querySelectorAll("img")].some(im => !im.complete)) { toast("사진을 불러오는 중입니다. 잠시만 기다려 주세요", "info"); await imagesReady(wrap); }
+  window.print();
+}
+async function runBulkPrint(html, meta = {}) {
   let root = document.getElementById("bulkPrintRoot");
   if (!root) { root = document.createElement("div"); root.id = "bulkPrintRoot"; root.className = "bulk-print-root"; document.body.appendChild(root); }
   root.innerHTML = html;
   document.body.classList.add("bp-on");
   window.__bpLastHtml = html; window.__bpLastKind = meta.kind || ""; window.__bpLastCount = meta.count || 0;
-  const cleanup = () => { document.body.classList.remove("bp-on"); root.innerHTML = ""; window.removeEventListener("afterprint", cleanup); };
-  window.addEventListener("afterprint", cleanup);
-  setTimeout(() => { try { window.print(); } catch (e) {} setTimeout(cleanup, 2800); }, 90);
+  if ([...root.querySelectorAll("img")].some(im => !im.complete)) toast("사진을 불러오는 중입니다. 잠시만 기다려 주세요", "info");
+  const missing = await imagesReady(root);
+  toast(missing ? `사진 ${missing}장을 불러오지 못했습니다. 그 칸은 비어 있게 인쇄됩니다` : `${meta.count || 0}건을 인쇄용으로 준비했습니다. 인쇄 창에서 ‘PDF로 저장’을 골라 주세요`, missing ? "alert" : "check");
+  // 휴대폰은 인쇄 창에서 용지를 바꾸면 화면을 다시 읽으므로, 화면을 다시 누를 때까지 문서를 남겨 둔다.
+  const wait = ["pointerdown", "keydown", "hashchange"];
+  const cleanup = () => {
+    document.body.classList.remove("bp-on"); root.innerHTML = "";
+    window.removeEventListener("afterprint", cleanup); wait.forEach(e => window.removeEventListener(e, cleanup, true));
+  };
+  if (!(navigator.maxTouchPoints > 0)) window.addEventListener("afterprint", cleanup);
+  setTimeout(() => { try { window.print(); } catch (e) {} wait.forEach(e => window.addEventListener(e, cleanup, true)); }, 90);
 }
 let XP_BUSY = false;
 async function runXpPdf(kind) {
@@ -7366,8 +7400,7 @@ async function runXpPdf(kind) {
     else if (kind === "risk") html = items.map(o => `<section class="bp-page">${riskPrintHtml(o, null)}</section>`).join("");
     else if (kind === "keeper") html = items.map(l => `<section class="bp-page">${keeperPrintHtml(l)}</section>`).join("");
     else if (kind === "tbm") html = items.map(r => `<section class="bp-page">${tbmRecordPrintHtml(r)}</section>`).join("");
-    runBulkPrint(html, { kind, count: items.length });
-    toast(`${items.length}건을 인쇄용으로 준비했습니다. 인쇄 창에서 ‘PDF로 저장’을 골라 주세요`, "check");
+    await runBulkPrint(html, { kind, count: items.length });
   } catch (err) {
     toast(err.message || "일괄 인쇄 데이터를 불러오지 못했습니다.", "alert");
   } finally { XP_BUSY = false; xpBtns.forEach(b => b.classList.remove("is-busy")); if (btn) btn.disabled = false; }
@@ -7403,8 +7436,8 @@ function tbmRecordPrintHtml(rec) {
   const time = (t.activityStart || t.activityEnd) ? `${esc(t.activityStart || "--:--")} ~ ${esc(t.activityEnd || "--:--")}` : "-";
   const hostSig = t.hostSignatureData ? `<img class="pd-print-sign" src="${esc(t.hostSignatureData)}" alt="활동주관 서명">` : `<span class="pd-note">서명 없음</span>`;
   const rows = [];
-  invites.forEach(i => rows.push(`<tr><td class="pd-col-c">${rows.length + 1}</td><td class="pd-col-c">초대</td><td><b>${esc(i.name || "")}</b></td><td class="mono">${esc(i.sabun || "")}</td><td>${esc([i.team, i.part].filter(Boolean).join(" / ") || "-")}</td><td class="pd-col-c">${i.signed && i.signatureData ? `<img class="pd-print-sign" src="${esc(i.signatureData)}" alt="서명">` : "미서명"}</td><td class="mono pd-col-c">${i.signed ? esc(i.signedLabel || "") : "—"}</td></tr>`));
-  guests.forEach(g => rows.push(`<tr><td class="pd-col-c">${rows.length + 1}</td><td class="pd-col-c">현장(QR)</td><td><b>${esc(g.name || "")}</b></td><td class="mono">${esc(g.empNo || "")}</td><td>${esc(g.teamName || "현장")}</td><td class="pd-col-c">${g.signatureData ? `<img class="pd-print-sign" src="${esc(g.signatureData)}" alt="서명">` : "—"}</td><td class="mono pd-col-c">${esc(g.signedLabel || "")}</td></tr>`));
+  invites.forEach(i => rows.push(`<tr><td class="pd-col-c">${rows.length + 1}</td><td class="pd-col-c">초대</td><td><b>${esc(i.name || "")}</b></td><td class="mono">${esc(i.sabun || "")}</td><td>${esc([i.team, i.part].filter(Boolean).join(" / ") || "-")}</td><td class="pd-col-c">${i.signed && i.signatureData ? `<img class="pd-print-sign" src="${esc(i.signatureData)}" alt="서명">` : "미서명"}</td><td class="mono pd-col-c">${i.signed ? esc(docStamp(i.signedAt) || i.signedLabel || "") : "—"}</td></tr>`));
+  guests.forEach(g => rows.push(`<tr><td class="pd-col-c">${rows.length + 1}</td><td class="pd-col-c">현장(QR)</td><td><b>${esc(g.name || "")}</b></td><td class="mono">${esc(g.empNo || "")}</td><td>${esc(g.teamName || "현장")}</td><td class="pd-col-c">${g.signatureData ? `<img class="pd-print-sign" src="${esc(g.signatureData)}" alt="서명">` : "—"}</td><td class="mono pd-col-c">${esc(docStamp(g.signedAt) || g.signedLabel || "")}</td></tr>`));
   const photos = [];
   if (t.photo1Url) photos.push(`<img class="pd-print-photo" src="${esc(t.photo1Url)}" alt="활동 사진 1">`);
   if (t.photo2Url) photos.push(`<img class="pd-print-photo" src="${esc(t.photo2Url)}" alt="활동 사진 2">`);
@@ -7412,7 +7445,7 @@ function tbmRecordPrintHtml(rec) {
     <h1 class="pd-print-title">사업장 TBM(Tool Box Meeting) 회의록</h1>
     <p class="pd-print-sub">휴먼TSS · HS2사업팀 — 공식 양식 별첨3-8</p>
     <table class="pd-print-meta">
-      <tr><th>실시일자</th><td>${esc(tbmDateLabel(t.tbmDate))}</td><th>활동시간</th><td>${time}</td></tr>
+      <tr><th>실시일자</th><td>${esc(docDayW(t.tbmDate))}</td><th>활동시간</th><td>${time}</td></tr>
       <tr><th>대상 Post</th><td>${esc(t.targetPost || t.zone || "-")}</td><th>주기 구분</th><td>${esc(t.cycle || "-")}</td></tr>
       <tr><th>주요작업</th><td colspan="3">${escT(t.workContent || "-")}</td></tr>
     </table>
@@ -7434,7 +7467,7 @@ function tbmRecordPrintHtml(rec) {
     </table>
     <h2 class="pd-print-h2">참석자 · 자필 서명</h2>
     <table class="pd-print-grid">
-      <colgroup><col style="width:7%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:20%"><col style="width:22%"><col style="width:14%"></colgroup>
+      <colgroup><col style="width:6%"><col style="width:8%"><col style="width:15%"><col style="width:16%"><col style="width:18%"><col style="width:20%"><col style="width:17%"></colgroup>
       <thead><tr><th>번호</th><th>구분</th><th>성명</th><th>사번</th><th>소속</th><th>자필 서명</th><th>서명시각</th></tr></thead>
       <tbody>${rows.length ? rows.join("") : `<tr><td colspan="7" class="pd-col-c">초대된 대상자가 없습니다.</td></tr>`}</tbody>
     </table>
@@ -7453,10 +7486,11 @@ function keeperV34PrintHtml(l) {
   const lik = Number(l.likelihood) || 0, sev = Number(l.severity) || 0;
   const alik = Number(l.afterLikelihood) || 0, asev = Number(l.afterSeverity) || 0;
   const phOf = url => url ? `<img class="pd-print-photo" src="${esc(url)}" alt="활동 사진">` : `<span class="pd-note">사진 없음</span>`;
-  const selCell = (txt, on) => `<td class="pd-col-c${on ? " pd-on" : ""}">${on ? "● " : ""}${esc(txt)}</td>`;
+  // 가능성 다섯 칸과 중대성 네 칸의 양 끝이 맞도록 한 줄을 스무 칸으로 나눈다.
+  const selCell = (txt, on, span) => `<td colspan="${span}" class="pd-col-c${on ? " pd-on" : ""}">${on ? "● " : ""}${esc(txt)}</td>`;
   return `<div class="pd-print kp-v34-print">
     <h1 class="pd-print-title">안전지킴이 활동 보고서</h1>
-    <p class="pd-print-sub">제출 일자 : ${esc((l.createdAt || "").slice(0, 10) || "-")} &nbsp;|&nbsp; 소속 : ${esc(l.deptPath || "㈜휴먼티에스에스")}</p>
+    <p class="pd-print-sub">제출 일자 : ${esc(docDay(l.createdAt) || "-")} &nbsp;|&nbsp; 소속 : ${esc(l.deptPath || "㈜휴먼티에스에스")}</p>
     <h2 class="pd-print-h2">Ⅰ. 기본 정보</h2>
     <table class="pd-print-meta">
       <tr><th>성명</th><td><b>${esc(l.userName || "-")}</b></td><th>사번</th><td>${esc(l.sabun || "-")}</td></tr>
@@ -7478,9 +7512,9 @@ function keeperV34PrintHtml(l) {
       <tr><th>주요 유형</th><td>${esc(l.hazardType || "-")}</td></tr>
     </table>
     <table class="pd-print-grid" style="margin-top:4px">
-      <tr><th style="width:14%">가능성</th>${[1, 2, 3, 4, 5].map(n => selCell(`${n} ${KEEPER_LIK_TXT[n]}`, lik === n)).join("")}</tr>
-      <tr><th>중대성</th>${[1, 2, 3, 4].map(n => selCell(`${n} ${KEEPER_SEV_TXT[n]}`, sev === n)).join("")}<td></td></tr>
-      <tr><th>위험성 크기</th><td colspan="2" class="pd-col-c ${level && (level.key === "unacceptable" || level.key === "critical") ? "pd-danger" : "pd-on"}"><b>${score != null ? `${score}점 · ${level ? level.label : "-"}` : "-"}</b></td><th>개선 후 크기</th><td colspan="2" class="pd-col-c">${afterScore != null ? `<b>${afterScore}점 · ${afterLevel ? afterLevel.label : "-"}</b>` : "-"}</td></tr>
+      <tr><th style="width:14%">가능성</th>${[1, 2, 3, 4, 5].map(n => selCell(`${n} ${KEEPER_LIK_TXT[n]}`, lik === n, 4)).join("")}</tr>
+      <tr><th>중대성</th>${[1, 2, 3, 4].map(n => selCell(`${n} ${KEEPER_SEV_TXT[n]}`, sev === n, 5)).join("")}</tr>
+      <tr><th>위험성 크기</th><td colspan="8" class="pd-col-c ${level && (level.key === "unacceptable" || level.key === "critical") ? "pd-danger" : "pd-on"}"><b>${score != null ? `${score}점 · ${level ? level.label : "-"}` : "-"}</b></td><th colspan="4">개선 후 크기</th><td colspan="8" class="pd-col-c">${afterScore != null ? `<b>${afterScore}점 · ${afterLevel ? afterLevel.label : "-"}</b>` : "-"}</td></tr>
     </table>
     <p class="pd-note" style="font-weight:700;margin:6px 0 3px">2. 위험성 관리 기준 — 해당하는 수준에 표시</p>
     <table class="pd-print-grid">
@@ -7496,12 +7530,13 @@ function keeperV34PrintHtml(l) {
     </table>
     <p class="pd-note">※ 근거 : 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호, 2026. 11. 4.)</p>
     <p class="pd-note">※ 아차사고를 일으킨 유해·위험요인도 위험성평가 대상임(제10조제3항)</p>
-    <h2 class="pd-print-h2">Ⅳ. 활동 사진</h2>
-    <table class="pd-print-meta">
-      <tr><th>개선 전</th><td>${phOf(l.photoBefore1Url)}</td><td>${phOf(l.photoBefore2Url)}</td><td></td></tr>
-      <tr><th>개선 후</th><td>${phOf(l.photoAfter1Url)}</td><td>${phOf(l.photoAfter2Url)}</td><td></td></tr>
-      <tr><th>아차사고<br>발생 가능 사항</th><td>${phOf(l.photoNear1Url)}</td><td>${phOf(l.photoNear2Url)}</td><td></td></tr>
-      <tr><th>위치 · 설명</th><td colspan="3">${escT(l.photoNote || "-")}</td></tr>
+    <h2 class="pd-print-h2 pd-newpage">Ⅳ. 활동 사진</h2>
+    <table class="pd-photo-grid">
+      <colgroup><col style="width:17%"><col style="width:41.5%"><col style="width:41.5%"></colgroup>
+      <tr><th>개선 전</th><td>${phOf(l.photoBefore1Url)}</td><td>${phOf(l.photoBefore2Url)}</td></tr>
+      <tr><th>개선 후</th><td>${phOf(l.photoAfter1Url)}</td><td>${phOf(l.photoAfter2Url)}</td></tr>
+      <tr><th>아차사고<br>발생 가능 사항</th><td>${phOf(l.photoNear1Url)}</td><td>${phOf(l.photoNear2Url)}</td></tr>
+      <tr><th>위치 · 설명</th><td colspan="2" class="pd-ph-note">${escT(l.photoNote || "-")}</td></tr>
     </table>
     <h2 class="pd-print-h2">Ⅴ. 개선 제안</h2>
     ${(l.proposalLinked || pj.topic || pj.problem || pj.plan) ? `<table class="pd-print-meta">
@@ -7512,8 +7547,8 @@ function keeperV34PrintHtml(l) {
       <tr><th>문제점</th><td colspan="3">${escT(pj.problem || "-")}</td></tr>
       <tr><th>개선방안</th><td colspan="3">${escT(pj.plan || "-")}</td></tr>
       <tr><th>기대효과</th><td colspan="3">${escT(pj.effect || "-")}</td></tr>
-      <tr><th>산안위 연계</th><td colspan="3">${l.proposalLinked ? `개선제안 #${esc(l.proposalId || "-")} 에 함께 등록됨` : "미등록"}</td></tr>
-    </table>` : `<p class="pd-note">개선 제안 연계 없음</p>`}
+      <tr><th>산안위 연계</th><td colspan="3">${l.proposalLinked ? `개선제안 #${esc(l.proposalId || "-")}에 등록` : "미등록"}</td></tr>
+    </table>` : `<p class="pd-note">연계한 개선제안이 없습니다.</p>`}
     <table class="pd-print-meta" style="margin-top:8px">
       <tr><th>지킴이 자필 확인</th><td>${l.signatureData ? `<img class="pd-print-sign" src="${esc(l.signatureData)}" alt="지킴이 서명">` : "-"}</td><th>확인 상태</th><td>${esc(l.statusLabel || "")}${l.confirmedBy ? ` · ${esc(l.confirmedBy)}` : ""}${l.confirmComment ? `<br>${escT(l.confirmComment)}` : ""}</td></tr>
     </table>
